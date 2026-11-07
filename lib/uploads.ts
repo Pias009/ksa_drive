@@ -2,7 +2,9 @@ import "server-only";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-export const UPLOAD_ROOT = path.join(process.cwd(), "uploads");
+export const UPLOAD_ROOT = process.env.VERCEL
+  ? path.join("/tmp", "uploads")
+  : path.join(process.cwd(), "uploads");
 const MAX_BYTES = 5 * 1024 * 1024;
 const TYPES: Record<string, string> = {
   "image/jpeg": "jpg",
