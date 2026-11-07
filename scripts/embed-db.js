@@ -17,3 +17,4 @@ export const EMBEDDED_DB_GZIP_BASE64 = ${JSON.stringify(b64)};
 } else {
   console.warn("prisma/dev.db not found, skipping embed-db.");
 }
+
