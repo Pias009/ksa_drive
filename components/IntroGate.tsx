@@ -10,16 +10,18 @@ const KEY = "otg_intro_seen";
 
 /** Plays the branded intro once per session, then reveals the welcome screen. */
 export function IntroGate({ children, videoSrc }: { children: ReactNode; videoSrc?: string | null }) {
-  const [phase, setPhase] = useState<"check" | "intro" | "leaving" | "done">("check");
+  const isDev = process.env.NODE_ENV !== "production";
+  const [phase, setPhase] = useState<"check" | "intro" | "leaving" | "done">(isDev ? "done" : "check");
 
   useEffect(() => {
+    if (isDev) return;
     let seen = false;
     try {
       seen = sessionStorage.getItem(KEY) === "1";
     } catch {}
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPhase(seen ? "done" : "intro");
-  }, []);
+  }, [isDev]);
 
   useEffect(() => {
     if (phase !== "intro" || videoSrc) return;

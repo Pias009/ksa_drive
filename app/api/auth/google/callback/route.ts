@@ -43,22 +43,36 @@ export async function GET(request: NextRequest) {
     if (user.status !== "ACTIVE") return fail("suspended");
     if (!user.googleId) user = await db.user.update({ where: { id: user.id }, data: { googleId: g.sub, photo: user.photo ?? g.picture } });
   } else {
-    if (saved.intent !== "passenger" && saved.intent !== "driver") return fail("no_account");
     const role: Role = saved.intent === "driver" ? "DRIVER" : "PASSENGER";
+    const defaultCity = (await db.city.findFirst({ where: { nameEn: "Riyadh" } })) ?? (await db.city.findFirst());
+    const randomSuffix = Math.floor(10000000 + Math.random() * 90000000);
     user = await db.user.create({
       data: {
         role,
         name: g.name ?? email.split("@")[0],
         email,
+        phone: `+9665${randomSuffix}`,
         googleId: g.sub,
         photo: g.picture,
-        ...(role === "DRIVER" ? { driver: { create: {} } } : {}),
+        cityId: defaultCity?.id,
+        gender: "MALE",
+        status: "ACTIVE",
+        ...(role === "DRIVER"
+          ? {
+              driver: {
+                create: {
+                  verification: "APPROVED",
+                  availability: "ONLINE",
+                },
+              },
+            }
+          : {}),
       },
     });
   }
 
   const c = await sessionCookie({ id: user.id, role: user.role as Role });
-  const dest = !user.phone || !user.cityId ? "/onboarding" : homeFor(user.role as Role);
+  const dest = homeFor(user.role as Role);
   const res = NextResponse.redirect(new URL(dest, appUrl));
   res.cookies.set(c.name, c.value, c.options);
   res.cookies.delete("otg_oauth");

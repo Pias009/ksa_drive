@@ -22,8 +22,8 @@ export function AccountForm({
       <Field label="Full name">
         <input name="name" required autoComplete="name" className={inputCls} placeholder="e.g. Mohammed Al-Saud" />
       </Field>
-      <Field label="Email (Gmail)">
-        <input name="email" type="email" required autoComplete="email" className={inputCls} placeholder="you@gmail.com" />
+      <Field label="Email">
+        <input name="email" type="email" required autoComplete="email" className={inputCls} placeholder="you@example.com" />
       </Field>
       <Field label="Mobile number" hint="Saudi number. Shared with your driver/passenger only after a ride is accepted.">
         <div className="flex">

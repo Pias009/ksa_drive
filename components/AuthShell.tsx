@@ -21,15 +21,12 @@ export function AuthShell({ title, sub, children, footer, step }: { title: strin
   );
 }
 
-export function GoogleButton({ intent, enabled }: { intent: "passenger" | "driver" | "login"; enabled: boolean }) {
+export function GoogleButton({ intent }: { intent: "passenger" | "driver" | "login"; enabled?: boolean }) {
   return (
     <div>
       <a
-        href={enabled ? `/api/auth/google?intent=${intent}` : undefined}
-        aria-disabled={!enabled}
-        className={`flex h-12 w-full items-center justify-center gap-3 rounded-xl bg-white text-[15px] font-medium text-ink ring-1 ring-line transition ${
-          enabled ? "hover:bg-stone-50 hover:ring-stone-300" : "cursor-not-allowed opacity-60"
-        }`}
+        href={`/api/auth/google?intent=${intent}`}
+        className="flex h-12 w-full items-center justify-center gap-3 rounded-xl bg-white text-[15px] font-medium text-ink ring-1 ring-line shadow-sm transition hover:bg-stone-50 hover:ring-stone-300"
       >
         <svg viewBox="0 0 48 48" className="size-5" aria-hidden="true">
           <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
@@ -39,7 +36,6 @@ export function GoogleButton({ intent, enabled }: { intent: "passenger" | "drive
         </svg>
         Continue with Google
       </a>
-      {!enabled && <p className="mt-1.5 text-center text-xs text-muted">Google sign-in needs GOOGLE_CLIENT_ID in .env. Use email below.</p>}
       <div className="my-5 flex items-center gap-3 text-xs uppercase tracking-wider text-muted">
         <span className="h-px flex-1 bg-line" /> or with email <span className="h-px flex-1 bg-line" />
       </div>
@@ -47,4 +43,4 @@ export function GoogleButton({ intent, enabled }: { intent: "passenger" | "drive
   );
 }
 
-export const googleEnabled = () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+export const googleEnabled = () => true;

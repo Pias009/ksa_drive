@@ -2,15 +2,27 @@ import Link from "next/link";
 import { Logo } from "@/components/Logo";
 import { Skyline } from "@/components/Skyline";
 import { BRAND } from "@/lib/constants";
+import { getUser } from "@/lib/auth";
+import { homeFor, type Role } from "@/lib/session";
 
-export function Welcome() {
+export async function Welcome() {
+  const user = await getUser();
   return (
     <div className="relative flex min-h-dvh flex-col overflow-hidden">
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-5 pt-5">
         <Logo />
-        <Link href="/login" className="rounded-full px-4 py-2 text-sm font-medium text-brand-700 hover:bg-brand-50">
-          Log in
-        </Link>
+        {user ? (
+          <Link
+            href={homeFor(user.role as Role)}
+            className="rounded-full bg-brand-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-brand-700"
+          >
+            Go to {user.role === "ADMIN" || user.role === "SUPER_ADMIN" ? "Admin" : user.role === "DRIVER" ? "Driver Portal" : "Rides"} →
+          </Link>
+        ) : (
+          <Link href="/login" className="rounded-full px-4 py-2 text-sm font-medium text-brand-700 hover:bg-brand-50">
+            Log in
+          </Link>
+        )}
       </header>
 
       <main className="relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col px-5 pb-48 pt-10 sm:pt-16">
@@ -42,12 +54,21 @@ export function Welcome() {
           />
         </div>
 
-        <p className="mt-6 text-sm text-muted">
-          Already have an account?{" "}
-          <Link href="/login" className="font-semibold text-brand-700 underline-offset-4 hover:underline">
-            Log in
-          </Link>
-        </p>
+        {user ? (
+          <p className="mt-6 text-sm text-muted">
+            Signed in as <span className="font-semibold text-brand-700">{user.name}</span>.{" "}
+            <Link href={homeFor(user.role as Role)} className="font-semibold text-brand-700 underline underline-offset-4">
+              Open dashboard →
+            </Link>
+          </p>
+        ) : (
+          <p className="mt-6 text-sm text-muted">
+            Already have an account?{" "}
+            <Link href="/login" className="font-semibold text-brand-700 underline-offset-4 hover:underline">
+              Log in
+            </Link>
+          </p>
+        )}
       </main>
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-44 sm:h-56">

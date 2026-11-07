@@ -11,7 +11,7 @@ import { safe, type ActionState } from "@/lib/action-state";
 
 const accountSchema = z.object({
   name: z.string().trim().min(3, "Enter your full name."),
-  email: z.string().trim().toLowerCase().email("Enter a valid email (Gmail recommended)."),
+  email: z.string().trim().toLowerCase().email("Enter a valid email address."),
   phone: z.string().transform((v, ctx) => {
     const p = normalizeSaudiPhone(v);
     if (!p) ctx.addIssue({ code: "custom", message: "Enter a Saudi mobile number like 05X XXX XXXX." });

@@ -58,8 +58,8 @@ export async function requireUser(roles?: Role[]): Promise<CurrentUser> {
   return user;
 }
 
-export const requirePassenger = () => requireUser(["PASSENGER"]);
-export const requireDriver = () => requireUser(["DRIVER"]);
+export const requirePassenger = () => requireUser(["PASSENGER", ...ADMIN_ROLES]);
+export const requireDriver = () => requireUser(["DRIVER", ...ADMIN_ROLES]);
 export const requireAdmin = () => requireUser(ADMIN_ROLES);
 
 /** For server actions / route handlers: throw instead of redirect. */

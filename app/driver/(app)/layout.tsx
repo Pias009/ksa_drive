@@ -13,9 +13,11 @@ const NAV = [
 export default async function DriverLayout({ children }: { children: React.ReactNode }) {
   const user = await requireDriver();
   if (!user.phone || !user.cityId) redirect("/onboarding");
-  const v = user.driver?.verification ?? "DRAFT";
-  if (v === "DRAFT") redirect("/driver/onboarding");
-  if (v !== "APPROVED") redirect("/driver/pending");
+  if (user.role !== "ADMIN" && user.role !== "SUPER_ADMIN") {
+    const v = user.driver?.verification ?? "DRAFT";
+    if (v === "DRAFT") redirect("/driver/onboarding");
+    if (v !== "APPROVED") redirect("/driver/pending");
+  }
   const a = user.driver?.availability;
   return (
     <AppShell

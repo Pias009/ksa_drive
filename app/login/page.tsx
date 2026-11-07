@@ -2,7 +2,9 @@ import Link from "next/link";
 import { AuthShell, GoogleButton, googleEnabled } from "@/components/AuthShell";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Alert, Field, inputCls } from "@/components/ui";
-import { login } from "@/lib/actions/auth";
+import { login, logout } from "@/lib/actions/auth";
+import { getUser } from "@/lib/auth";
+import { homeFor, type Role } from "@/lib/session";
 
 export const metadata = { title: "Log in" };
 
@@ -20,6 +22,8 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const sp = await searchParams;
   const error = typeof sp.error === "string" ? ERRORS[sp.error] : undefined;
   const next = typeof sp.next === "string" ? sp.next : "";
+  const currentUser = await getUser();
+
   return (
     <AuthShell
       title="Welcome back"
@@ -32,12 +36,30 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         </>
       }
     >
+      {currentUser && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-brand-50 p-3.5 text-xs text-brand-900 ring-1 ring-brand-200">
+          <div>
+            <p className="font-semibold">Signed in as {currentUser.name}</p>
+            <p className="text-muted capitalize">{currentUser.role.toLowerCase().replace("_", " ")}</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link href={homeFor(currentUser.role as Role)} className="rounded-lg bg-white px-2.5 py-1.5 font-medium shadow-sm ring-1 ring-line hover:bg-stone-50">
+              Dashboard →
+            </Link>
+            <form action={logout}>
+              <button className="rounded-lg bg-rose-50 px-2.5 py-1.5 font-medium text-rose-700 hover:bg-rose-100">
+                Log out
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}
       <GoogleButton intent="login" enabled={googleEnabled()} />
       <ActionForm action={login} className="space-y-4">
         <input type="hidden" name="next" value={next} />
         <Field label="Email or mobile number">
-          <input name="identifier" required autoComplete="username" className={inputCls} placeholder="you@gmail.com or 05X XXX XXXX" />
+          <input name="identifier" required autoComplete="username" className={inputCls} placeholder="you@example.com or 05X XXX XXXX" />
         </Field>
         <Field label="Password">
           <input name="password" type="password" required autoComplete="current-password" className={inputCls} />
