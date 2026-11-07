@@ -77,6 +77,9 @@ export async function login(_: ActionState, fd: FormData): Promise<ActionState> 
     return { error: user && !user.passwordHash ? "This account uses Google sign-in." : "Wrong email/phone or password." };
   }
   if (user.status !== "ACTIVE") return { error: `Your account is ${user.status.toLowerCase()}. Contact support.` };
+  if (next.startsWith("/admin") && !["ADMIN", "SUPER_ADMIN"].includes(user.role)) {
+    return { error: "This account does not have admin privileges." };
+  }
   await startSession({ id: user.id, role: user.role as Role });
   const home = homeFor(user.role as Role);
   redirect(next && next.startsWith(home) ? next : home);

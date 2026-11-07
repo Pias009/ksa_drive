@@ -11,6 +11,13 @@ const RULES: { prefix: string; roles: Role[] }[] = [
 
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+
+  if (pathname === "/admin/login") {
+    const url = new URL("/login", request.url);
+    url.searchParams.set("next", "/admin");
+    return NextResponse.redirect(url);
+  }
+
   const session = await verifySession(request.cookies.get(SESSION_COOKIE)?.value);
 
   const rule = RULES.find((r) => pathname === r.prefix || pathname.startsWith(r.prefix + "/"));

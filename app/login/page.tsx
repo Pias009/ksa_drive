@@ -22,18 +22,26 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const sp = await searchParams;
   const error = typeof sp.error === "string" ? ERRORS[sp.error] : undefined;
   const next = typeof sp.next === "string" ? sp.next : "";
+  const isAdminLogin = next.startsWith("/admin") || sp.admin === "1" || sp.intent === "admin";
   const currentUser = await getUser();
 
   return (
     <AuthShell
-      title="Welcome back"
-      sub="Log in as a passenger, driver or admin."
+      title={isAdminLogin ? "Admin Portal" : "Welcome back"}
+      sub={isAdminLogin ? "Enter your admin credentials to access the management console." : "Log in as a passenger, driver or admin."}
+      step={isAdminLogin ? <span className="rounded-full bg-brand-800 px-3 py-1 text-xs font-semibold text-white">Admin Only</span> : undefined}
       footer={
-        <>
-          New here? <Link href="/join/passenger" className="font-semibold text-brand-700">Join as a Passenger</Link>
-          <span className="mx-2">·</span>
-          <Link href="/join/driver" className="font-semibold text-brand-700">Join as a Driver</Link>
-        </>
+        isAdminLogin ? (
+          <Link href="/welcome" className="text-xs text-brand-700 hover:underline">
+            ← Back to main site
+          </Link>
+        ) : (
+          <>
+            New here? <Link href="/join/passenger" className="font-semibold text-brand-700">Join as a Passenger</Link>
+            <span className="mx-2">·</span>
+            <Link href="/join/driver" className="font-semibold text-brand-700">Join as a Driver</Link>
+          </>
+        )
       }
     >
       {currentUser && (
@@ -55,26 +63,49 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         </div>
       )}
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}
-      <GoogleButton intent="login" enabled={googleEnabled()} />
+
+      {/* Never show Google login on admin login */}
+      {!isAdminLogin && <GoogleButton intent="login" enabled={googleEnabled()} />}
+
       <ActionForm action={login} className="space-y-4">
-        <input type="hidden" name="next" value={next} />
-        <Field label="Email or mobile number">
-          <input name="identifier" required autoComplete="username" className={inputCls} placeholder="you@example.com or 05X XXX XXXX" />
+        <input type="hidden" name="next" value={next || (isAdminLogin ? "/admin" : "")} />
+        <Field label={isAdminLogin ? "Admin email or username" : "Email or mobile number"}>
+          <input
+            name="identifier"
+            required
+            autoComplete="username"
+            className={inputCls}
+            placeholder={isAdminLogin ? "admin@onthego.sa" : "you@example.com or 05X XXX XXXX"}
+          />
         </Field>
         <Field label="Password">
           <input name="password" type="password" required autoComplete="current-password" className={inputCls} />
         </Field>
-        <SubmitButton size="lg" className="w-full" pendingText="Logging in…">
-          Log in
+        <SubmitButton size="lg" className="w-full" pendingText={isAdminLogin ? "Authenticating admin…" : "Logging in…"}>
+          {isAdminLogin ? "Sign in to Admin Console" : "Log in"}
         </SubmitButton>
-        <p className="text-center text-xs text-muted">Forgot your password? Contact support and we&apos;ll reset it.</p>
+        {!isAdminLogin && (
+          <>
+            <p className="text-center text-xs text-muted">Forgot your password? Contact support and we&apos;ll reset it.</p>
+            <p className="border-t border-line/60 pt-2 text-center text-xs text-muted">
+              <Link href="/login?next=/admin" className="font-medium text-brand-700 hover:underline">Admin console sign-in →</Link>
+            </p>
+          </>
+        )}
       </ActionForm>
+
       {process.env.NODE_ENV !== "production" && (
         <div className="mt-6 rounded-xl bg-sand-light p-4 text-xs text-brand-800 ring-1 ring-sand">
-          <p className="mb-1 font-semibold">Demo accounts</p>
-          <p>Passenger: passenger@onthego.sa / password123</p>
-          <p>Driver: driver@onthego.sa / password123</p>
-          <p>Admin: admin@onthego.sa / admin12345</p>
+          <p className="mb-1 font-semibold">{isAdminLogin ? "Admin Demo Credentials" : "Demo accounts"}</p>
+          {isAdminLogin ? (
+            <p className="font-mono">admin@onthego.sa / admin12345</p>
+          ) : (
+            <>
+              <p>Passenger: passenger@onthego.sa / password123</p>
+              <p>Driver: driver@onthego.sa / password123</p>
+              <p>Admin: admin@onthego.sa / admin12345</p>
+            </>
+          )}
         </div>
       )}
     </AuthShell>
