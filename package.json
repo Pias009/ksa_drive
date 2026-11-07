@@ -11,6 +11,8 @@
     "postinstall": "prisma generate",
     "db:push": "prisma db push",
     "db:deploy": "prisma migrate deploy",
+    "db:use:postgres": "node scripts/switch-db.js postgres",
+    "db:use:sqlite": "node scripts/switch-db.js sqlite",
     "db:reset": "prisma migrate reset --force && prisma db seed",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio"
