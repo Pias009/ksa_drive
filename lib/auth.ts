@@ -5,6 +5,8 @@ import { cache } from "react";
 import { db } from "@/lib/db";
 import { SESSION_COOKIE, SESSION_DAYS, signSession, verifySession, homeFor, type Role } from "@/lib/session";
 
+export class ActionError extends Error {}
+
 export async function sessionCookie(user: { id: string; role: Role }) {
   const token = await signSession({ sub: user.id, role: user.role });
   return {
@@ -20,26 +22,37 @@ export async function sessionCookie(user: { id: string; role: Role }) {
   };
 }
 
+/** Create a 30-day session cookie for the user. */
 export async function startSession(user: { id: string; role: Role }) {
   const c = await sessionCookie(user);
   (await cookies()).set(c.name, c.value, c.options);
 }
 
+/** Clear the session cookie. */
 export async function endSession() {
-  (await cookies()).delete(SESSION_COOKIE);
+  const c = await cookies();
+  c.delete(SESSION_COOKIE);
 }
 
 /** Current user (fresh from DB) or null. Suspended/banned users count as logged out. */
 export const getUser = cache(async () => {
-  const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  const session = await verifySession(token);
-  if (!session) return null;
-  const user = await db.user.findUnique({
-    where: { id: session.sub },
-    include: { city: true, driver: { include: { category: true, currentPlace: true } } },
-  });
-  if (!user || user.status !== "ACTIVE") return null;
-  return user;
+  try {
+    const token = (await cookies()).get(SESSION_COOKIE)?.value;
+    const session = await verifySession(token);
+    if (!session) return null;
+    const user = await db.user.findUnique({
+      where: { id: session.sub },
+      include: { city: true, driver: { include: { category: true, currentPlace: true } } },
+    });
+    if (!user || user.status !== "ACTIVE") return null;
+    return user;
+  } catch (err: any) {
+    if (err?.digest === "DYNAMIC_SERVER_USAGE" || err?.message?.includes("Dynamic server usage")) {
+      throw err;
+    }
+    console.error("getUser error:", err);
+    return null;
+  }
 });
 
 export type CurrentUser = NonNullable<Awaited<ReturnType<typeof getUser>>>;
@@ -54,7 +67,9 @@ export function isAdmin(role: string) {
 export async function requireUser(roles?: Role[]): Promise<CurrentUser> {
   const user = await getUser();
   if (!user) redirect("/login");
-  if (roles && !roles.includes(user.role as Role)) redirect(homeFor(user.role as Role));
+  if (roles && !roles.includes(user.role as Role) && !isAdmin(user.role)) {
+    redirect(homeFor(user.role as Role));
+  }
   return user;
 }
 
@@ -66,8 +81,8 @@ export const requireAdmin = () => requireUser(ADMIN_ROLES);
 export async function authUser(roles?: Role[]): Promise<CurrentUser> {
   const user = await getUser();
   if (!user) throw new ActionError("Please log in again.");
-  if (roles && !roles.includes(user.role as Role)) throw new ActionError("Not allowed.");
+  if (roles && !roles.includes(user.role as Role) && !isAdmin(user.role)) {
+    throw new ActionError("Not allowed.");
+  }
   return user;
 }
-
-export class ActionError extends Error {}

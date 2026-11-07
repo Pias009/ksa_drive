@@ -8,8 +8,26 @@ export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Join as a Driver" };
 
+const FALLBACK_CITIES = [
+  { id: "cmw67cwt900008ujfvxoh81xt", nameEn: "Riyadh", nameAr: "الرياض" },
+  { id: "cmw67cxwn00348ujftif903vf", nameEn: "Jeddah", nameAr: "جدة" },
+  { id: "cmw67cy39003p8ujflvdki83t", nameEn: "Makkah", nameAr: "مكة المكرمة" },
+  { id: "cmw67cy7s00438ujfb46dpn3u", nameEn: "Madinah", nameAr: "المدينة المنورة" },
+  { id: "cmw67cybj004f8ujfezz1yaf0", nameEn: "Dammam", nameAr: "الدمام" },
+];
+
 export default async function JoinDriver() {
-  const cities = await db.city.findMany({ where: { enabled: true }, orderBy: { nameEn: "asc" } });
+  let cities: { id: string; nameEn: string; nameAr: string }[] = [];
+  try {
+    cities = await db.city.findMany({ where: { enabled: true }, orderBy: { nameEn: "asc" } });
+  } catch (e) {
+    console.error("Failed to load cities:", e);
+  }
+
+  if (cities.length === 0) {
+    cities = FALLBACK_CITIES;
+  }
+
   return (
     <AuthShell
       title="Join as a Driver"

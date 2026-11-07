@@ -43,6 +43,7 @@ next-env.d.ts
 /lib/generated/prisma
 
 # local data
-/prisma/dev.db*
+/prisma/dev.db-wal
+/prisma/dev.db-shm
 /uploads
 .env
