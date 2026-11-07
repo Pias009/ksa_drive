@@ -1,0 +1,60 @@
+import { NextResponse } from "next/server";
+import { getUser } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { sweepStale } from "@/lib/dispatch";
+import { getSettings } from "@/lib/settings";
+import { parseJSON } from "@/lib/utils";
+
+// Polled by the driver dashboard every few seconds. Also acts as the "still active" heartbeat.
+// Drivers don't browse requests: the admin assigns rides and the driver accepts or declines.
+export async function GET() {
+  const user = await getUser();
+  if (!user || user.role !== "DRIVER") return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const driver = await db.driverProfile.update({ where: { userId: user.id }, data: { lastSeenAt: new Date() }, include: { currentPlace: true } });
+  await sweepStale();
+  const fresh = await db.driverProfile.findUnique({ where: { id: driver.id }, select: { availability: true } });
+  const s = await getSettings();
+
+  const rides = await db.ride.findMany({
+    where: { driverId: user.id, status: { in: ["ASSIGNED", "ACCEPTED", "DRIVER_ARRIVED", "STARTED"] } },
+    include: {
+      stops: { include: { place: true }, orderBy: { order: "asc" } },
+      passenger: { select: { name: true, avgRating: true, ratingCount: true } },
+      category: true,
+    },
+    orderBy: { scheduledAt: "asc" },
+  });
+  const services = await db.service.findMany();
+  const label = (k: string) => services.find((x) => x.key === k)?.label ?? k;
+
+  const item = (r: (typeof rides)[number]) => ({
+    id: r.id,
+    status: r.status,
+    tripType: r.tripType,
+    scheduledAt: r.scheduledAt,
+    acceptBy: r.assignedAt ? new Date(r.assignedAt.getTime() + s.driverAcceptMin * 60_000) : null,
+    stops: r.stops.map((x) => ({ name: x.place.nameEn, type: x.type, breakMinutes: x.breakMinutes })),
+    km: r.km,
+    minutes: r.minutes,
+    breakMinutes: r.breakMinutes,
+    fare: r.finalFare ?? r.offeredFare,
+    seats: r.seats,
+    acRequired: r.acRequired,
+    womenOnly: r.womenOnly,
+    category: r.category?.name ?? null,
+    services: parseJSON<string[]>(r.services, []).map(label),
+    note: r.note,
+    passenger: { name: r.passenger.name.split(" ")[0], rating: r.passenger.avgRating, ratingCount: r.passenger.ratingCount },
+  });
+
+  return NextResponse.json(
+    {
+      availability: fresh?.availability ?? driver.availability,
+      currentArea: driver.currentPlace?.nameEn ?? null,
+      assignments: rides.filter((r) => r.status === "ASSIGNED").map(item),
+      upcoming: rides.filter((r) => r.status === "ACCEPTED").map(item),
+      active: rides.filter((r) => r.status === "DRIVER_ARRIVED" || r.status === "STARTED").map(item),
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+}

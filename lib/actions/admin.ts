@@ -1,0 +1,505 @@
+"use server";
+
+import { randomBytes } from "node:crypto";
+import bcrypt from "bcryptjs";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { db } from "@/lib/db";
+import { authUser } from "@/lib/auth";
+import { normalizePlaceName } from "@/lib/geo";
+import { audit, notify, notifyMany } from "@/lib/notify";
+import { rankDriversForRide } from "@/lib/dispatch";
+import { DEFAULT_SETTINGS, getSettings, saveSettings } from "@/lib/settings";
+import { fmtDateTime, normalizeSaudiPhone, sar } from "@/lib/utils";
+import { safe, type ActionState } from "@/lib/action-state";
+
+const admin = () => authUser(["ADMIN", "SUPER_ADMIN"]);
+const superAdmin = () => authUser(["SUPER_ADMIN"]);
+const num = (fd: FormData, k: string) => {
+  const v = Number(fd.get(k));
+  if (!Number.isFinite(v)) throw new Error(`Invalid number for ${k}.`);
+  return v;
+};
+
+// ---------- Driver verification ----------
+
+export async function approveDriver(profileId: string): Promise<ActionState> {
+  return safe(async () => {
+    const me = await admin();
+    const p = await db.driverProfile.update({
+      where: { id: profileId },
+      data: { verification: "APPROVED", verifiedAt: new Date(), rejectReason: null },
+      include: { user: true },
+    });
+    await db.driverDocument.updateMany({ where: { driverId: profileId, status: "PENDING" }, data: { status: "APPROVED" } });
+    await notify({ userId: p.userId, type: "DRIVER_APPROVED", title: "You're approved! 🎉", body: "Your documents are verified. Go active to start receiving ride requests.", url: "/driver" });
+    await audit(me.id, "APPROVE_DRIVER", "driver", profileId, p.user.name);
+    revalidatePath("/admin", "layout");
+    return { ok: `${p.user.name} approved.` };
+  });
+}
+
+export async function rejectDriver(profileId: string, _: ActionState, fd: FormData): Promise<ActionState> {
+  return safe(async () => {
+    const me = await admin();
+    const reason = String(fd.get("reason") ?? "").trim();
+    if (reason.length < 5) throw new Error("Write a reason the driver can act on.");
+    const p = await db.driverProfile.update({
+      where: { id: profileId },
+      data: { verification: "REJECTED", rejectReason: reason, availability: "OFFLINE" },
+      include: { user: true },
+    });
+    await notify({ userId: p.userId, type: "DRIVER_REJECTED", title: "Changes needed on your documents", body: reason, url: "/driver/pending" });
+    await audit(me.id, "REJECT_DRIVER", "driver", profileId, reason);
+    revalidatePath("/admin", "layout");
+    return { ok: "Driver notified." };
+  });
+}
+
+export async function setDocStatus(docId: string, status: "APPROVED" | "REJECTED" | "PENDING", note?: string) {
+  const me = await admin();
+  const doc = await db.driverDocument.update({ where: { id: docId }, data: { status, note: status === "REJECTED" ? note || "Please upload a clearer photo." : null } });
+  await audit(me.id, `DOC_${status}`, "document", docId, doc.type);
+  revalidatePath(`/admin/verification/${doc.driverId}`);
+}
+
+export async function forceOffline(profileId: string) {
+  const me = await admin();
+  await db.driverProfile.updateMany({ where: { id: profileId, availability: "ONLINE" }, data: { availability: "OFFLINE" } });
+  await audit(me.id, "FORCE_OFFLINE", "driver", profileId);
+  revalidatePath("/admin/active-drivers");
+}
+
+// ---------- Users ----------
+
+export async function setUserStatus(userId: string, status: "ACTIVE" | "SUSPENDED" | "BANNED") {
+  const me = await admin();
+  const target = await db.user.findUnique({ where: { id: userId } });
+  if (!target) throw new Error("User not found");
+  if (target.role === "SUPER_ADMIN" || (target.role === "ADMIN" && me.role !== "SUPER_ADMIN")) throw new Error("Not allowed");
+  await db.user.update({ where: { id: userId }, data: { status } });
+  if (status !== "ACTIVE") await db.driverProfile.updateMany({ where: { userId }, data: { availability: "OFFLINE" } });
+  await audit(me.id, `USER_${status}`, "user", userId, target.name);
+  revalidatePath(`/admin/users/${userId}`);
+  revalidatePath("/admin/users");
+}
+
+export async function resetPassword(userId: string): Promise<ActionState> {
+  return safe(async () => {
+    const me = await admin();
+    const temp = randomBytes(4).toString("hex");
+    const u = await db.user.update({ where: { id: userId }, data: { passwordHash: await bcrypt.hash(temp, 10) } });
+    await audit(me.id, "RESET_PASSWORD", "user", userId, u.name);
+    return { ok: `Temporary password for ${u.name}: ${temp}. Share it securely and ask them to change it.` };
+  });
+}
+
+// ---------- Rides ----------
+
+export async function adminCancelRide(rideId: string, _: ActionState, fd: FormData): Promise<ActionState> {
+  return safe(async () => {
+    const me = await admin();
+    const reason = String(fd.get("reason") ?? "").trim() || "Cancelled by support";
+    const ride = await db.ride.findUnique({ where: { id: rideId } });
+    if (!ride) throw new Error("Ride not found.");
+    if (!["OPEN", "ASSIGNED", "ACCEPTED", "DRIVER_ARRIVED", "STARTED"].includes(ride.status)) throw new Error("Ride is already closed.");
+    const now = new Date();
+    await db.ride.update({ where: { id: rideId }, data: { status: "CANCELLED", cancelReason: reason, cancelledBy: "ADMIN", cancelledAt: now } });
+    await db.assignment.updateMany({ where: { rideId, status: { in: ["PENDING", "ACCEPTED"] } }, data: { status: "CANCELLED", respondedAt: now, note: "Cancelled by admin" } });
+    if (ride.driverId && (ride.status === "DRIVER_ARRIVED" || ride.status === "STARTED")) {
+      await db.driverProfile.update({ where: { userId: ride.driverId }, data: { availability: "ONLINE" } });
+    }
+    const msg = { rideId, type: "ADMIN_CANCELLED", title: "Ride cancelled by On the go support", body: reason };
+    await notifyMany([{ ...msg, userId: ride.passengerId, url: `/ride/${rideId}` }, ...(ride.driverId ? [{ ...msg, userId: ride.driverId, url: "/driver" }] : [])]);
+    await audit(me.id, "CANCEL_RIDE", "ride", rideId, reason);
+    revalidatePath(`/admin/rides/${rideId}`);
+    revalidatePath("/admin/bookings");
+    return { ok: "Ride cancelled and both sides notified." };
+  });
+}
+
+// ---------- Assigning drivers to bookings ----------
+
+/** Admin assigns (or re-assigns) a driver. The driver must accept within the configured time. */
+export async function assignDriver(rideId: string, driverUserId: string, note?: string): Promise<ActionState> {
+  return safe(async () => {
+    const me = await admin();
+    const ride = await db.ride.findUnique({ where: { id: rideId }, include: { stops: { include: { place: true }, orderBy: { order: "asc" } } } });
+    if (!ride) throw new Error("Booking not found.");
+    if (!["OPEN", "ASSIGNED", "ACCEPTED"].includes(ride.status)) throw new Error("This booking can't be assigned now.");
+    if (ride.driverId === driverUserId && ride.status !== "OPEN") throw new Error("This driver is already assigned.");
+    const ranked = await rankDriversForRide(rideId);
+    const pick = ranked.find((d) => d.userId === driverUserId);
+    if (!pick) throw new Error("Driver not found in this city.");
+    if (pick.ineligible) throw new Error(`Can't assign: ${pick.ineligible}.`);
+
+    const now = new Date();
+    const previous = ride.driverId;
+    await db.$transaction([
+      db.assignment.updateMany({ where: { rideId, status: { in: ["PENDING", "ACCEPTED"] } }, data: { status: "CANCELLED", respondedAt: now, note: "Re-assigned by admin" } }),
+      db.assignment.create({ data: { rideId, driverId: driverUserId, adminId: me.id, matchType: pick.matchType, distanceKm: pick.distanceKm, note: note || null } }),
+      db.ride.update({ where: { id: rideId }, data: { status: "ASSIGNED", driverId: driverUserId, assignedAt: now, acceptedAt: null, finalFare: null } }),
+    ]);
+    const s = await getSettings();
+    const from = ride.stops[0]?.place.nameEn;
+    const to = ride.stops[ride.stops.length - 1]?.place.nameEn;
+    await notify({
+      userId: driverUserId,
+      rideId,
+      type: "NEW_ASSIGNMENT",
+      title: `New ride assigned · ${sar(ride.offeredFare)}`,
+      body: `${from} → ${to} · pickup ${fmtDateTime(ride.scheduledAt)}. Accept within ${s.driverAcceptMin} min.`,
+      url: `/driver/ride/${rideId}`,
+    });
+    if (previous && previous !== driverUserId) {
+      await notify({ userId: previous, rideId, type: "ASSIGNMENT_REMOVED", title: "Ride re-assigned", body: `${from} → ${to} was given to another driver by the team.`, url: "/driver" });
+    }
+    await notify({ userId: ride.passengerId, rideId, type: "DRIVER_ASSIGNED", title: "Driver assigned", body: `${pick.name} has been assigned. Waiting for their confirmation.`, url: `/ride/${rideId}` });
+    await audit(me.id, previous ? "REASSIGN_DRIVER" : "ASSIGN_DRIVER", "ride", rideId, `${pick.name} (★ ${pick.rating.toFixed(1)}, ${pick.availability})`);
+    revalidatePath("/admin/bookings");
+    revalidatePath(`/admin/bookings/${rideId}`);
+    return { ok: `Assigned to ${pick.name}. Waiting for the driver to accept.` };
+  });
+}
+
+export async function unassignDriver(rideId: string): Promise<ActionState> {
+  return safe(async () => {
+    const me = await admin();
+    const ride = await db.ride.findUnique({ where: { id: rideId } });
+    if (!ride || !ride.driverId || !["ASSIGNED", "ACCEPTED"].includes(ride.status)) throw new Error("Nothing to unassign.");
+    const now = new Date();
+    await db.$transaction([
+      db.assignment.updateMany({ where: { rideId, status: { in: ["PENDING", "ACCEPTED"] } }, data: { status: "CANCELLED", respondedAt: now, note: "Unassigned by admin" } }),
+      db.ride.update({ where: { id: rideId }, data: { status: "OPEN", driverId: null, assignedAt: null, acceptedAt: null, finalFare: null } }),
+    ]);
+    await notify({ userId: ride.driverId, rideId, type: "ASSIGNMENT_REMOVED", title: "Ride removed", body: "The team removed you from this ride.", url: "/driver" });
+    await audit(me.id, "UNASSIGN_DRIVER", "ride", rideId);
+    revalidatePath(`/admin/bookings/${rideId}`);
+    return { ok: "Driver removed. Booking is back in the queue." };
+  });
+}
+
+// ---------- Places ----------
+
+const placeSchema = z.object({
+  nameEn: z.string().trim().min(2, "Enter the English name."),
+  nameAr: z.string().trim().optional(),
+  cityId: z.string().min(1, "Choose a city."),
+  kind: z.string().min(1),
+  lat: z.coerce.number().min(16).max(33, "Latitude must be inside Saudi Arabia (16–33)."),
+  lng: z.coerce.number().min(34).max(56, "Longitude must be inside Saudi Arabia (34–56)."),
+});
+
+export async function savePlace(placeId: string | null, _: ActionState, fd: FormData): Promise<ActionState> {
+  const parsed = placeSchema.safeParse(Object.fromEntries(fd));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  return safe(async () => {
+    const me = await admin();
+    const d = parsed.data;
+    const data = { ...d, nameAr: d.nameAr || null, normalizedName: normalizePlaceName(d.nameEn) };
+    if (placeId) {
+      await db.place.update({ where: { id: placeId }, data: { ...data, status: fd.get("approve") ? "APPROVED" : undefined } });
+      await audit(me.id, "UPDATE_PLACE", "place", placeId, d.nameEn);
+    } else {
+      const p = await db.place.create({ data: { ...data, status: "APPROVED", createdById: me.id } });
+      await audit(me.id, "CREATE_PLACE", "place", p.id, d.nameEn);
+    }
+    revalidatePath("/admin/places");
+    return { ok: placeId ? "Place updated." : "Place added." };
+  });
+}
+
+export async function approvePlace(placeId: string) {
+  const me = await admin();
+  await db.place.update({ where: { id: placeId }, data: { status: "APPROVED" } });
+  await audit(me.id, "APPROVE_PLACE", "place", placeId);
+  revalidatePath("/admin/places");
+}
+
+export async function deletePlace(placeId: string): Promise<ActionState> {
+  return safe(async () => {
+    const me = await admin();
+    const used = await db.rideStop.count({ where: { placeId } });
+    const onRoutes = await db.driverRoutePoint.count({ where: { placeId } });
+    if (used || onRoutes) throw new Error("This place is used in rides or routes. Merge it into another place instead.");
+    await db.savedPlace.deleteMany({ where: { placeId } });
+    await db.driverProfile.updateMany({ where: { currentPlaceId: placeId }, data: { currentPlaceId: null } });
+    const p = await db.place.delete({ where: { id: placeId } });
+    await audit(me.id, "DELETE_PLACE", "place", placeId, p.nameEn);
+    revalidatePath("/admin/places");
+    return { ok: "Place deleted." };
+  });
+}
+
+/** Merge a duplicate into the main place: all references move over, duplicate is removed. */
+export async function mergePlace(fromId: string, intoId: string): Promise<ActionState> {
+  return safe(async () => {
+    const me = await admin();
+    if (!intoId || fromId === intoId) throw new Error("Choose a different place to merge into.");
+    const [from, into] = await Promise.all([db.place.findUnique({ where: { id: fromId } }), db.place.findUnique({ where: { id: intoId } })]);
+    if (!from || !into) throw new Error("Place not found.");
+    await db.$transaction([
+      db.rideStop.updateMany({ where: { placeId: fromId }, data: { placeId: intoId } }),
+      db.driverRoutePoint.updateMany({ where: { placeId: fromId }, data: { placeId: intoId } }),
+      db.ride.updateMany({ where: { pickupPlaceId: fromId }, data: { pickupPlaceId: intoId } }),
+      db.driverProfile.updateMany({ where: { currentPlaceId: fromId }, data: { currentPlaceId: intoId } }),
+      db.savedPlace.deleteMany({ where: { placeId: fromId } }),
+      db.place.update({ where: { id: intoId }, data: { usageCount: { increment: from.usageCount } } }),
+      db.place.delete({ where: { id: fromId } }),
+    ]);
+    await audit(me.id, "MERGE_PLACE", "place", intoId, `${from.nameEn} → ${into.nameEn}`);
+    revalidatePath("/admin/places");
+    return { ok: `Merged “${from.nameEn}” into “${into.nameEn}”.` };
+  });
+}
+
+/** CSV columns: nameEn,nameAr,city,kind,lat,lng */
+export async function importPlaces(_: ActionState, fd: FormData): Promise<ActionState> {
+  return safe(async () => {
+    const me = await admin();
+    const file = fd.get("file") as File | null;
+    if (!file || file.size === 0) throw new Error("Choose a CSV file.");
+    const text = await file.text();
+    const cities = await db.city.findMany();
+    let added = 0;
+    let skipped = 0;
+    for (const line of text.split(/\r?\n/).slice(1)) {
+      const cols = line.split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
+      if (cols.length < 6 || !cols[0]) continue;
+      const [nameEn, nameAr, cityName, kind, lat, lng] = cols;
+      const city = cities.find((c) => c.nameEn.toLowerCase() === cityName.toLowerCase());
+      const la = Number(lat);
+      const lo = Number(lng);
+      if (!city || !Number.isFinite(la) || !Number.isFinite(lo)) {
+        skipped++;
+        continue;
+      }
+      const normalizedName = normalizePlaceName(nameEn);
+      const exists = await db.place.findUnique({ where: { normalizedName_cityId: { normalizedName, cityId: city.id } } });
+      if (exists) {
+        skipped++;
+        continue;
+      }
+      await db.place.create({ data: { nameEn, nameAr: nameAr || null, normalizedName, cityId: city.id, kind: kind || "landmark", lat: la, lng: lo, createdById: me.id } });
+      added++;
+    }
+    await audit(me.id, "IMPORT_PLACES", "place", null, `${added} added, ${skipped} skipped`);
+    revalidatePath("/admin/places");
+    return { ok: `${added} places added, ${skipped} skipped (duplicates or invalid rows).` };
+  });
+}
+
+// ---------- Fares & traffic ----------
+
+export async function saveFareConfig(cityId: string | null, _: ActionState, fd: FormData): Promise<ActionState> {
+  return safe(async () => {
+    const me = await admin();
+    const data = {
+      base: num(fd, "base"),
+      perKm: num(fd, "perKm"),
+      perStop: num(fd, "perStop"),
+      perBreakMin: num(fd, "perBreakMin"),
+      minFare: num(fd, "minFare"),
+      minPct: num(fd, "minPct"),
+      maxPct: num(fd, "maxPct"),
+      roadFactor: num(fd, "roadFactor"),
+      avgSpeed: num(fd, "avgSpeed"),
+      commissionPct: num(fd, "commissionPct"),
+      highTrafficMult: num(fd, "highTrafficMult"),
+      vatOn: fd.get("vatOn") === "on",
+    };
+    if (data.minPct < 0 || data.minPct > 90 || data.maxPct < 0 || data.maxPct > 300) throw new Error("Range percentages look wrong.");
+    if (data.roadFactor < 1 || data.roadFactor > 2.5) throw new Error("Road factor should be between 1.0 and 2.5.");
+    if (cityId) {
+      await db.fareConfig.upsert({ where: { cityId }, create: { cityId, ...data }, update: data });
+    } else {
+      const global = await db.fareConfig.findFirst({ where: { cityId: null } });
+      if (global) await db.fareConfig.update({ where: { id: global.id }, data });
+      else await db.fareConfig.create({ data });
+    }
+    await audit(me.id, "UPDATE_FARES", "fare", cityId ?? "global", JSON.stringify(data));
+    revalidatePath("/admin/fares");
+    return { ok: "Fare settings saved. New requests use them immediately." };
+  });
+}
+
+export async function resetCityFare(cityId: string) {
+  const me = await admin();
+  await db.fareConfig.deleteMany({ where: { cityId } });
+  await audit(me.id, "RESET_CITY_FARES", "fare", cityId);
+  revalidatePath("/admin/fares");
+}
+
+export async function setHighTraffic(cityId: string, on: boolean) {
+  const me = await admin();
+  const existing = await db.fareConfig.findUnique({ where: { cityId } });
+  if (existing) await db.fareConfig.update({ where: { cityId }, data: { highTrafficNow: on } });
+  else {
+    const global = await db.fareConfig.findFirst({ where: { cityId: null } });
+    const rest = global ? Object.fromEntries(Object.entries(global).filter(([k]) => k !== "id" && k !== "cityId")) : {};
+    await db.fareConfig.create({ data: { ...rest, cityId, highTrafficNow: on } });
+  }
+  await audit(me.id, on ? "HIGH_TRAFFIC_ON" : "HIGH_TRAFFIC_OFF", "city", cityId);
+  revalidatePath("/admin/fares");
+}
+
+export async function addTrafficWindow(_: ActionState, fd: FormData): Promise<ActionState> {
+  return safe(async () => {
+    const me = await admin();
+    const cityId = String(fd.get("cityId") ?? "");
+    const days = fd.getAll("days").map(Number);
+    const start = String(fd.get("start") ?? "");
+    const end = String(fd.get("end") ?? "");
+    const multiplier = num(fd, "multiplier");
+    if (!cityId || !days.length || !start || !end) throw new Error("Fill city, days and times.");
+    if (multiplier < 1 || multiplier > 3) throw new Error("Multiplier should be between 1.0 and 3.0.");
+    await db.trafficWindow.create({ data: { cityId, days: JSON.stringify(days), start, end, multiplier, label: String(fd.get("label") || "Peak hours") } });
+    await audit(me.id, "ADD_TRAFFIC_WINDOW", "city", cityId, `${start}-${end} ×${multiplier}`);
+    revalidatePath("/admin/fares");
+    return { ok: "Traffic window added." };
+  });
+}
+
+export async function deleteTrafficWindow(id: string) {
+  const me = await admin();
+  await db.trafficWindow.delete({ where: { id } });
+  await audit(me.id, "DELETE_TRAFFIC_WINDOW", "traffic", id);
+  revalidatePath("/admin/fares");
+}
+
+// ---------- Dispatch settings ----------
+
+export async function saveDispatch(_: ActionState, fd: FormData): Promise<ActionState> {
+  return safe(async () => {
+    const me = await admin();
+    const values: Record<string, number> = {};
+    for (const key of Object.keys(DEFAULT_SETTINGS)) {
+      const v = num(fd, key);
+      if (v < 0) throw new Error(`${key} can't be negative.`);
+      values[key] = v;
+    }
+    if (values.maxDestinations < 1 || values.maxDestinations > 10) throw new Error("Max destinations must be 1–10.");
+    if (values.riyadhMinLeadMin > values.minLeadMin) throw new Error("Riyadh district minimum should not be longer than the normal minimum.");
+    await saveSettings(values);
+    await audit(me.id, "UPDATE_DISPATCH", "settings", null, JSON.stringify(values));
+    revalidatePath("/admin/dispatch");
+    return { ok: "Dispatch settings saved." };
+  });
+}
+
+// ---------- Catalogue ----------
+
+export async function toggleCity(id: string, enabled: boolean) {
+  const me = await admin();
+  await db.city.update({ where: { id }, data: { enabled } });
+  await audit(me.id, enabled ? "ENABLE_CITY" : "DISABLE_CITY", "city", id);
+  revalidatePath("/admin/catalog");
+}
+
+export async function addCity(_: ActionState, fd: FormData): Promise<ActionState> {
+  return safe(async () => {
+    const me = await admin();
+    const nameEn = String(fd.get("nameEn") ?? "").trim();
+    const nameAr = String(fd.get("nameAr") ?? "").trim();
+    const lat = num(fd, "lat");
+    const lng = num(fd, "lng");
+    if (!nameEn || !nameAr) throw new Error("Enter English and Arabic names.");
+    const city = await db.city.create({ data: { nameEn, nameAr, lat, lng } });
+    await db.place.create({ data: { nameEn: `${nameEn} City Centre`, nameAr: `وسط ${nameAr}`, normalizedName: normalizePlaceName(`${nameEn} City Centre`), cityId: city.id, kind: "district", lat, lng } });
+    await audit(me.id, "ADD_CITY", "city", city.id, nameEn);
+    revalidatePath("/admin/catalog");
+    return { ok: `${nameEn} added.` };
+  });
+}
+
+export async function saveCategory(id: string, _: ActionState, fd: FormData): Promise<ActionState> {
+  return safe(async () => {
+    const me = await admin();
+    await db.carCategory.update({
+      where: { id },
+      data: { name: String(fd.get("name")), minSeats: num(fd, "minSeats"), multiplier: num(fd, "multiplier"), enabled: fd.get("enabled") === "on" },
+    });
+    await audit(me.id, "UPDATE_CATEGORY", "category", id);
+    revalidatePath("/admin/catalog");
+    return { ok: "Saved." };
+  });
+}
+
+export async function addService(_: ActionState, fd: FormData): Promise<ActionState> {
+  return safe(async () => {
+    const me = await admin();
+    const label = String(fd.get("label") ?? "").trim();
+    if (label.length < 3) throw new Error("Enter a service name.");
+    const key = label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+    await db.service.create({ data: { key, label } });
+    await audit(me.id, "ADD_SERVICE", "service", key, label);
+    revalidatePath("/admin/catalog");
+    return { ok: "Service added." };
+  });
+}
+
+export async function toggleService(id: string, enabled: boolean) {
+  const me = await admin();
+  await db.service.update({ where: { id }, data: { enabled } });
+  await audit(me.id, enabled ? "ENABLE_SERVICE" : "DISABLE_SERVICE", "service", id);
+  revalidatePath("/admin/catalog");
+}
+
+// ---------- Reports ----------
+
+export async function resolveReport(id: string, _: ActionState, fd: FormData): Promise<ActionState> {
+  return safe(async () => {
+    const me = await admin();
+    const note = String(fd.get("note") ?? "").trim();
+    const r = await db.report.update({ where: { id }, data: { status: "RESOLVED", adminNote: note || null } });
+    await notify({ userId: r.reporterId, type: "REPORT_RESOLVED", title: "Your report was reviewed", body: note || "Thank you. Our team has handled your report.", url: null });
+    await audit(me.id, "RESOLVE_REPORT", "report", id, note);
+    revalidatePath("/admin/reports");
+    return { ok: "Report resolved." };
+  });
+}
+
+// ---------- Broadcast ----------
+
+export async function broadcast(_: ActionState, fd: FormData): Promise<ActionState> {
+  return safe(async () => {
+    const me = await admin();
+    const audience = String(fd.get("audience"));
+    const cityId = String(fd.get("cityId") ?? "") || undefined;
+    const title = String(fd.get("title") ?? "").trim();
+    const body = String(fd.get("body") ?? "").trim();
+    if (title.length < 3 || body.length < 3) throw new Error("Write a title and a message.");
+    const roles = audience === "DRIVERS" ? ["DRIVER"] : audience === "PASSENGERS" ? ["PASSENGER"] : ["DRIVER", "PASSENGER"];
+    const users = await db.user.findMany({ where: { role: { in: roles as ("DRIVER" | "PASSENGER")[] }, status: "ACTIVE", ...(cityId ? { cityId } : {}) }, select: { id: true } });
+    await notifyMany(users.map((u) => ({ userId: u.id, type: "BROADCAST", title, body })));
+    await audit(me.id, "BROADCAST", "notification", null, `${audience}${cityId ? ` in ${cityId}` : ""}: ${title} (${users.length})`);
+    return { ok: `Sent to ${users.length} users.` };
+  });
+}
+
+// ---------- Admin accounts ----------
+
+export async function addAdmin(_: ActionState, fd: FormData): Promise<ActionState> {
+  return safe(async () => {
+    const me = await superAdmin();
+    const name = String(fd.get("name") ?? "").trim();
+    const email = String(fd.get("email") ?? "").trim().toLowerCase();
+    const phone = normalizeSaudiPhone(String(fd.get("phone") ?? ""));
+    const password = String(fd.get("password") ?? "");
+    if (name.length < 3 || !email.includes("@")) throw new Error("Enter name and email.");
+    if (password.length < 8) throw new Error("Password must be at least 8 characters.");
+    const u = await db.user.create({ data: { role: "ADMIN", name, email, phone, passwordHash: await bcrypt.hash(password, 10) } });
+    await audit(me.id, "ADD_ADMIN", "user", u.id, email);
+    revalidatePath("/admin/admins");
+    return { ok: `${name} can now log in as admin.` };
+  });
+}
+
+export async function removeAdmin(userId: string) {
+  const me = await superAdmin();
+  const u = await db.user.findUnique({ where: { id: userId } });
+  if (!u || u.role !== "ADMIN") throw new Error("Not an admin.");
+  await db.user.update({ where: { id: userId }, data: { status: "SUSPENDED" } });
+  await audit(me.id, "REMOVE_ADMIN", "user", userId, u.email);
+  revalidatePath("/admin/admins");
+}

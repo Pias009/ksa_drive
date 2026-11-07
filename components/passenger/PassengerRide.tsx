@@ -1,0 +1,211 @@
+"use client";
+
+import Link from "next/link";
+import { useState, useTransition } from "react";
+import { Spinner } from "@/components/forms";
+import { PickupShare } from "@/components/passenger/PickupShare";
+import { RateAndReport } from "@/components/ride/RateAndReport";
+import { ContactButtons, Countdown, DriverSummary, RouteList, TimelineList } from "@/components/ride/parts";
+import type { PassengerView } from "@/components/ride/types";
+import { usePoll } from "@/components/usePoll";
+import { Alert, btn, ButtonLink, Card, StatusPill } from "@/components/ui";
+import { cancelRide } from "@/lib/actions/ride";
+import { RIDE_STATUS_TONE } from "@/lib/constants";
+import { cn, fmtDateTime, sar } from "@/lib/utils";
+
+export function PassengerRide({ id }: { id: string }) {
+  const { data: r, error, refresh } = usePoll<PassengerView>(`/api/rides/${id}`, 3000);
+  const [pending, start] = useTransition();
+  const [actionErr, setActionErr] = useState("");
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [showPickup, setShowPickup] = useState(false);
+
+  if (!r) {
+    return error ? <Alert>{error}</Alert> : <div className="flex justify-center py-20 text-brand-600"><Spinner className="size-8" /></div>;
+  }
+
+  const act = (fn: () => Promise<{ error?: string } | null>) =>
+    start(async () => {
+      setActionErr("");
+      const res = await fn();
+      if (res?.error) setActionErr(res.error);
+      refresh();
+    });
+
+  const canCancel = ["OPEN", "ASSIGNED", "ACCEPTED", "DRIVER_ARRIVED"].includes(r.status);
+  const live = ["ACCEPTED", "DRIVER_ARRIVED", "STARTED"].includes(r.status);
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">{headline(r.status)}</h1>
+            <p className="text-sm text-muted">
+              {r.tripType === "RIYADH_DISTRICT" ? "Riyadh district trip · " : ""}
+              {r.km} km · ~{r.minutes} min · {r.city}
+            </p>
+          </div>
+          <StatusPill status={r.status} label={r.statusLabel} tone={RIDE_STATUS_TONE[r.status]} />
+        </div>
+
+        {actionErr && <Alert>{actionErr}</Alert>}
+
+        {r.scheduledAt && ["OPEN", "ASSIGNED", "ACCEPTED"].includes(r.status) && (
+          <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white px-4 py-3 ring-1 ring-line">
+            <span className="text-2xl">🕒</span>
+            <div>
+              <p className="text-xs uppercase tracking-wider text-muted">Pickup time</p>
+              <p className="text-lg font-semibold">{fmtDateTime(r.scheduledAt)}</p>
+            </div>
+            <span className="ml-auto text-sm text-muted"><Countdown to={r.scheduledAt} prefix="in" /></span>
+          </div>
+        )}
+
+        {r.status === "OPEN" && (
+          <Card className="overflow-hidden">
+            <div className="flex items-center gap-4 bg-brand-50 px-5 py-5">
+              <div className="relative flex size-14 shrink-0 items-center justify-center">
+                <span className="absolute inset-0 animate-ping rounded-full bg-brand-300/40" />
+                <span className="animate-pulse-ring relative flex size-12 items-center justify-center rounded-full bg-brand-600 text-xl text-white">✓</span>
+              </div>
+              <div className="min-w-0">
+                <p className="font-semibold text-brand-800">Booking received</p>
+                <p className="text-sm text-brand-700/80">Our team is assigning the best-rated available driver. You&apos;ll get a notification when your driver confirms.</p>
+              </div>
+            </div>
+          </Card>
+        )}
+
+        {r.status === "ASSIGNED" && r.driver && (
+          <Card className="p-4 sm:p-5">
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">Driver assigned · waiting for confirmation</p>
+            <DriverSummary d={r.driver} />
+            <p className="mt-3 text-sm text-muted">The driver&apos;s contact will appear here as soon as they accept.</p>
+          </Card>
+        )}
+
+        {live && r.driver && (
+          <Card className="p-4 sm:p-5">
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">Your driver</p>
+            <DriverSummary d={r.driver} />
+            {r.driver.phone && <div className="mt-4"><ContactButtons phone={r.driver.phone} name={r.driver.name} /></div>}
+            <p className="mt-3 text-center text-sm">
+              Fare: <b>{sar(r.fare.final)}</b> · cash
+            </p>
+          </Card>
+        )}
+
+        {r.status === "DRIVER_ARRIVED" && r.code && (
+          <Card className="overflow-hidden ring-2 ring-brand-500">
+            <div className="bg-brand-600 px-5 py-6 text-center text-white">
+              <p className="text-sm text-white/85">Your driver is here. Tell them this code:</p>
+              <p className="mt-2 font-mono text-5xl font-bold tracking-[0.35em]" aria-label={`Code ${r.code.split("").join(" ")}`}>{r.code}</p>
+              <p className="mt-3 text-xs text-white/75">Check the plate <b>{r.driver?.plate}</b> before you get in. Never share this code with anyone else.</p>
+            </div>
+          </Card>
+        )}
+
+        {r.status === "STARTED" && (
+          <Card className="flex items-center justify-between gap-3 bg-emerald-50 p-4 ring-emerald-200">
+            <div>
+              <p className="font-semibold text-emerald-900">Driver confirmed you: ride started ✔</p>
+              <p className="text-sm text-emerald-800/80">Have a safe trip.</p>
+            </div>
+            <a href="tel:911" className="shrink-0 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-bold text-white shadow hover:bg-rose-700">SOS 911</a>
+          </Card>
+        )}
+
+        {(r.status === "ACCEPTED" || (["OPEN", "ASSIGNED"].includes(r.status) && showPickup)) && (
+          <Card className="p-4 sm:p-5">
+            <p className="mb-3 font-semibold">Where exactly are you waiting?</p>
+            <PickupShare rideId={r.id} current={r.pickup} onSaved={refresh} />
+          </Card>
+        )}
+        {["OPEN", "ASSIGNED"].includes(r.status) && !showPickup && (
+          <button onClick={() => setShowPickup(true)} className="text-sm font-medium text-brand-700 hover:underline">
+            + Add pickup details now (gate, landmark…)
+          </button>
+        )}
+
+        {r.status === "COMPLETED" && r.driver && (
+          <Card className="p-5">
+            <p className="text-lg font-semibold">You&apos;ve arrived 🎉</p>
+            {!r.myRating && <p className="mt-1 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Please rate this ride. It&apos;s required before your next booking.</p>}
+            <p className="mb-4 text-sm text-muted">Paid {sar(r.fare.final)} in cash to {r.driver.name}.</p>
+            <RateAndReport rideId={r.id} who={r.driver.name.split(" ")[0]} rated={r.myRating?.stars ?? null} onDone={refresh} />
+          </Card>
+        )}
+
+        {(r.status === "CANCELLED" || r.status === "EXPIRED") && (
+          <Card className="p-5">
+            <p className="font-semibold">{r.status === "EXPIRED" ? "No driver was confirmed in time." : "This ride was cancelled."}</p>
+            {r.cancelReason && <p className="mt-1 text-sm text-muted">Reason: {r.cancelReason}</p>}
+            <div className="mt-4 flex gap-2">
+              <ButtonLink href={`/ride?rebook=${r.id}`}>Post this trip again</ButtonLink>
+              <ButtonLink href="/ride" variant="secondary">New trip</ButtonLink>
+            </div>
+          </Card>
+        )}
+
+        {canCancel && (
+          <div>
+            {!cancelOpen ? (
+              <button onClick={() => setCancelOpen(true)} className="text-sm font-medium text-rose-600 hover:underline">Cancel ride</button>
+            ) : (
+              <Card className="space-y-3 p-4">
+                <p className="text-sm font-medium">Why are you cancelling?</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {["Plans changed", "Found another ride", "Driver too far", "Waited too long", "Other"].map((x) => (
+                    <button key={x} onClick={() => setReason(x)} className={cn("rounded-full px-3 py-1 text-xs ring-1", reason === x ? "bg-rose-600 text-white ring-rose-600" : "bg-white ring-line")}>
+                      {x}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <button disabled={pending || !reason} onClick={() => act(() => cancelRide(r.id, reason))} className={btn("danger", "sm")}>Confirm cancel</button>
+                  <button onClick={() => setCancelOpen(false)} className={btn("ghost", "sm")}>Keep ride</button>
+                </div>
+              </Card>
+            )}
+          </div>
+        )}
+      </div>
+
+      <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+        <Card className="p-4">
+          <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">Trip</p>
+          <RouteList stops={r.stops} />
+          <div className="mt-4 grid grid-cols-3 gap-2 border-t border-line pt-3 text-center text-xs">
+            <div><p className="font-semibold text-ink">{sar(r.fare.final ?? r.fare.offered)}</p><p className="text-muted">{r.fare.final ? "final" : "your offer"}</p></div>
+            <div><p className="font-semibold text-ink">{r.seats}</p><p className="text-muted">seat{r.seats > 1 ? "s" : ""}</p></div>
+            <div><p className="font-semibold text-ink">{r.acRequired ? "AC" : "Any"}</p><p className="text-muted">{r.category ?? "any car"}</p></div>
+          </div>
+          {(r.services.length > 0 || r.womenOnly) && (
+            <p className="mt-2 text-xs text-muted">{[r.womenOnly ? "Women-only" : null, ...r.services].filter(Boolean).join(" · ")}</p>
+          )}
+          {r.note && <p className="mt-2 rounded-lg bg-cream px-3 py-2 text-xs text-muted">“{r.note}”</p>}
+        </Card>
+        <Card className="p-4">
+          <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">Timeline</p>
+          <TimelineList t={r.timeline} status={r.status} />
+        </Card>
+        <Link href="/ride/history" className="block text-center text-sm text-muted hover:text-ink">All trips →</Link>
+      </aside>
+    </div>
+  );
+}
+
+function headline(status: string) {
+  switch (status) {
+    case "OPEN": return "Booking received";
+    case "ASSIGNED": return "Driver assigned";
+    case "ACCEPTED": return "Driver confirmed";
+    case "DRIVER_ARRIVED": return "Your driver has arrived";
+    case "STARTED": return "On your way";
+    case "COMPLETED": return "Trip completed";
+    case "CANCELLED": return "Ride cancelled";
+    default: return "Request expired";
+  }
+}

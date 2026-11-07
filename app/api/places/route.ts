@@ -1,0 +1,37 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { getUser } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { haversineKm } from "@/lib/geo";
+import { searchPlaces } from "@/lib/places";
+
+// GET /api/places?q=olaya&city=<cityId>          → autocomplete
+// GET /api/places?lat=24.7&lng=46.6&city=<cityId> → nearest stored place (one-time location, no tracking)
+export async function GET(request: NextRequest) {
+  const user = await getUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const sp = request.nextUrl.searchParams;
+  const city = sp.get("city") || null;
+
+  const lat = Number(sp.get("lat"));
+  const lng = Number(sp.get("lng"));
+  if (sp.has("lat") && Number.isFinite(lat) && Number.isFinite(lng)) {
+    const places = await db.place.findMany({ where: city ? { cityId: city } : {}, include: { city: true } });
+    let best = null as (typeof places)[number] | null;
+    let bestD = Infinity;
+    for (const p of places) {
+      const d = haversineKm({ lat, lng }, p);
+      if (d < bestD) {
+        bestD = d;
+        best = p;
+      }
+    }
+    if (!best) return NextResponse.json({ place: null });
+    return NextResponse.json({
+      place: { id: best.id, nameEn: best.nameEn, nameAr: best.nameAr, kind: best.kind, cityId: best.cityId, cityName: best.city.nameEn, status: best.status },
+      distanceKm: Math.round(bestD * 10) / 10,
+    });
+  }
+
+  const results = await searchPlaces(sp.get("q") ?? "", city, Math.min(20, Number(sp.get("limit")) || 8));
+  return NextResponse.json({ results });
+}

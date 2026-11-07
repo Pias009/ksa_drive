@@ -1,26 +1,99 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+@theme {
+  --font-sans: var(--font-outfit), ui-sans-serif, system-ui, "Segoe UI", "Noto Sans Arabic", sans-serif;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --color-brand-50: #ebf5f4;
+  --color-brand-100: #d3eae8;
+  --color-brand-200: #a9d4d1;
+  --color-brand-300: #6fb6b3;
+  --color-brand-400: #2f9a98;
+  --color-brand-500: #12807f;
+  --color-brand-600: #0b6466;
+  --color-brand-700: #084a4c;
+  --color-brand-800: #063a3b;
+  --color-brand-900: #042a2b;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  --color-cream: #f4f5f0;
+  --color-sand: #e8d9b5;
+  --color-sand-light: #f5eedb;
+  --color-ink: #10292a;
+  --color-muted: #5b7172;
+  --color-line: #dfe3dc;
+
+  --animate-fade-up: fade-up 0.5s ease both;
+  --animate-pulse-ring: pulse-ring 1.8s ease-out infinite;
+
+  @keyframes fade-up {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes pulse-ring {
+    0% { box-shadow: 0 0 0 0 rgb(18 128 127 / 0.45); }
+    80%, 100% { box-shadow: 0 0 0 14px rgb(18 128 127 / 0); }
   }
 }
 
+html {
+  background: var(--color-cream);
+  color: var(--color-ink);
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: var(--color-brand-200);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
+}
+
+/* ---------- Intro animation ---------- */
+.intro-road {
+  stroke-dasharray: 260;
+  stroke-dashoffset: 260;
+  animation: draw-road 1.3s 0.5s cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+.intro-circle {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: pop-in 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.intro-arrow {
+  opacity: 0;
+  animation: arrow-in 0.45s 1.65s ease-out forwards;
+}
+.intro-word {
+  opacity: 0;
+  animation: word-in 0.55s ease-out forwards;
+}
+.intro-car {
+  animation: drive 3.2s 1.2s cubic-bezier(0.45, 0, 0.25, 1) both;
+}
+.intro-skyline {
+  opacity: 0;
+  animation: rise 0.9s 0.9s ease-out forwards;
+}
+.intro-progress {
+  animation: progress 5s linear forwards;
+}
+
+@keyframes draw-road { to { stroke-dashoffset: 0; } }
+@keyframes pop-in { from { transform: scale(0); } to { transform: scale(1); } }
+@keyframes arrow-in { from { opacity: 0; transform: translate(-8px, 6px); } to { opacity: 1; transform: none; } }
+@keyframes word-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes drive { from { transform: translateX(-140px); } to { transform: translateX(calc(100vw + 40px)); } }
+@keyframes rise { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+@keyframes progress { from { width: 0; } to { width: 100%; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .intro-road, .intro-circle, .intro-arrow, .intro-word, .intro-car, .intro-skyline {
+    animation-duration: 0.01s !important;
+    animation-delay: 0s !important;
+  }
 }

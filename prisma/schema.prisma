@@ -1,0 +1,446 @@
+// On the go: ride-sharing data model
+
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum Role {
+  PASSENGER
+  DRIVER
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  BANNED
+}
+
+enum Gender {
+  MALE
+  FEMALE
+}
+
+enum Verification {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum Availability {
+  OFFLINE
+  ONLINE
+  ON_TRIP
+}
+
+enum DocType {
+  PHOTO
+  NID_FRONT
+  NID_BACK
+  LICENSE_FRONT
+  LICENSE_BACK
+  REGISTRATION
+  CAR_FRONT
+  CAR_SIDE
+  CAR_INTERIOR
+  INSURANCE
+}
+
+enum DocStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum PlaceStatus {
+  APPROVED
+  PENDING
+}
+
+enum RideStatus {
+  OPEN // booked, waiting for admin to assign a driver
+  ASSIGNED // admin assigned a driver, waiting for the driver to accept
+  ACCEPTED
+  DRIVER_ARRIVED
+  STARTED
+  COMPLETED
+  CANCELLED
+  EXPIRED
+}
+
+enum StopType {
+  PICKUP
+  STOP
+  DROPOFF
+}
+
+enum AssignmentStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELLED
+  EXPIRED
+}
+
+enum ReportStatus {
+  OPEN
+  RESOLVED
+}
+
+model User {
+  id           String     @id @default(cuid())
+  role         Role
+  name         String
+  email        String     @unique
+  phone        String?    @unique
+  passwordHash String?
+  googleId     String?    @unique
+  cityId       String?
+  city         City?      @relation(fields: [cityId], references: [id])
+  gender       Gender?
+  photo        String?
+  status       UserStatus @default(ACTIVE)
+  avgRating    Float      @default(0)
+  ratingCount  Int        @default(0)
+  createdAt    DateTime   @default(now())
+
+  driver           DriverProfile?
+  ridesAsPassenger Ride[]         @relation("PassengerRides")
+  ridesAsDriver    Ride[]         @relation("DriverRides")
+  assignments      Assignment[]   @relation("DriverAssignments")
+  assignmentsMade  Assignment[]   @relation("AdminAssignments")
+  notifications    Notification[]
+  savedPlaces      SavedPlace[]
+  ratingsGiven     Rating[]       @relation("RatingFrom")
+  ratingsReceived  Rating[]       @relation("RatingTo")
+  reportsMade      Report[]       @relation("ReportBy")
+  reportsAgainst   Report[]       @relation("ReportAgainst")
+  placesCreated    Place[]
+  auditLogs        AuditLog[]
+}
+
+model DriverProfile {
+  id              String       @id @default(cuid())
+  userId          String       @unique
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  carMake         String?
+  carModel        String?
+  carYear         Int?
+  carColor        String?
+  plateNumber     String?      @unique
+  categoryId      String?
+  category        CarCategory? @relation(fields: [categoryId], references: [id])
+  seats           Int          @default(4)
+  hasAC           Boolean      @default(true)
+  services        String       @default("[]") // JSON array of service keys
+  nationalId      String?
+  licenseNo       String?
+  licenseExpiry   DateTime?
+  insuranceExpiry DateTime?
+  registrationNo  String?
+  verification    Verification @default(DRAFT)
+  rejectReason    String?
+  submittedAt     DateTime?
+  verifiedAt      DateTime?
+  availability    Availability @default(OFFLINE)
+  currentPlaceId  String?
+  currentPlace    Place?       @relation(fields: [currentPlaceId], references: [id])
+  lastSeenAt      DateTime?
+  acceptAnywhere  Boolean      @default(true)
+  earningsTotal   Float        @default(0)
+
+  documents DriverDocument[]
+  routes    DriverRoute[]
+}
+
+model DriverDocument {
+  id        String        @id @default(cuid())
+  driverId  String
+  driver    DriverProfile @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  type      DocType
+  file      String
+  status    DocStatus     @default(PENDING)
+  note      String?
+  createdAt DateTime      @default(now())
+
+  @@unique([driverId, type])
+}
+
+model DriverRoute {
+  id        String             @id @default(cuid())
+  driverId  String
+  driver    DriverProfile      @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  days      String             @default("[0,1,2,3,4,5,6]") // JSON array, 0 = Sunday
+  startTime String             @default("00:00")
+  endTime   String             @default("23:59")
+  active    Boolean            @default(true)
+  createdAt DateTime           @default(now())
+  points    DriverRoutePoint[]
+}
+
+model DriverRoutePoint {
+  id      String      @id @default(cuid())
+  routeId String
+  route   DriverRoute @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  order   Int
+  placeId String
+  place   Place       @relation(fields: [placeId], references: [id])
+}
+
+model City {
+  id      String  @id @default(cuid())
+  nameEn  String  @unique
+  nameAr  String
+  lat     Float
+  lng     Float
+  enabled Boolean @default(true)
+
+  places  Place[]
+  users   User[]
+  rides   Ride[]
+  fares   FareConfig[]
+  traffic TrafficWindow[]
+}
+
+model CarCategory {
+  id         String  @id @default(cuid())
+  key        String  @unique
+  name       String
+  minSeats   Int     @default(4)
+  multiplier Float   @default(1)
+  enabled    Boolean @default(true)
+  sort       Int     @default(0)
+
+  drivers DriverProfile[]
+  rides   Ride[]
+}
+
+model Service {
+  id      String  @id @default(cuid())
+  key     String  @unique
+  label   String
+  enabled Boolean @default(true)
+}
+
+model Place {
+  id             String      @id @default(cuid())
+  nameEn         String
+  nameAr         String?
+  normalizedName String
+  cityId         String
+  city           City        @relation(fields: [cityId], references: [id])
+  kind           String      @default("landmark") // district, landmark, airport, mall, hospital, university, custom
+  lat            Float
+  lng            Float
+  parentPlaceId  String?
+  status         PlaceStatus @default(APPROVED)
+  usageCount     Int         @default(0)
+  createdById    String?
+  createdBy      User?       @relation(fields: [createdById], references: [id])
+  createdAt      DateTime    @default(now())
+
+  stops       RideStop[]
+  savedBy     SavedPlace[]
+  routePoints DriverRoutePoint[]
+  driversHere DriverProfile[]
+  pickupRides Ride[]
+
+  @@unique([normalizedName, cityId])
+}
+
+model SavedPlace {
+  id      String @id @default(cuid())
+  userId  String
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  placeId String
+  place   Place  @relation(fields: [placeId], references: [id], onDelete: Cascade)
+  label   String
+
+  @@unique([userId, label])
+}
+
+model FareConfig {
+  id              String  @id @default(cuid())
+  cityId          String? @unique // null row = global default
+  city            City?   @relation(fields: [cityId], references: [id])
+  base            Float   @default(10)
+  perKm           Float   @default(1.8)
+  perStop         Float   @default(5)
+  perBreakMin     Float   @default(0.5)
+  minFare         Float   @default(15)
+  minPct          Float   @default(10)
+  maxPct          Float   @default(30)
+  roadFactor      Float   @default(1.3)
+  avgSpeed        Float   @default(40)
+  vatOn           Boolean @default(true)
+  commissionPct   Float   @default(15)
+  highTrafficNow  Boolean @default(false)
+  highTrafficMult Float   @default(1.3)
+}
+
+model TrafficWindow {
+  id         String @id @default(cuid())
+  cityId     String
+  city       City   @relation(fields: [cityId], references: [id], onDelete: Cascade)
+  days       String @default("[0,1,2,3,4]")
+  start      String
+  end        String
+  multiplier Float  @default(1.2)
+  label      String @default("Peak hours")
+}
+
+model Ride {
+  id              String       @id @default(cuid())
+  passengerId     String
+  passenger       User         @relation("PassengerRides", fields: [passengerId], references: [id])
+  driverId        String?
+  driver          User?        @relation("DriverRides", fields: [driverId], references: [id])
+  cityId          String
+  city            City         @relation(fields: [cityId], references: [id])
+  km              Float
+  minutes         Int
+  breakMinutes    Int          @default(0)
+  fareBreakdown   String       @default("{}") // JSON snapshot
+  recommendedFare Float
+  minFare         Float
+  maxFare         Float
+  offeredFare     Float
+  finalFare       Float?
+  vat             Float        @default(0)
+  commission      Float        @default(0)
+  seats           Int          @default(1)
+  categoryId      String?
+  category        CarCategory? @relation(fields: [categoryId], references: [id])
+  acRequired      Boolean      @default(false)
+  services        String       @default("[]")
+  womenOnly       Boolean      @default(false)
+  note            String?
+  tripType        String       @default("STANDARD") // STANDARD (book 1h+ ahead) | RIYADH_DISTRICT (district to district, 10min+)
+  scheduledAt     DateTime? // pickup time
+  status          RideStatus   @default(OPEN)
+  pickupPlaceId   String?
+  pickupPlace     Place?       @relation(fields: [pickupPlaceId], references: [id])
+  pickupNote      String?
+  pickupLat       Float?
+  pickupLng       Float?
+  code            String?
+  codeAttempts    Int          @default(0)
+  codeSentAt      DateTime?
+  cancelReason    String?
+  cancelledBy     String?
+  createdAt       DateTime     @default(now())
+  expiresAt       DateTime
+  assignedAt      DateTime?
+  acceptedAt      DateTime?
+  arrivedAt       DateTime?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  cancelledAt     DateTime?
+
+  stops         RideStop[]
+  assignments   Assignment[]
+  ratings       Rating[]
+  reports       Report[]
+  notifications Notification[]
+
+  @@index([status, cityId])
+}
+
+model RideStop {
+  id           String   @id @default(cuid())
+  rideId       String
+  ride         Ride     @relation(fields: [rideId], references: [id], onDelete: Cascade)
+  order        Int
+  placeId      String
+  place        Place    @relation(fields: [placeId], references: [id])
+  type         StopType
+  breakMinutes Int      @default(0)
+}
+
+/// Admin assigns a driver to a booking; the driver accepts or declines.
+model Assignment {
+  id          String           @id @default(cuid())
+  rideId      String
+  ride        Ride             @relation(fields: [rideId], references: [id], onDelete: Cascade)
+  driverId    String
+  driver      User             @relation("DriverAssignments", fields: [driverId], references: [id])
+  adminId     String
+  admin       User             @relation("AdminAssignments", fields: [adminId], references: [id])
+  status      AssignmentStatus @default(PENDING)
+  note        String?
+  matchType   String? // ROUTE | NEAR | CITY at the time of assignment
+  distanceKm  Float?
+  createdAt   DateTime         @default(now())
+  respondedAt DateTime?
+
+  @@index([driverId, status])
+}
+
+model Rating {
+  id         String   @id @default(cuid())
+  rideId     String
+  ride       Ride     @relation(fields: [rideId], references: [id], onDelete: Cascade)
+  fromUserId String
+  fromUser   User     @relation("RatingFrom", fields: [fromUserId], references: [id])
+  toUserId   String
+  toUser     User     @relation("RatingTo", fields: [toUserId], references: [id])
+  stars      Int
+  comment    String?
+  createdAt  DateTime @default(now())
+
+  @@unique([rideId, fromUserId])
+}
+
+model Report {
+  id            String       @id @default(cuid())
+  rideId        String?
+  ride          Ride?        @relation(fields: [rideId], references: [id])
+  reporterId    String
+  reporter      User         @relation("ReportBy", fields: [reporterId], references: [id])
+  againstUserId String?
+  againstUser   User?        @relation("ReportAgainst", fields: [againstUserId], references: [id])
+  category      String
+  text          String
+  status        ReportStatus @default(OPEN)
+  adminNote     String?
+  createdAt     DateTime     @default(now())
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rideId    String?
+  ride      Ride?    @relation(fields: [rideId], references: [id], onDelete: Cascade)
+  type      String
+  title     String
+  body      String
+  url       String?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, read])
+}
+
+model Setting {
+  key   String @id
+  value String
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  adminId    String
+  admin      User     @relation(fields: [adminId], references: [id])
+  action     String
+  targetType String
+  targetId   String?
+  details    String?
+  createdAt  DateTime @default(now())
+}

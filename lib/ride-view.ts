@@ -1,0 +1,144 @@
+import "server-only";
+import { db } from "@/lib/db";
+import { sweepStale } from "@/lib/dispatch";
+import { getSettings } from "@/lib/settings";
+import { RIDE_STATUS_LABEL } from "@/lib/constants";
+import { parseJSON } from "@/lib/utils";
+import type { CurrentUser } from "@/lib/auth";
+
+const CONTACT_STATUSES = ["ACCEPTED", "DRIVER_ARRIVED", "STARTED"];
+
+/** Role-aware JSON for the live ride screens. Phone numbers only after the driver accepts. */
+export async function getRideView(rideId: string, user: CurrentUser) {
+  await sweepStale();
+  const ride = await loadRide(rideId);
+  if (!ride) return null;
+  const isPassenger = ride.passengerId === user.id;
+  const isDriver = ride.driverId === user.id || ride.assignments.some((a) => a.driverId === user.id);
+  if (!isPassenger && !isDriver) return null;
+
+  const s = await getSettings();
+  const contactsOpen = CONTACT_STATUSES.includes(ride.status);
+  const services = await db.service.findMany();
+  const svcLabel = (k: string) => services.find((x) => x.key === k)?.label ?? k;
+  const pickupPlace = ride.pickupPlace ?? ride.stops[0]?.place;
+
+  const base = {
+    id: ride.id,
+    status: ride.status,
+    statusLabel: RIDE_STATUS_LABEL[ride.status],
+    tripType: ride.tripType,
+    city: ride.city.nameEn,
+    km: ride.km,
+    minutes: ride.minutes,
+    breakMinutes: ride.breakMinutes,
+    seats: ride.seats,
+    acRequired: ride.acRequired,
+    womenOnly: ride.womenOnly,
+    category: ride.category?.name ?? null,
+    services: parseJSON<string[]>(ride.services, []).map(svcLabel),
+    note: ride.note,
+    scheduledAt: ride.scheduledAt,
+    createdAt: ride.createdAt,
+    fare: {
+      recommended: ride.recommendedFare,
+      min: ride.minFare,
+      max: ride.maxFare,
+      offered: ride.offeredFare,
+      final: ride.finalFare,
+    },
+    stops: ride.stops.map((st) => ({ order: st.order, type: st.type, name: st.place.nameEn, nameAr: st.place.nameAr, breakMinutes: st.breakMinutes })),
+    pickup: {
+      place: pickupPlace?.nameEn ?? null,
+      note: ride.pickupNote,
+      lat: ride.pickupLat,
+      lng: ride.pickupLng,
+      mapsUrl:
+        ride.pickupLat != null && ride.pickupLng != null
+          ? `https://www.google.com/maps?q=${ride.pickupLat},${ride.pickupLng}`
+          : pickupPlace
+            ? `https://www.google.com/maps?q=${pickupPlace.lat},${pickupPlace.lng}`
+            : null,
+    },
+    timeline: {
+      createdAt: ride.createdAt,
+      assignedAt: ride.assignedAt,
+      acceptedAt: ride.acceptedAt,
+      arrivedAt: ride.arrivedAt,
+      startedAt: ride.startedAt,
+      completedAt: ride.completedAt,
+      cancelledAt: ride.cancelledAt,
+    },
+    cancelReason: ride.cancelReason,
+    myRating: ride.ratings.find((r) => r.fromUserId === user.id) ?? null,
+  };
+
+  if (isPassenger) {
+    const d = ride.driver;
+    return {
+      ...base,
+      role: "passenger" as const,
+      code: ride.status === "DRIVER_ARRIVED" ? ride.code : null,
+      driver: d && ride.status !== "OPEN" ? driverCard(d, svcLabel, contactsOpen) : null,
+    };
+  }
+
+  const assigned = ride.driverId === user.id;
+  return {
+    ...base,
+    role: "driver" as const,
+    assigned,
+    acceptBy: ride.status === "ASSIGNED" && ride.assignedAt ? new Date(ride.assignedAt.getTime() + s.driverAcceptMin * 60_000) : null,
+    myAssignment: ride.assignments.filter((a) => a.driverId === user.id).at(-1)?.status ?? null,
+    codeAttempts: ride.codeAttempts,
+    codeMaxAttempts: s.codeMaxAttempts,
+    passenger: {
+      name: ride.passenger.name,
+      photo: ride.passenger.photo,
+      rating: ride.passenger.avgRating,
+      ratingCount: ride.passenger.ratingCount,
+      phone: assigned && contactsOpen ? ride.passenger.phone : null,
+    },
+  };
+}
+
+type DriverUser = NonNullable<NonNullable<Awaited<ReturnType<typeof loadRide>>>["driver"]>;
+
+function driverCard(d: DriverUser, svcLabel: (k: string) => string, withPhone: boolean) {
+  const p = d.driver;
+  return {
+    id: d.id,
+    name: d.name,
+    photo: d.photo,
+    rating: d.avgRating,
+    ratingCount: d.ratingCount,
+    gender: d.gender,
+    phone: withPhone ? d.phone : null,
+    car: p ? `${p.carColor ?? ""} ${p.carMake ?? ""} ${p.carModel ?? ""}`.trim() : "",
+    year: p?.carYear ?? null,
+    plate: p?.plateNumber ?? "",
+    category: p?.category?.name ?? "",
+    seats: p?.seats ?? 0,
+    hasAC: p?.hasAC ?? false,
+    services: parseJSON<string[]>(p?.services, []).map(svcLabel),
+    currentArea: p?.currentPlace?.nameEn ?? null,
+  };
+}
+
+function loadRide(id: string) {
+  return db.ride.findUnique({
+    where: { id },
+    include: {
+      city: true,
+      category: true,
+      pickupPlace: true,
+      passenger: true,
+      driver: { include: { driver: { include: { category: true, currentPlace: true } } } },
+      stops: { include: { place: true }, orderBy: { order: "asc" } },
+      assignments: { orderBy: { createdAt: "asc" } },
+      ratings: true,
+    },
+  });
+}
+
+export type RideView = NonNullable<Awaited<ReturnType<typeof getRideView>>>;
