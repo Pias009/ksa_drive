@@ -51,15 +51,48 @@ const localInput = (ms: number) => {
   return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`;
 };
 
-/** Full-screen booking: step 1 "Where", step 2 "Review" (map + time + fare). */
-export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: BookingInit; onClose: () => void }) {
+const FROM_HOME = "otg:fromHome";
+/** Called by links on the home screen so "close" can go back instead of stacking history. */
+export function markFromHome() {
+  try {
+    sessionStorage.setItem(FROM_HOME, "1");
+  } catch {}
+}
+
+/**
+ * Full-screen booking page (/ride/book): step 1 "Where", step 2 "Review" (map + time + fare).
+ * Pickup is always chosen from the place list; no live location is read here.
+ */
+export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingInit }) {
   const router = useRouter();
-  const [step, setStep] = useState<"where" | "review">("where");
+  const [step, setStepState] = useState<"where" | "review">("where");
+
+  // The review step gets its own history entry so the phone's back button/gesture returns to "where".
+  const goReview = () => {
+    window.history.pushState({ ...window.history.state, otgStep: "review" }, "");
+    setStepState("review");
+    play("tap");
+  };
+  const goWhere = () => {
+    if (window.history.state?.otgStep === "review") window.history.back();
+    else setStepState("where");
+  };
+  useEffect(() => {
+    const onPop = () => setStepState(window.history.state?.otgStep === "review" ? "review" : "where");
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  const close = () => {
+    let fromHome = false;
+    try {
+      fromHome = sessionStorage.getItem(FROM_HOME) === "1";
+      sessionStorage.removeItem(FROM_HOME);
+    } catch {}
+    if (fromHome) router.back();
+    else router.replace("/ride");
+  };
   const [tripType, setTripType] = useState<TripType>(init.tripType ?? "RIYADH_DISTRICT");
   const [pickup, setPickup] = useState<PlaceValue | null>(init.places?.[0] ?? null);
-  const [gps, setGps] = useState<{ lat: number; lng: number } | null>(null);
-  const [usingGps, setUsingGps] = useState(!init.places?.length);
-  const [gpsState, setGpsState] = useState<"idle" | "locating" | "far" | "denied">("idle");
   const [dests, setDests] = useState<Dest[]>(
     init.places && init.places.length > 1
       ? init.places.slice(1).map((p, i) => ({ key: keySeq++, place: p, breakMin: init.breaks?.[i + 1] ?? 0 }))
@@ -92,38 +125,6 @@ export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: 
     };
   }, []);
 
-  // Current location → nearest district (Riyadh trips) or nearest place.
-  useEffect(() => {
-    if (!usingGps || !("geolocation" in navigator)) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setGpsState("locating");
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
-        const city = isDistrict ? cfg.riyadhCityId : cfg.cityId;
-        const res = await fetch(`/api/places?lat=${lat}&lng=${lng}${city ? `&city=${city}` : ""}${isDistrict ? "&kind=district" : ""}`);
-        const d = await res.json();
-        if (!d.place || d.distanceKm > 30) {
-          toast({ title: "You're outside the service area", body: "Choose your pickup from the list.", tone: "warn" });
-          setGpsState("far");
-          setUsingGps(false);
-          return;
-        }
-        setGps({ lat, lng });
-        setPickup({ ...d.place });
-        setGpsState("idle");
-      },
-      () => {
-        toast({ title: "Location blocked", body: "Allow location in your browser, or pick from the list.", tone: "warn", sound: false });
-        setGpsState("denied");
-        setUsingGps(false);
-      },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 },
-    );
-  }, [usingGps, isDistrict, cfg.riyadhCityId, cfg.cityId]);
-
-  const pickupPoint = usingGps && gps ? gps : null;
   const allSet = Boolean(pickup && dests.every((d) => d.place));
   const placeIds = useMemo(() => [pickup?.id, ...dests.map((d) => d.place?.id)].filter(Boolean) as string[], [pickup, dests]);
   const breaks = useMemo(() => [0, ...dests.map((d, i) => (i === dests.length - 1 ? 0 : d.breakMin))], [dests]);
@@ -140,7 +141,7 @@ export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: 
         const res = await fetch("/api/fare/quote", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ placeIds, breaks, categoryId, at: pickupIso, pickupPoint }),
+          body: JSON.stringify({ placeIds, breaks, categoryId, at: pickupIso }),
           signal: ctrl.signal,
         });
         const data = await res.json();
@@ -158,13 +159,12 @@ export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: 
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [step, allSet, placeIds, breaks, categoryId, pickupIso, pickupPoint]);
+  }, [step, allSet, placeIds, breaks, categoryId, pickupIso]);
 
   function switchType(t: TripType) {
     if (t === tripType) return;
     setTripType(t);
     setPickup(null);
-    setUsingGps(true);
     setDests([{ key: keySeq++, place: null, breakMin: 0 }]);
     setQuote(null);
     setWhen({ kind: "in", minutes: t === "RIYADH_DISTRICT" ? quick[0] ?? cfg.riyadhMinLeadMin : cfg.minLeadMin });
@@ -173,7 +173,6 @@ export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: 
 
   function chooseRecent(p: PlaceValue) {
     if (!pickup) {
-      setUsingGps(false);
       setPickup(p);
       return;
     }
@@ -183,13 +182,13 @@ export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: 
 
   const mapPoints: MapPoint[] = useMemo(() => {
     const pts: MapPoint[] = [];
-    const pk = pickupPoint ?? (pickup?.lat != null ? { lat: pickup.lat, lng: pickup.lng! } : null);
+    const pk = pickup?.lat != null ? { lat: pickup.lat, lng: pickup.lng! } : null;
     if (pk) pts.push({ ...pk, kind: "pickup", label: pickup?.nameEn ?? "Pickup" });
     dests.forEach((d, i) => {
       if (d.place?.lat != null) pts.push({ lat: d.place.lat, lng: d.place.lng!, kind: i === dests.length - 1 ? "drop" : "stop", label: d.place.nameEn });
     });
     return pts;
-  }, [pickup, pickupPoint, dests]);
+  }, [pickup, dests]);
 
   const fail = (m: string) => {
     setError(m);
@@ -209,7 +208,7 @@ export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: 
       icon: "car",
       body: (
         <span className="block space-y-0.5">
-          <span className="block truncate">{usingGps ? "Current location" : pickup?.nameEn} → {dests[dests.length - 1]?.place?.nameEn}</span>
+          <span className="block truncate">{pickup?.nameEn} → {dests[dests.length - 1]?.place?.nameEn}</span>
           <span className="block">Pickup {whenText} · {seats} seat{seats > 1 ? "s" : ""} · cash</span>
           <span className="block pt-1 text-xs opacity-80">Our team will assign the best-rated driver and notify you.</span>
         </span>
@@ -231,7 +230,7 @@ export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: 
         services: svc,
         note,
         when: when.kind === "in" ? { inMinutes: when.minutes } : { at: new Date(when.value).toISOString() },
-        pickupPoint,
+        pickupPoint: null,
       });
       if (res?.error) fail(res.error);
       else if (res?.data?.rideId) {
@@ -250,12 +249,10 @@ export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: 
         .map((m) => ({ label: m >= 60 ? `${m / 60} hr` : `${m} min`, minutes: m }));
   const step5 = quote ? Math.max(1, Math.round((quote.max - quote.min) / 20)) : 1;
 
-  const field = (children: React.ReactNode) => <div className="rounded-2xl bg-[#1c1c1e]">{children}</div>;
-
   return (
     <div className="otg-flow fixed inset-0 z-[1000] flex h-dvh flex-col bg-black text-white" role="dialog" aria-modal="true" aria-label="Book a ride">
       <header className="flex shrink-0 items-center gap-3 px-2 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-4 sm:pt-4">
-        <button onClick={() => (step === "review" ? setStep("where") : onClose())} className="flex size-11 items-center justify-center rounded-full transition hover:bg-white/10 active:scale-95" aria-label={step === "review" ? "Back to route" : "Close"}>
+        <button onClick={() => (step === "review" ? goWhere() : close())} className="flex size-11 items-center justify-center rounded-full transition hover:bg-white/10 active:scale-95" aria-label={step === "review" ? "Back to route" : "Close"}>
           <Icon name="arrowLeft" size={22} />
         </button>
         <div className="flex-1 text-center">
@@ -289,27 +286,10 @@ export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: 
           </div>
 
           <div className="space-y-2.5">
-            {usingGps && pickup ? (
-              field(
-                <div className="flex h-14 items-center gap-3 px-4">
-                  <span className="size-3 rounded-full bg-emerald-500 ring-4 ring-emerald-500/20" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[15px] font-medium">Current location</p>
-                    <p className="truncate text-xs text-white/55">near {pickup.nameEn}</p>
-                  </div>
-                  <button onClick={() => { setUsingGps(false); setPickup(null); }} aria-label="Change pickup" className="-mr-2 flex size-11 items-center justify-center rounded-full text-white/60 hover:bg-white/10"><Icon name="x" size={18} /></button>
-                </div>,
-              )
-            ) : isDistrict ? (
-              <DistrictSelect districts={cfg.districts} value={pickup} onChange={(p) => { setUsingGps(false); setPickup(p); }} dot="pickup" placeholder="Pickup district" ariaLabel="Pickup" />
+            {isDistrict ? (
+              <DistrictSelect districts={cfg.districts} value={pickup} onChange={setPickup} dot="pickup" placeholder="Pickup district" ariaLabel="Pickup" />
             ) : (
-              <PlaceInput value={pickup} onChange={(p) => { setUsingGps(false); setPickup(p); }} cityId={cfg.cityId} dot="pickup" placeholder="Pickup" ariaLabel="Pickup" />
-            )}
-            {!usingGps && (
-              <button onClick={() => setUsingGps(true)} className="flex min-h-10 items-center gap-2 px-1 text-sm font-medium text-[#5fd3cf]">
-                <Icon name="locate" size={14} />
-                {gpsState === "locating" ? "Finding you…" : gpsState === "denied" ? "Location blocked: allow it in your browser" : gpsState === "far" ? "You're outside the service area" : "Use my current location"}
-              </button>
+              <PlaceInput value={pickup} onChange={setPickup} cityId={cfg.cityId} dot="pickup" placeholder="Pickup" ariaLabel="Pickup" />
             )}
 
             {dests.map((d, i) => {
@@ -369,10 +349,10 @@ export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: 
         </div>
       ) : (
         <div key="review" className="otg-step no-scrollbar mx-auto flex w-full max-w-xl flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-32">
-          <MapView points={mapPoints} route stats live={!pickupPoint} theme="dark" className="relative h-[34dvh] min-h-52 shrink-0 overflow-hidden rounded-3xl sm:h-72" />
+          <MapView points={mapPoints} route stats theme="dark" className="relative h-[34dvh] min-h-52 shrink-0 overflow-hidden rounded-3xl sm:h-72" />
 
           <div className="mt-4 space-y-1 rounded-2xl bg-[#1c1c1e] px-4 py-3 text-sm">
-            <p className="flex items-center gap-3"><span className="size-2.5 rounded-full bg-emerald-500" /><span className="truncate">{usingGps ? "Current location" : pickup?.nameEn}</span></p>
+            <p className="flex items-center gap-3"><span className="size-2.5 rounded-full bg-emerald-500" /><span className="truncate">{pickup?.nameEn}</span></p>
             {dests.map((d, i) => (
               <p key={d.key} className="flex items-center gap-3">
                 <span className={cn("size-2.5 rounded-full", i === dests.length - 1 ? "bg-[#12807F]" : "bg-amber-500")} />
@@ -444,7 +424,7 @@ export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: 
       <div className="fixed inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/95 to-transparent px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-8">
         <div className="mx-auto max-w-xl">
           {step === "where" ? (
-            <button disabled={!allSet || gpsState === "locating"} onClick={() => { play("tap"); setStep("review"); }} className="h-14 w-full rounded-2xl bg-[#fff] text-base font-semibold text-black transition active:scale-[0.98] disabled:bg-[#2c2c2e] disabled:text-white/40">
+            <button disabled={!allSet} onClick={goReview} className="h-14 w-full rounded-2xl bg-[#fff] text-base font-semibold text-black transition active:scale-[0.98] disabled:bg-[#2c2c2e] disabled:text-white/40">
               Next
             </button>
           ) : (

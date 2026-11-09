@@ -169,8 +169,8 @@ export function PassengerRide({ id }: { id: string }) {
             <p className="font-semibold">{r.status === "EXPIRED" ? "No driver was confirmed in time." : "This ride was cancelled."}</p>
             {r.cancelReason && <p className="mt-1 text-sm text-muted">Reason: {r.cancelReason}</p>}
             <div className="mt-4 grid gap-2 sm:flex">
-              <ButtonLink href={`/ride?rebook=${r.id}`}>Post this trip again</ButtonLink>
-              <ButtonLink href="/ride" variant="secondary">New trip</ButtonLink>
+              <ButtonLink href={`/ride/book?rebook=${r.id}`}>Post this trip again</ButtonLink>
+              <ButtonLink href="/ride/book" variant="secondary">New trip</ButtonLink>
             </div>
           </Card>
         )}
