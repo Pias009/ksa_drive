@@ -15,7 +15,7 @@ export async function getRiyadhDistricts() {
   if (!city) return [];
   return db.place.findMany({
     where: { cityId: city.id, kind: "district", status: "APPROVED" },
-    select: { id: true, nameEn: true, nameAr: true },
+    select: { id: true, nameEn: true, nameAr: true, lat: true, lng: true, cityId: true },
     orderBy: { nameEn: "asc" },
   });
 }

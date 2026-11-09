@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import { PlaceInput, type PlaceValue } from "@/components/PlaceInput";
 import { Spinner } from "@/components/forms";
 import { Countdown, RouteList } from "@/components/ride/parts";
+import { MapView } from "@/components/map/MapView";
 import { usePoll } from "@/components/usePoll";
 import { Alert, btn, Card, EmptyState, inputCls } from "@/components/ui";
 import { goOffline, goOnline } from "@/lib/actions/driver";
@@ -18,7 +19,7 @@ type Item = {
   tripType: string;
   scheduledAt: string | null;
   acceptBy: string | null;
-  stops: { name: string; type: string; breakMinutes: number }[];
+  stops: { name: string; type: string; breakMinutes: number; lat: number; lng: number }[];
   km: number;
   minutes: number;
   breakMinutes: number;
@@ -199,6 +200,16 @@ function AssignmentCard({ it, onDone }: { it: Item; onDone: () => void }) {
           {it.tripType === "RIYADH_DISTRICT" && <span className="rounded-full bg-sand-light px-2.5 py-0.5 font-semibold text-brand-800">Riyadh district trip</span>}
           {it.womenOnly && <span className="rounded-full bg-pink-100 px-2.5 py-0.5 font-semibold text-pink-800">Women-only</span>}
           {it.acceptBy && <span className="ml-auto font-medium text-rose-600"><Countdown to={it.acceptBy} prefix="Respond in" /></span>}
+        </div>
+        <div className="relative -mx-4 mb-4">
+          <MapView
+            points={it.stops.map((s, i) => ({ lat: s.lat, lng: s.lng, kind: i === 0 ? "pickup" : i === it.stops.length - 1 ? "drop" : "stop", label: s.name }))}
+            route
+            stats
+            theme="dark"
+            className="h-56"
+          />
+          <span className="pointer-events-none absolute left-3 top-3 z-[500] rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-brand-800 shadow">{sar(it.fare)}</span>
         </div>
         <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
           <div>

@@ -68,6 +68,8 @@ export type DriverSuggestion = {
   ratingCount: number;
   availability: string;
   currentArea: string | null;
+  areaLat: number | null;
+  areaLng: number | null;
   car: string;
   plate: string | null;
   category: string | null;
@@ -132,6 +134,8 @@ export async function rankDriversForRide(rideId: string): Promise<DriverSuggesti
       ratingCount: d.user.ratingCount,
       availability: d.availability,
       currentArea: d.currentPlace?.nameEn ?? null,
+      areaLat: d.currentPlace?.lat ?? null,
+      areaLng: d.currentPlace?.lng ?? null,
       car: `${d.carColor ?? ""} ${d.carMake ?? ""} ${d.carModel ?? ""}`.trim(),
       plate: d.plateNumber,
       category: d.category?.name ?? null,

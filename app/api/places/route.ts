@@ -15,7 +15,8 @@ export async function GET(request: NextRequest) {
   const lat = Number(sp.get("lat"));
   const lng = Number(sp.get("lng"));
   if (sp.has("lat") && Number.isFinite(lat) && Number.isFinite(lng)) {
-    const places = await db.place.findMany({ where: city ? { cityId: city } : {}, include: { city: true } });
+    const kind = sp.get("kind");
+    const places = await db.place.findMany({ where: { ...(city ? { cityId: city } : {}), ...(kind ? { kind, status: "APPROVED" as const } : {}) }, include: { city: true } });
     let best = null as (typeof places)[number] | null;
     let bestD = Infinity;
     for (const p of places) {
@@ -27,7 +28,7 @@ export async function GET(request: NextRequest) {
     }
     if (!best) return NextResponse.json({ place: null });
     return NextResponse.json({
-      place: { id: best.id, nameEn: best.nameEn, nameAr: best.nameAr, kind: best.kind, cityId: best.cityId, cityName: best.city.nameEn, status: best.status },
+      place: { id: best.id, nameEn: best.nameEn, nameAr: best.nameAr, kind: best.kind, cityId: best.cityId, cityName: best.city.nameEn, status: best.status, lat: best.lat, lng: best.lng },
       distanceKm: Math.round(bestD * 10) / 10,
     });
   }

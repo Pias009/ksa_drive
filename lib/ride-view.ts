@@ -47,7 +47,16 @@ export async function getRideView(rideId: string, user: CurrentUser) {
       offered: ride.offeredFare,
       final: ride.finalFare,
     },
-    stops: ride.stops.map((st) => ({ order: st.order, type: st.type, name: st.place.nameEn, nameAr: st.place.nameAr, breakMinutes: st.breakMinutes })),
+    stops: ride.stops.map((st, i) => ({
+      order: st.order,
+      type: st.type,
+      name: st.place.nameEn,
+      nameAr: st.place.nameAr,
+      breakMinutes: st.breakMinutes,
+      // the pickup uses the passenger's exact GPS point when they shared one
+      lat: i === 0 && ride.pickupLat != null ? ride.pickupLat : st.place.lat,
+      lng: i === 0 && ride.pickupLng != null ? ride.pickupLng : st.place.lng,
+    })),
     pickup: {
       place: pickupPlace?.nameEn ?? null,
       note: ride.pickupNote,

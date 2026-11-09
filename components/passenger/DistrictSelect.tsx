@@ -5,7 +5,7 @@ import type { PlaceValue } from "@/components/PlaceInput";
 import { inputCls } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
-export type District = { id: string; nameEn: string; nameAr: string | null };
+export type District = { id: string; nameEn: string; nameAr: string | null; lat?: number; lng?: number; cityId?: string };
 
 /** Picker that lists every Riyadh district by name (filterable). No landmarks, no free text. */
 export function DistrictSelect({
@@ -45,7 +45,7 @@ export function DistrictSelect({
   }, []);
 
   function pick(d: District) {
-    onChange({ id: d.id, nameEn: d.nameEn, nameAr: d.nameAr, kind: "district" });
+    onChange({ id: d.id, nameEn: d.nameEn, nameAr: d.nameAr, kind: "district", lat: d.lat, lng: d.lng, cityId: d.cityId });
     setQ("");
     setOpen(false);
   }

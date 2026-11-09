@@ -30,6 +30,8 @@ const createSchema = z.object({
   note: z.string().max(300).optional(),
   // pickup time: "in N minutes" (quick options) or an exact time
   when: z.union([z.object({ inMinutes: z.number().int().min(1).max(7 * 24 * 60) }), z.object({ at: z.string() })]),
+  // exact pickup from the passenger's GPS ("current location")
+  pickupPoint: z.object({ lat: z.number().min(16).max(33), lng: z.number().min(34).max(56) }).nullable().optional(),
 });
 
 export type CreateRideInput = z.infer<typeof createSchema>;
@@ -65,7 +67,7 @@ export async function createRide(input: CreateRideInput): Promise<ActionState> {
     }
     if (leadMin > 7 * 24 * 60) throw new Error("You can book up to 7 days ahead.");
 
-    const q = await quoteTrip({ placeIds: d.placeIds, breaks: d.breaks, categoryId: d.categoryId, at: scheduledAt });
+    const q = await quoteTrip({ placeIds: d.placeIds, breaks: d.breaks, categoryId: d.categoryId, at: scheduledAt, pickupPoint: d.pickupPoint ?? null });
     const fare = Math.round(d.offeredFare);
     if (fare < q.min || fare > q.max) throw new Error(`Your fare must be between ${sar(q.min)} and ${sar(q.max)}.`);
     const last = d.placeIds.length - 1;
@@ -92,6 +94,9 @@ export async function createRide(input: CreateRideInput): Promise<ActionState> {
         scheduledAt,
         expiresAt: new Date(scheduledAt.getTime() + 15 * 60_000),
         pickupPlaceId: d.placeIds[0],
+        pickupLat: d.pickupPoint?.lat ?? null,
+        pickupLng: d.pickupPoint?.lng ?? null,
+        pickupNote: d.pickupPoint ? "Current location (GPS)" : null,
         stops: {
           create: d.placeIds.map((placeId, order) => ({
             order,

@@ -5,7 +5,7 @@ import { addPlace } from "@/lib/actions/places";
 import { inputCls } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
-export type PlaceValue = { id: string; nameEn: string; nameAr?: string | null; kind?: string; cityId?: string; cityName?: string; status?: string };
+export type PlaceValue = { id: string; nameEn: string; nameAr?: string | null; kind?: string; cityId?: string; cityName?: string; status?: string; lat?: number; lng?: number };
 
 const KIND_ICON: Record<string, string> = {
   airport: "✈", mall: "🛍", university: "🎓", hospital: "✚", station: "🚆", district: "◎", landmark: "★", custom: "📍",

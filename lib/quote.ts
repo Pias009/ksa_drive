@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { computeFare, type FareQuote } from "@/lib/fare";
-import { pathKm } from "@/lib/geo";
+import { haversineKm, pathKm } from "@/lib/geo";
 import { getFareConfig, getTraffic, ratesOf } from "@/lib/settings";
 
 export type QuoteRequest = {
@@ -9,6 +9,8 @@ export type QuoteRequest = {
   breaks: number[]; // break minutes at each destination except the last (same length as placeIds; [0] ignored)
   categoryId?: string | null;
   at?: Date | null;
+  /** Exact pickup from the passenger's GPS (must be near the pickup place). */
+  pickupPoint?: { lat: number; lng: number } | null;
 };
 
 export type QuoteResult = FareQuote & {
@@ -40,7 +42,9 @@ export async function quoteTrip(req: QuoteRequest): Promise<QuoteResult> {
     if (cat) categoryMult = cat.multiplier;
   }
 
-  const km = Math.round(pathKm(ordered) * cfg.roadFactor * 10) / 10;
+  const coords = ordered.map((p) => ({ lat: p.lat, lng: p.lng }));
+  if (req.pickupPoint && haversineKm(req.pickupPoint, coords[0]) <= 25) coords[0] = req.pickupPoint;
+  const km = Math.round(pathKm(coords) * cfg.roadFactor * 10) / 10;
   const breakMinutes = req.breaks.slice(1, -1).reduce((a, b) => a + (b || 0), 0);
   const destinations = ordered.length - 1;
   const minutes = Math.round((km / Math.max(5, cfg.avgSpeed)) * 60 * traffic.mult) + breakMinutes;

@@ -7,6 +7,8 @@ import { RateAndReport } from "@/components/ride/RateAndReport";
 import { ContactButtons, Countdown, RouteList, TimelineList } from "@/components/ride/parts";
 import type { DriverView } from "@/components/ride/types";
 import { usePoll } from "@/components/usePoll";
+import { Icon } from "@/components/icons";
+import { MapView } from "@/components/map/MapView";
 import { Alert, Avatar, btn, ButtonLink, Card, Stars, StatusPill } from "@/components/ui";
 import { cancelRide, completeRide, driverPickup, respondAssignment, verifyCode } from "@/lib/actions/ride";
 import { RIDE_STATUS_TONE } from "@/lib/constants";
@@ -58,6 +60,24 @@ export function DriverRide({ id }: { id: string }) {
 
         {msg?.error && <Alert>{msg.error}</Alert>}
         {msg?.ok && <Alert tone="success">{msg.ok}</Alert>}
+
+        {["ASSIGNED", "ACCEPTED", "DRIVER_ARRIVED", "STARTED"].includes(r.status) && (
+          <div className="overflow-hidden rounded-3xl ring-1 ring-line">
+            <MapView
+              points={r.stops.map((st, i) => ({ lat: st.lat, lng: st.lng, kind: i === 0 ? "pickup" : i === r.stops.length - 1 ? "drop" : "stop", label: st.name }))}
+              route
+              stats
+              live={r.status !== "ASSIGNED"}
+              theme="dark"
+              className="h-64 sm:h-80"
+            />
+            {r.status !== "ASSIGNED" && (
+              <a href={navUrl(r.stops, r.status)} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 bg-ink py-3 text-sm font-semibold text-white">
+                <Icon name="navigation" size={16} /> {r.status === "STARTED" ? "Navigate to destination" : "Navigate to pickup"}
+              </a>
+            )}
+          </div>
+        )}
 
         {r.scheduledAt && ["ASSIGNED", "ACCEPTED"].includes(r.status) && (
           <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-brand-50 px-4 py-3 text-brand-900 ring-1 ring-brand-100">
@@ -223,4 +243,14 @@ export function DriverRide({ id }: { id: string }) {
       </aside>
     </div>
   );
+}
+
+/** Google Maps turn-by-turn link: to the pickup, or through the stops to the destination once the trip has started. */
+function navUrl(stops: { lat: number; lng: number }[], status: string) {
+  const ll = (p: { lat: number; lng: number }) => `${p.lat},${p.lng}`;
+  if (status !== "STARTED") return `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${ll(stops[0])}`;
+  const rest = stops.slice(1);
+  const dest = rest[rest.length - 1];
+  const via = rest.slice(0, -1).map(ll).join("|");
+  return `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${ll(dest)}${via ? `&waypoints=${encodeURIComponent(via)}` : ""}`;
 }

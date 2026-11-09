@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { LiveRefresh } from "@/components/LiveRefresh";
+import { MapView } from "@/components/map/MapView";
 import { Avatar, Card, inputCls, PageTitle, StatusPill } from "@/components/ui";
 import { adminCancelRide } from "@/lib/actions/admin";
 import { requireAdmin } from "@/lib/auth";
@@ -65,6 +66,25 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
               <Card className="flex items-center justify-center p-4 text-sm text-muted">No driver assigned</Card>
             )}
           </div>
+
+          <Card className="relative overflow-hidden">
+            <MapView
+              points={r.stops.map((s, i) => ({
+                lat: i === 0 && r.pickupLat != null ? r.pickupLat : s.place.lat,
+                lng: i === 0 && r.pickupLng != null ? r.pickupLng : s.place.lng,
+                kind: (i === 0 ? "pickup" : i === r.stops.length - 1 ? "drop" : "stop") as "pickup" | "drop" | "stop",
+                label: s.place.nameEn,
+              }))}
+              route
+              stats
+              theme="light"
+              className="h-72"
+            />
+            <div className="pointer-events-none absolute left-3 top-3 z-[500] flex gap-2">
+              <span className="rounded-full bg-white/95 px-3 py-1.5 text-sm font-semibold shadow">{r.km} km</span>
+              <span className="rounded-full bg-brand-700 px-3 py-1.5 text-sm font-semibold text-white shadow">{sar(r.finalFare ?? r.offeredFare)}</span>
+            </div>
+          </Card>
 
           <Card className="p-5">
             <p className="mb-3 font-semibold">Route & stops</p>

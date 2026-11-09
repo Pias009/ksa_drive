@@ -42,6 +42,17 @@ Demo accounts (password login):
 
 Drop a video at `public/intro.mp4` to replace the animated intro.
 
+### Maps
+
+Uber-style vector maps (MapLibre GL) with free [OpenFreeMap](https://openfreemap.org) tiles: `dark` style for passengers/drivers, `positron` for the admin panel. No API key needed. Road routes for the map come from the public OSRM server (`/api/route`); fares never depend on it.
+
+| Key | Purpose |
+|---|---|
+| `NEXT_PUBLIC_MAP_STYLE_DARK` / `NEXT_PUBLIC_MAP_STYLE_LIGHT` | Override the map style URLs (e.g. a MapTiler or self-hosted style) |
+| `OSRM_URL` | Your own OSRM routing server for production traffic |
+
+Live location uses the browser's GPS and needs HTTPS in production.
+
 ## Where things live
 
 - `lib/fare.ts`: fare formula (base + km + extra stops + break minutes, × car type × traffic, + VAT → min/max range)

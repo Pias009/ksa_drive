@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ActionButton } from "@/components/admin/ActionButton";
 import { DriverPicker } from "@/components/admin/DriverPicker";
 import { LiveRefresh } from "@/components/LiveRefresh";
+import { MapView } from "@/components/map/MapView";
 import { Card, PageTitle, StatusPill } from "@/components/ui";
 import { unassignDriver } from "@/lib/actions/admin";
 import { requireAdmin } from "@/lib/auth";
@@ -42,6 +43,33 @@ export default async function AssignBooking({ params }: PageProps<"/admin/bookin
         sub={<>Pickup <b>{fmtDateTime(r.scheduledAt)}</b> · {r.tripType === "RIYADH_DISTRICT" ? "Riyadh district trip" : `${r.city.nameEn} trip`} · <Link href={`/admin/rides/${r.id}`} className="text-brand-700 underline">full ride details</Link></>}
         action={<StatusPill status={r.status} label={RIDE_STATUS_LABEL[r.status]} tone={RIDE_STATUS_TONE[r.status]} />}
       />
+
+      <Card className="overflow-hidden">
+        <div className="relative">
+          <MapView
+            points={[
+              ...r.stops.map((s, i) => ({
+                lat: i === 0 && r.pickupLat != null ? r.pickupLat : s.place.lat,
+                lng: i === 0 && r.pickupLng != null ? r.pickupLng : s.place.lng,
+                kind: (i === 0 ? "pickup" : i === r.stops.length - 1 ? "drop" : "stop") as "pickup" | "drop" | "stop",
+                label: i === 0 && r.pickupLat != null ? `${s.place.nameEn} (passenger GPS)` : s.place.nameEn,
+              })),
+              ...drivers
+                .filter((d) => !d.ineligible && d.availability !== "OFFLINE" && d.areaLat != null)
+                .map((d) => ({ lat: d.areaLat!, lng: d.areaLng!, kind: "car" as const, label: `${d.name} · ★ ${d.ratingCount ? d.rating.toFixed(1) : "new"}` })),
+            ]}
+            route
+            stats
+            theme="light"
+            className="h-72 sm:h-96"
+          />
+          <div className="pointer-events-none absolute left-3 top-3 z-[500] flex flex-wrap gap-2">
+            <span className="rounded-full bg-white/95 px-3 py-1.5 text-sm font-semibold shadow">{r.km} km</span>
+            <span className="rounded-full bg-brand-700 px-3 py-1.5 text-sm font-semibold text-white shadow">{sar(r.finalFare ?? r.offeredFare)}</span>
+            <span className="rounded-full bg-white/95 px-3 py-1.5 text-sm shadow">🕒 {fmtDateTime(r.scheduledAt)}</span>
+          </div>
+        </div>
+      </Card>
 
       <div className="grid gap-5 lg:grid-cols-[340px_1fr]">
         <div className="space-y-4">

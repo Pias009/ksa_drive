@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Spinner } from "@/components/forms";
+import { MapView } from "@/components/map/MapView";
 import { PickupShare } from "@/components/passenger/PickupShare";
 import { RateAndReport } from "@/components/ride/RateAndReport";
 import { ContactButtons, Countdown, DriverSummary, RouteList, TimelineList } from "@/components/ride/parts";
@@ -51,6 +52,17 @@ export function PassengerRide({ id }: { id: string }) {
         </div>
 
         {actionErr && <Alert>{actionErr}</Alert>}
+
+        {!["COMPLETED", "CANCELLED", "EXPIRED"].includes(r.status) && (
+          <MapView
+            points={r.stops.map((st, i) => ({ lat: st.lat, lng: st.lng, kind: i === 0 ? "pickup" : i === r.stops.length - 1 ? "drop" : "stop", label: st.name }))}
+            route
+            stats
+            live
+            theme="dark"
+            className="h-64 overflow-hidden rounded-3xl sm:h-80"
+          />
+        )}
 
         {r.scheduledAt && ["OPEN", "ASSIGNED", "ACCEPTED"].includes(r.status) && (
           <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white px-4 py-3 ring-1 ring-line">

@@ -10,6 +10,8 @@ export type PlaceOption = {
   cityId: string;
   cityName: string;
   status: string;
+  lat: number;
+  lng: number;
 };
 
 export async function searchPlaces(q: string, cityId?: string | null, limit = 8): Promise<PlaceOption[]> {
@@ -40,6 +42,8 @@ export async function searchPlaces(q: string, cityId?: string | null, limit = 8)
     cityId: p.cityId,
     cityName: p.city.nameEn,
     status: p.status,
+    lat: p.lat,
+    lng: p.lng,
   }));
 }
 

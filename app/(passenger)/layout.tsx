@@ -3,17 +3,17 @@ import { AppShell } from "@/components/AppShell";
 import { requirePassenger } from "@/lib/auth";
 
 const NAV = [
-  { href: "/ride", label: "Ride", icon: "🚗" },
-  { href: "/ride/history", label: "Trips", icon: "🧾" },
-  { href: "/ride/places", label: "Places", icon: "📍" },
-  { href: "/profile", label: "Profile", icon: "👤" },
+  { href: "/ride", label: "Home", icon: "car" },
+  { href: "/ride/history", label: "Trips", icon: "receipt" },
+  { href: "/ride/places", label: "Places", icon: "pin" },
+  { href: "/profile", label: "Profile", icon: "user" },
 ];
 
 export default async function PassengerLayout({ children }: { children: React.ReactNode }) {
   const user = await requirePassenger();
   if (!user.phone || !user.cityId) redirect("/onboarding");
   return (
-    <AppShell home="/ride" nav={NAV} user={{ name: user.name, photo: user.photo }}>
+    <AppShell home="/ride" nav={NAV} user={{ name: user.name, photo: user.photo }} dark>
       {children}
     </AppShell>
   );

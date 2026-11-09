@@ -9,13 +9,13 @@ import { logout } from "@/lib/actions/auth";
 export type NavItem = { href: string; label: string; icon: string };
 
 /** Header + bottom tab bar (mobile) for passenger and driver apps. */
-export function AppShell({ home, nav, user, badge, children }: { home: string; nav: NavItem[]; user: { name: string; photo: string | null }; badge?: ReactNode; children: ReactNode }) {
+export function AppShell({ home, nav, user, badge, dark = false, children }: { home: string; nav: NavItem[]; user: { name: string; photo: string | null }; badge?: ReactNode; dark?: boolean; children: ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-col pb-20 sm:pb-0">
+    <div className={`flex min-h-dvh flex-col pb-20 sm:pb-0 ${dark ? "theme-dark" : ""}`}>
       <header className="sticky top-0 z-30 border-b border-line/70 bg-cream/90 backdrop-blur" style={{ top: "env(safe-area-inset-top, 0px)" }}>
         <div className="mx-auto flex h-16 w-full max-w-5xl items-center gap-4 px-4">
           <Link href={home} aria-label="Home">
-            <Logo />
+            <Logo light={dark} />
           </Link>
           {badge}
           <nav className="ml-4 hidden gap-1 sm:flex">

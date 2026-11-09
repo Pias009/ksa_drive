@@ -3,11 +3,11 @@ import { AppShell } from "@/components/AppShell";
 import { requireDriver } from "@/lib/auth";
 
 const NAV = [
-  { href: "/driver", label: "Drive", icon: "🚗" },
-  { href: "/driver/routes", label: "Routes", icon: "🛣" },
-  { href: "/driver/earnings", label: "Earnings", icon: "💰" },
-  { href: "/driver/history", label: "Trips", icon: "🧾" },
-  { href: "/driver/profile", label: "Profile", icon: "👤" },
+  { href: "/driver", label: "Drive", icon: "car" },
+  { href: "/driver/routes", label: "Routes", icon: "route" },
+  { href: "/driver/earnings", label: "Earnings", icon: "wallet" },
+  { href: "/driver/history", label: "Trips", icon: "receipt" },
+  { href: "/driver/profile", label: "Profile", icon: "user" },
 ];
 
 export default async function DriverLayout({ children }: { children: React.ReactNode }) {

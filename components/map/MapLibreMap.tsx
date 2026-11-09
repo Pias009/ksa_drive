@@ -1,0 +1,291 @@
+"use client";
+
+import maplibregl from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import { useEffect, useRef, useState } from "react";
+
+export type MapPoint = {
+  lat: number;
+  lng: number;
+  kind: "pickup" | "stop" | "drop" | "car" | "me";
+  label?: string;
+};
+
+export type RouteInfo = { km: number; minutes: number; approx: boolean };
+
+export type MapProps = {
+  points: MapPoint[];
+  /** Draw the road route through pickup → stops → drop. */
+  route?: boolean;
+  /** Show the viewer's live location (browser GPS) as a pulsing dot. */
+  live?: boolean;
+  onLocate?: (p: { lat: number; lng: number; accuracy: number }) => void;
+  onRouteInfo?: (r: RouteInfo | null) => void;
+  /** Show a "37.0 km · 37 min" chip on the map. */
+  stats?: boolean;
+  theme?: "dark" | "light";
+  /** Show +/- zoom buttons (default: light maps only, dark maps use pinch/scroll like Uber). */
+  zoomButtons?: boolean;
+  className?: string;
+};
+
+// Free vector tiles from OpenFreeMap (no API key). "dark" is a near-black, low-clutter
+// style close to Uber's map; "positron" is the light equivalent used in the admin panel.
+const STYLES = {
+  dark: process.env.NEXT_PUBLIC_MAP_STYLE_DARK || "https://tiles.openfreemap.org/styles/dark",
+  light: process.env.NEXT_PUBLIC_MAP_STYLE_LIGHT || "https://tiles.openfreemap.org/styles/positron",
+};
+const RIYADH: [number, number] = [46.6753, 24.7136]; // lng, lat
+const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
+
+/** Uber-like polish: English labels, no POI icons, muted colours. */
+function restyle(map: maplibregl.Map, theme: "dark" | "light") {
+  const style = map.getStyle();
+  for (const layer of style.layers ?? []) {
+    const id = layer.id;
+    if (layer.type === "symbol") {
+      if (/poi|transit|housenumber|aerodrome/i.test(id)) {
+        map.setLayoutProperty(id, "visibility", "none");
+        continue;
+      }
+      if (map.getLayoutProperty(id, "text-field") != null) {
+        map.setLayoutProperty(id, "text-field", ["coalesce", ["get", "name:en"], ["get", "name:latin"], ["get", "name"]]);
+        if (theme === "dark") {
+          map.setPaintProperty(id, "text-color", /place|city|town/i.test(id) ? "#c8c8cc" : "#8e8e93");
+          map.setPaintProperty(id, "text-halo-color", "#0c0c0c");
+        }
+      }
+    }
+    if (theme === "dark") {
+      if (layer.type === "fill" && /^water/i.test(id)) map.setPaintProperty(id, "fill-color", "#101a22");
+      if (layer.type === "line" && /motorway|trunk|primary/i.test(id) && !/casing|tunnel/i.test(id)) map.setPaintProperty(id, "line-color", "#3a3c40");
+      if (layer.type === "line" && /secondary|tertiary/i.test(id) && !/casing|tunnel/i.test(id)) map.setPaintProperty(id, "line-color", "#2c2e31");
+    }
+  }
+}
+
+function pinElement(p: MapPoint, n: number, theme: "dark" | "light") {
+  const wrap = document.createElement("div");
+  wrap.className = `otg-mk otg-mk-${theme}`;
+  const pin = document.createElement("div");
+  if (p.kind === "pickup") pin.className = "otg-p otg-p-pickup";
+  else if (p.kind === "drop") pin.className = "otg-p otg-p-drop";
+  else if (p.kind === "stop") {
+    pin.className = "otg-p otg-p-stop";
+    pin.textContent = String(n);
+  } else if (p.kind === "car") {
+    pin.className = "otg-p otg-p-car";
+    pin.innerHTML = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 17h14M3 17v-4.5l2.2-5A2 2 0 0 1 7 6.3h10a2 2 0 0 1 1.8 1.2l2.2 5V17"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg>`;
+  } else {
+    pin.className = "otg-me";
+    pin.appendChild(document.createElement("span"));
+  }
+  wrap.appendChild(pin);
+  if (p.label && (p.kind === "pickup" || p.kind === "drop")) {
+    const chip = document.createElement("div");
+    chip.className = "otg-chip";
+    chip.textContent = p.label;
+    wrap.appendChild(chip);
+  } else if (p.label) {
+    wrap.title = p.label;
+  }
+  return wrap;
+}
+
+function circlePolygon(lng: number, lat: number, meters: number): GeoJSON.Feature {
+  const coords: [number, number][] = [];
+  const dLat = meters / 111320;
+  const dLng = meters / (111320 * Math.cos((lat * Math.PI) / 180));
+  for (let i = 0; i <= 48; i++) {
+    const a = (i / 48) * Math.PI * 2;
+    coords.push([lng + dLng * Math.cos(a), lat + dLat * Math.sin(a)]);
+  }
+  return { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [coords] } };
+}
+
+/** Vector map with ride pins. Import through <MapView> (client-only). */
+export function MapLibreMap({ points, route = false, live = false, onLocate, onRouteInfo, stats = false, theme = "dark", zoomButtons, className = "" }: MapProps) {
+  const el = useRef<HTMLDivElement>(null);
+  const map = useRef<maplibregl.Map | null>(null);
+  const markers = useRef<maplibregl.Marker[]>([]);
+  const meMarker = useRef<maplibregl.Marker | null>(null);
+  const meFixed = useRef(false);
+  const [ready, setReady] = useState(false);
+  const [me, setMe] = useState<{ lat: number; lng: number } | null>(null);
+  const [info, setInfo] = useState<RouteInfo | null>(null);
+  const [geoError, setGeoError] = useState(false);
+  const onLocateRef = useRef(onLocate);
+  const onRouteRef = useRef(onRouteInfo);
+  useEffect(() => {
+    onLocateRef.current = onLocate;
+    onRouteRef.current = onRouteInfo;
+  });
+
+  // Create the map once per theme.
+  useEffect(() => {
+    if (!el.current) return;
+    const m = new maplibregl.Map({
+      container: el.current,
+      style: STYLES[theme],
+      center: RIYADH,
+      zoom: 11,
+      attributionControl: false,
+      dragRotate: false,
+      pitchWithRotate: false,
+    });
+    m.touchZoomRotate.disableRotation();
+    m.addControl(new maplibregl.AttributionControl({ compact: true }), "top-left");
+    if (zoomButtons ?? theme === "light") m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+    m.on("load", () => {
+      // keep the (required) map credit collapsed to its small "i" button
+      el.current?.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
+      restyle(m, theme);
+      m.addSource("route", { type: "geojson", data: EMPTY });
+      m.addLayer({ id: "route-casing", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": theme === "dark" ? "#000000" : "#ffffff", "line-width": 9 } });
+      m.addLayer({
+        id: "route-line",
+        type: "line",
+        source: "route",
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: { "line-color": theme === "dark" ? "#ffffff" : "#000000", "line-width": 4.5 },
+      });
+      m.addSource("me-acc", { type: "geojson", data: EMPTY });
+      m.addLayer({ id: "me-acc", type: "fill", source: "me-acc", paint: { "fill-color": "#3b82f6", "fill-opacity": 0.14 } });
+      setReady(true);
+    });
+    map.current = m;
+    const ro = new ResizeObserver(() => m.resize());
+    ro.observe(el.current);
+    return () => {
+      ro.disconnect();
+      markers.current.forEach((mk) => mk.remove());
+      markers.current = [];
+      meMarker.current = null;
+      m.remove();
+      map.current = null;
+      setReady(false);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [theme]);
+
+  const pointsKey = points.map((p) => `${p.kind}:${p.lat.toFixed(5)},${p.lng.toFixed(5)}:${p.label ?? ""}`).join("|");
+
+  // Pins + fit bounds.
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    markers.current.forEach((mk) => mk.remove());
+    let stopNo = 0;
+    markers.current = points.map((p) => {
+      if (p.kind === "stop") stopNo++;
+      return new maplibregl.Marker({ element: pinElement(p, stopNo, theme), anchor: "center" }).setLngLat([p.lng, p.lat]).addTo(m);
+    });
+    if (points.length === 1) m.jumpTo({ center: [points[0].lng, points[0].lat], zoom: 14 });
+    else if (points.length > 1) {
+      const b = new maplibregl.LngLatBounds();
+      points.forEach((p) => b.extend([p.lng, p.lat]));
+      m.fitBounds(b, { padding: { top: 70, bottom: stats ? 80 : 50, left: 50, right: 50 }, maxZoom: 15, duration: 0 });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pointsKey, theme]);
+
+  // Road route.
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready) return;
+    const src = m.getSource("route") as maplibregl.GeoJSONSource | undefined;
+    const stopsOnly = points.filter((p) => p.kind === "pickup" || p.kind === "stop" || p.kind === "drop");
+    if (!route || stopsOnly.length < 2) {
+      src?.setData(EMPTY);
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setInfo(null);
+      onRouteRef.current?.(null);
+      return;
+    }
+    const ctrl = new AbortController();
+    fetch(`/api/route?pts=${stopsOnly.map((p) => `${p.lat},${p.lng}`).join(";")}`, { signal: ctrl.signal })
+      .then((r) => r.json())
+      .then((d: { km?: number; minutes?: number; coords?: [number, number][] }) => {
+        let coords: [number, number][];
+        let r: RouteInfo;
+        if (d.coords && d.km != null && d.minutes != null) {
+          coords = d.coords.map(([la, ln]) => [ln, la]);
+          r = { km: d.km, minutes: d.minutes, approx: false };
+        } else {
+          coords = stopsOnly.map((p) => [p.lng, p.lat]);
+          let km = 0;
+          for (let i = 1; i < stopsOnly.length; i++) km += new maplibregl.LngLat(stopsOnly[i - 1].lng, stopsOnly[i - 1].lat).distanceTo(new maplibregl.LngLat(stopsOnly[i].lng, stopsOnly[i].lat)) / 1000;
+          km = Math.round(km * 1.3 * 10) / 10;
+          r = { km, minutes: Math.round((km / 40) * 60), approx: true };
+        }
+        src?.setData({ type: "Feature", properties: { approx: r.approx }, geometry: { type: "LineString", coordinates: coords } });
+        // dashed line = straight-line estimate (routing server unavailable)
+        m.setPaintProperty("route-line", "line-dasharray", r.approx ? [2, 2] : undefined);
+        setInfo(r);
+        onRouteRef.current?.(r);
+      })
+      .catch(() => {});
+    return () => ctrl.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pointsKey, route, ready]);
+
+  // Live location (only while this map is open).
+  useEffect(() => {
+    if (!live || !ready || !("geolocation" in navigator)) return;
+    const m = map.current!;
+    const id = navigator.geolocation.watchPosition(
+      (pos) => {
+        const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+        if (!meMarker.current) {
+          meMarker.current = new maplibregl.Marker({ element: pinElement({ lat, lng, kind: "me", label: "You are here" }, 0, theme), anchor: "center" }).setLngLat([lng, lat]).addTo(m);
+        } else meMarker.current.setLngLat([lng, lat]);
+        (m.getSource("me-acc") as maplibregl.GeoJSONSource | undefined)?.setData(circlePolygon(lng, lat, Math.min(accuracy, 500)));
+        setMe({ lat, lng });
+        setGeoError(false);
+        onLocateRef.current?.({ lat, lng, accuracy });
+        if (!meFixed.current && points.length === 0) m.jumpTo({ center: [lng, lat], zoom: 15 });
+        meFixed.current = true;
+      },
+      () => setGeoError(true),
+      { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 },
+    );
+    return () => {
+      navigator.geolocation.clearWatch(id);
+      meMarker.current?.remove();
+      meMarker.current = null;
+      // the map may already be destroyed (unmount runs the map cleanup first)
+      if (map.current === m && m.getStyle()) (m.getSource("me-acc") as maplibregl.GeoJSONSource | undefined)?.setData(EMPTY);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, ready]);
+
+  return (
+    <div className={`relative isolate overflow-hidden ${theme === "dark" ? "bg-[#0c0c0c]" : "bg-[#f2f3f0]"} ${className}`}>
+      {/* h-full/w-full matter: maplibre's CSS forces position:relative on the container */}
+      <div ref={el} className="absolute inset-0 h-full w-full" />
+      {live && (
+        <button
+          type="button"
+          onClick={() => me && map.current?.flyTo({ center: [me.lng, me.lat], zoom: 16 })}
+          className="absolute right-3 top-3 z-10 flex size-10 items-center justify-center rounded-full bg-[#fff] text-[#0b0b0c] shadow-lg"
+          aria-label="Show my location"
+          title={geoError ? "Location is off. Allow location in your browser." : "My location"}
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+          </svg>
+          {geoError && <span className="absolute -right-0.5 -top-0.5 size-3 rounded-full bg-rose-500 ring-2 ring-white" />}
+        </button>
+      )}
+      {stats && info && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center">
+          <span className="rounded-full bg-[#1c1c1e]/95 px-4 py-2 text-sm font-semibold text-[#fff] shadow-lg ring-1 ring-white/10">
+            ⇅ {info.approx ? "~" : ""}
+            {info.km} km · {info.minutes} min
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
