@@ -37,11 +37,61 @@
 html {
   background: var(--color-cream);
   color: var(--color-ink);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
   font-family: var(--font-sans);
   -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+/* Mobile ergonomics */
+button, a, summary, [role="button"] { touch-action: manipulation; }
+/* iOS zooms into any field under 16px; keep form text at 16px on phones. */
+@media (max-width: 639px) {
+  input, select, textarea { font-size: 16px !important; }
+}
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+@media (hover: none) {
+  .press { transition: transform 0.12s ease; }
+  .press:active { transform: scale(0.97); }
+}
+
+/* ---------- Popups: toasts + bottom sheets ---------- */
+.otg-toast { animation: toast-in 0.42s cubic-bezier(0.22, 1.25, 0.36, 1) both; }
+.otg-toast-out { animation: toast-out 0.18s ease-in forwards; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-24px) scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes toast-out { to { opacity: 0; transform: translateY(-16px) scale(0.97); } }
+
+.otg-backdrop { animation: fade-in 0.2s ease both; }
+.otg-sheet { animation: sheet-up 0.36s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.otg-sheet-leaving .otg-backdrop { animation: fade-out 0.18s ease forwards; }
+.otg-sheet-leaving .otg-sheet { animation: sheet-down 0.18s ease-in forwards; }
+@media (min-width: 640px) {
+  .otg-sheet { animation-name: pop-scale; }
+  .otg-sheet-leaving .otg-sheet { animation-name: pop-scale-out; }
+}
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes sheet-down { to { transform: translateY(100%); } }
+@keyframes pop-scale { from { opacity: 0; transform: scale(0.94) translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes pop-scale-out { to { opacity: 0; transform: scale(0.96); } }
+
+/* Step change inside the booking flow */
+.otg-step { animation: step-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes step-in { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+.otg-flow { animation: flow-in 0.34s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes flow-in { from { opacity: 0; transform: translateY(40px); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .otg-toast, .otg-toast-out, .otg-backdrop, .otg-sheet, .otg-step, .otg-flow,
+  .otg-sheet-leaving .otg-sheet, .otg-sheet-leaving .otg-backdrop {
+    animation-duration: 0.01s !important;
+  }
 }
 
 ::selection {

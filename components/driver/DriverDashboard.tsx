@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { confirmSheet, toast } from "@/components/feedback/feedback";
+import { play } from "@/components/feedback/sound";
 import { PlaceInput, type PlaceValue } from "@/components/PlaceInput";
 import { Spinner } from "@/components/forms";
 import { Countdown, RouteList } from "@/components/ride/parts";
@@ -44,13 +46,36 @@ export function DriverDashboard({ name, cityId, initialArea, routes, car }: { na
   const [pending, start] = useTransition();
 
   const availability = data?.availability;
+  const pendingCount = data?.assignments.length ?? 0;
+
+  // Keep ringing (every 20s) while an assignment is waiting for an answer.
+  useEffect(() => {
+    if (!pendingCount) return;
+    const t = setInterval(() => document.visibilityState === "visible" && play("ride"), 20_000);
+    return () => clearInterval(t);
+  }, [pendingCount]);
+
+  async function offline() {
+    const ok = await confirmSheet({ title: "Go offline?", body: "The team won't be able to assign you new rides until you go active again.", confirmLabel: "Go offline", tone: "danger", icon: "car" });
+    if (!ok) return;
+    start(async () => {
+      const r = await goOffline();
+      setMsg(r);
+      if (r?.ok) toast({ title: "You're offline", tone: "info", sound: "tap" });
+      refresh();
+      router.refresh();
+    });
+  }
 
   function online(p: PlaceValue | null) {
     if (!p) return setMsg({ error: "Choose the area you're in now." });
     start(async () => {
       const r = await goOnline(p.id);
       setMsg(r);
-      if (r?.ok) setChanging(false);
+      if (r?.ok) {
+        setChanging(false);
+        toast({ title: changing ? "Area updated" : "You're active", body: `Near ${p.nameEn}. Keep this page open for new rides.`, tone: "success" });
+      } else if (r?.error) toast.error(r.error);
       refresh();
       router.refresh();
     });
@@ -65,7 +90,10 @@ export function DriverDashboard({ name, cityId, initialArea, routes, car }: { na
         const d = await res.json();
         setLocating(false);
         if (d.place) setArea(d.place);
-        else setMsg({ error: "No nearby place found. Choose from the list." });
+        else {
+          setMsg({ error: "No nearby place found. Choose from the list." });
+          play("error");
+        }
       },
       () => {
         setLocating(false);
@@ -89,7 +117,7 @@ export function DriverDashboard({ name, cityId, initialArea, routes, car }: { na
         {availability === undefined ? (
           <div className="flex justify-center p-8 text-brand-600"><Spinner className="size-6" /></div>
         ) : availability === "ONLINE" && !changing ? (
-          <div className="flex flex-wrap items-center gap-4 bg-emerald-50 px-5 py-5">
+          <div className="flex flex-wrap items-center gap-4 bg-emerald-50 px-4 py-4 sm:px-5 sm:py-5">
             <span className="animate-pulse-ring flex size-12 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-xl text-white">●</span>
             <div className="min-w-0 flex-1">
               <p className="font-semibold text-emerald-900">Active · On drive now</p>
@@ -97,9 +125,9 @@ export function DriverDashboard({ name, cityId, initialArea, routes, car }: { na
                 Near <b>{data?.currentArea ?? area?.nameEn}</b> · The team can see you and assign rides to you
               </p>
             </div>
-            <div className="flex gap-2">
+            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
               <button onClick={() => setChanging(true)} className={btn("secondary", "sm")}>Change area</button>
-              <button disabled={pending} onClick={() => start(async () => { setMsg(await goOffline()); refresh(); router.refresh(); })} className={btn("ghost", "sm")}>
+              <button disabled={pending} onClick={offline} className={btn("ghost", "sm")}>
                 Go offline
               </button>
             </div>
@@ -110,13 +138,13 @@ export function DriverDashboard({ name, cityId, initialArea, routes, car }: { na
             <p className="text-sm text-sky-800/80">You&apos;ll be active again when you complete this ride.</p>
           </div>
         ) : (
-          <div className="space-y-3 px-5 py-5">
+          <div className="space-y-3 px-4 py-4 sm:px-5 sm:py-5">
             <div>
               <p className="font-semibold">{changing ? "Where are you now?" : `You're offline, ${name}`}</p>
               <p className="text-sm text-muted">Go active so the team can assign you rides. Best-rated active drivers get priority.</p>
             </div>
             <PlaceInput value={area} onChange={setArea} cityId={cityId} allowCreate={false} placeholder="Your current area, e.g. Olaya" dot="pickup" />
-            <div className="flex flex-wrap gap-2">
+            <div className="grid gap-2 sm:flex sm:flex-wrap">
               <button disabled={pending || !area} onClick={() => online(area)} className={btn("primary", "lg")}>
                 {pending ? <Spinner /> : "●"} {changing ? "Update area" : "Go active"}
               </button>
@@ -142,7 +170,7 @@ export function DriverDashboard({ name, cityId, initialArea, routes, car }: { na
         </div>
         {!data ? null : data.assignments.length === 0 ? (
           <EmptyState title="No new assignments" icon={<span className="text-3xl">🛣</span>}>
-            The team assigns bookings to active drivers. Keep this page open. You&apos;ll hear a chime when a ride is assigned.
+            The team assigns bookings to active drivers. Keep this page open. You&apos;ll hear a ring and get a popup when a ride is assigned (turn sound on with the speaker button).
           </EmptyState>
         ) : (
           <ul className="space-y-3">
@@ -161,7 +189,7 @@ export function DriverDashboard({ name, cityId, initialArea, routes, car }: { na
           <ul className="space-y-2">
             {data.upcoming.map((r) => (
               <li key={r.id}>
-                <Link href={`/driver/ride/${r.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl bg-white px-4 py-3 ring-1 ring-line hover:ring-brand-300">
+                <Link href={`/driver/ride/${r.id}`} className="press flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-2xl bg-white px-4 py-3 ring-1 ring-line hover:ring-brand-300">
                   <span className="rounded-lg bg-brand-50 px-2.5 py-1 text-sm font-semibold text-brand-800">🕒 {fmtDateTime(r.scheduledAt)}</span>
                   <span className="min-w-0 flex-1 truncate font-medium">{r.stops[0]?.name} → {r.stops[r.stops.length - 1]?.name}</span>
                   <span className="font-semibold">{sar(r.fare)}</span>
@@ -187,9 +215,17 @@ function AssignmentCard({ it, onDone }: { it: Item; onDone: () => void }) {
     start(async () => {
       const r = await respondAssignment(it.id, accept, reason);
       setMsg(r);
+      if (r?.error) toast.error(r.error);
+      else if (accept) toast({ title: "Ride accepted", body: "Head to the pickup on time.", tone: "success" });
+      else toast({ title: "Ride declined", tone: "info", sound: "tap" });
       if (r?.ok && accept) router.push(`/driver/ride/${it.id}`);
       else onDone();
     });
+
+  async function decline() {
+    const ok = await confirmSheet({ title: "Decline this ride?", body: reason ? `Reason: ${reason}` : "The team will assign it to another driver.", confirmLabel: "Decline", tone: "danger" });
+    if (ok) respond(false);
+  }
 
   return (
     <li className="animate-fade-up">
@@ -231,17 +267,17 @@ function AssignmentCard({ it, onDone }: { it: Item; onDone: () => void }) {
         {msg?.error && <div className="mt-3"><Alert>{msg.error}</Alert></div>}
         <div className="mt-4 border-t border-line pt-3">
           {declining ? (
-            <div className="flex flex-wrap gap-2">
-              <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (e.g. too far, car issue)" className={cn(inputCls, "flex-1")} />
-              <button disabled={pending} onClick={() => respond(false)} className={btn("danger")}>Decline</button>
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+              <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (e.g. too far, car issue)" className={cn(inputCls, "col-span-2 sm:flex-1")} />
+              <button disabled={pending} onClick={decline} className={btn("danger")}>Decline</button>
               <button onClick={() => setDeclining(false)} className={btn("ghost")}>Back</button>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-2">
-              <button disabled={pending} onClick={() => respond(true)} className={btn("primary")}>
+              <button disabled={pending} onClick={() => respond(true)} className={btn("primary", "lg")}>
                 {pending ? <Spinner /> : "✓"} Accept ride
               </button>
-              <button onClick={() => setDeclining(true)} className={btn("secondary")}>Decline</button>
+              <button onClick={() => setDeclining(true)} className={btn("secondary", "lg")}>Decline</button>
             </div>
           )}
         </div>

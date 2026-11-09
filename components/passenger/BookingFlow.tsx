@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
+import { confirmSheet, toast } from "@/components/feedback/feedback";
+import { play } from "@/components/feedback/sound";
 import { Icon } from "@/components/icons";
 import { MapView, type MapPoint } from "@/components/map/MapView";
 import { PlaceInput, type PlaceValue } from "@/components/PlaceInput";
@@ -82,7 +84,12 @@ export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: 
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(t);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      clearInterval(t);
+      document.body.style.overflow = prev;
+    };
   }, []);
 
   // Current location → nearest district (Riyadh trips) or nearest place.
@@ -98,6 +105,7 @@ export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: 
         const res = await fetch(`/api/places?lat=${lat}&lng=${lng}${city ? `&city=${city}` : ""}${isDistrict ? "&kind=district" : ""}`);
         const d = await res.json();
         if (!d.place || d.distanceKm > 30) {
+          toast({ title: "You're outside the service area", body: "Choose your pickup from the list.", tone: "warn" });
           setGpsState("far");
           setUsingGps(false);
           return;
@@ -107,6 +115,7 @@ export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: 
         setGpsState("idle");
       },
       () => {
+        toast({ title: "Location blocked", body: "Allow location in your browser, or pick from the list.", tone: "warn", sound: false });
         setGpsState("denied");
         setUsingGps(false);
       },
@@ -182,13 +191,33 @@ export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: 
     return pts;
   }, [pickup, pickupPoint, dests]);
 
-  function book() {
+  const fail = (m: string) => {
+    setError(m);
+    toast({ title: "Can't book yet", body: m, tone: "error" });
+  };
+
+  async function book() {
     setError("");
     if (!quote || fare == null) return;
     if (when.kind === "at") {
-      if (!when.value) return setError("Choose a pickup time.");
-      if ((new Date(when.value).getTime() - Date.now()) / 60_000 < minLead - 1) return setError(`Pickup must be at least ${minLead} min from now.`);
+      if (!when.value) return fail("Choose a pickup time.");
+      if ((new Date(when.value).getTime() - Date.now()) / 60_000 < minLead - 1) return fail(`Pickup must be at least ${minLead} min from now.`);
     }
+    const whenText = when.kind === "in" ? `in ${when.minutes >= 60 ? `${when.minutes / 60} hr` : `${when.minutes} min`}` : new Date(when.value).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+    const ok = await confirmSheet({
+      title: `Book this ride for ${sar(fare)}?`,
+      icon: "car",
+      body: (
+        <span className="block space-y-0.5">
+          <span className="block truncate">{usingGps ? "Current location" : pickup?.nameEn} → {dests[dests.length - 1]?.place?.nameEn}</span>
+          <span className="block">Pickup {whenText} · {seats} seat{seats > 1 ? "s" : ""} · cash</span>
+          <span className="block pt-1 text-xs opacity-80">Our team will assign the best-rated driver and notify you.</span>
+        </span>
+      ),
+      confirmLabel: "Book now",
+      cancelLabel: "Edit",
+    });
+    if (!ok) return;
     start(async () => {
       const res = await createRide({
         tripType,
@@ -204,8 +233,11 @@ export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: 
         when: when.kind === "in" ? { inMinutes: when.minutes } : { at: new Date(when.value).toISOString() },
         pickupPoint,
       });
-      if (res?.error) setError(res.error);
-      else if (res?.data?.rideId) router.push(`/ride/${res.data.rideId}`);
+      if (res?.error) fail(res.error);
+      else if (res?.data?.rideId) {
+        toast({ title: "Ride booked!", body: "We'll notify you when a driver is assigned.", tone: "success" });
+        router.push(`/ride/${res.data.rideId}`);
+      }
     });
   }
 
@@ -221,32 +253,38 @@ export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: 
   const field = (children: React.ReactNode) => <div className="rounded-2xl bg-[#1c1c1e]">{children}</div>;
 
   return (
-    <div className="fixed inset-0 z-[1000] flex flex-col bg-black text-white" role="dialog" aria-label="Book a ride">
-      <header className="flex items-center gap-3 px-4 pb-2 pt-[max(1rem,env(safe-area-inset-top))]">
-        <button onClick={() => (step === "review" ? setStep("where") : onClose())} className="flex size-10 items-center justify-center rounded-full hover:bg-white/10" aria-label="Back">
+    <div className="otg-flow fixed inset-0 z-[1000] flex h-dvh flex-col bg-black text-white" role="dialog" aria-modal="true" aria-label="Book a ride">
+      <header className="flex shrink-0 items-center gap-3 px-2 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-4 sm:pt-4">
+        <button onClick={() => (step === "review" ? setStep("where") : onClose())} className="flex size-11 items-center justify-center rounded-full transition hover:bg-white/10 active:scale-95" aria-label={step === "review" ? "Back to route" : "Close"}>
           <Icon name="arrowLeft" size={22} />
         </button>
-        <h1 className="flex-1 text-center text-lg font-semibold">Book a Ride</h1>
-        <span className="size-10" />
+        <div className="flex-1 text-center">
+          <h1 className="text-lg font-semibold leading-tight">{step === "where" ? "Where to?" : "Review & book"}</h1>
+          <div className="mx-auto mt-1.5 flex w-16 gap-1" aria-hidden="true">
+            <span className="h-1 flex-1 rounded-full bg-white" />
+            <span className={cn("h-1 flex-1 rounded-full transition-colors duration-300", step === "review" ? "bg-white" : "bg-white/20")} />
+          </div>
+        </div>
+        <span className="size-11" />
       </header>
 
       {step === "where" ? (
-        <div className="mx-auto flex w-full max-w-xl flex-1 flex-col overflow-y-auto px-4 pb-28">
-          <div className="mb-4 flex items-center justify-between gap-2">
+        <div key="where" className="otg-step no-scrollbar mx-auto flex w-full max-w-xl flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-32">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <label className="relative">
               <span className="sr-only">Trip type</span>
-              <select value={tripType} onChange={(e) => switchType(e.target.value as TripType)} className="h-10 appearance-none rounded-full bg-[#2c2c2e] pl-4 pr-9 text-sm font-medium text-white outline-none">
+              <select value={tripType} onChange={(e) => switchType(e.target.value as TripType)} className="h-11 appearance-none rounded-full bg-[#2c2c2e] pl-4 pr-9 text-sm font-medium text-white outline-none focus-visible:ring-2 focus-visible:ring-[#5fd3cf]">
                 <option value="RIYADH_DISTRICT">Riyadh · from {cfg.riyadhMinLeadMin} min</option>
                 <option value="STANDARD">Book ahead · {cfg.minLeadMin >= 60 ? `${cfg.minLeadMin / 60}h` : `${cfg.minLeadMin}m`}</option>
               </select>
-              <Icon name="chevronDown" size={16} className="pointer-events-none absolute right-3 top-3 text-white/70" />
+              <Icon name="chevronDown" size={16} className="pointer-events-none absolute right-3 top-3.5 text-white/70" />
             </label>
             <label className="relative">
               <span className="sr-only">Seats</span>
-              <select value={seats} onChange={(e) => setSeats(Number(e.target.value))} className="h-10 appearance-none rounded-full bg-[#2c2c2e] pl-4 pr-9 text-sm font-medium text-white outline-none">
+              <select value={seats} onChange={(e) => setSeats(Number(e.target.value))} className="h-11 appearance-none rounded-full bg-[#2c2c2e] pl-4 pr-9 text-sm font-medium text-white outline-none focus-visible:ring-2 focus-visible:ring-[#5fd3cf]">
                 {[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{n} seat{n > 1 ? "s" : ""}</option>)}
               </select>
-              <Icon name="chevronDown" size={16} className="pointer-events-none absolute right-3 top-3 text-white/70" />
+              <Icon name="chevronDown" size={16} className="pointer-events-none absolute right-3 top-3.5 text-white/70" />
             </label>
           </div>
 
@@ -259,7 +297,7 @@ export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: 
                     <p className="truncate text-[15px] font-medium">Current location</p>
                     <p className="truncate text-xs text-white/55">near {pickup.nameEn}</p>
                   </div>
-                  <button onClick={() => { setUsingGps(false); setPickup(null); }} aria-label="Change pickup" className="text-white/60"><Icon name="x" size={18} /></button>
+                  <button onClick={() => { setUsingGps(false); setPickup(null); }} aria-label="Change pickup" className="-mr-2 flex size-11 items-center justify-center rounded-full text-white/60 hover:bg-white/10"><Icon name="x" size={18} /></button>
                 </div>,
               )
             ) : isDistrict ? (
@@ -268,7 +306,7 @@ export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: 
               <PlaceInput value={pickup} onChange={(p) => { setUsingGps(false); setPickup(p); }} cityId={cfg.cityId} dot="pickup" placeholder="Pickup" ariaLabel="Pickup" />
             )}
             {!usingGps && (
-              <button onClick={() => setUsingGps(true)} className="flex items-center gap-2 px-1 text-xs font-medium text-[#5fd3cf]">
+              <button onClick={() => setUsingGps(true)} className="flex min-h-10 items-center gap-2 px-1 text-sm font-medium text-[#5fd3cf]">
                 <Icon name="locate" size={14} />
                 {gpsState === "locating" ? "Finding you…" : gpsState === "denied" ? "Location blocked: allow it in your browser" : gpsState === "far" ? "You're outside the service area" : "Use my current location"}
               </button>
@@ -288,15 +326,15 @@ export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: 
                       )}
                     </div>
                     {dests.length > 1 && (
-                      <button onClick={() => setDests(dests.filter((_, j) => j !== i))} className="flex size-10 items-center justify-center rounded-full text-white/60 hover:bg-white/10" aria-label={`Remove ${label}`}>
+                      <button onClick={() => setDests(dests.filter((_, j) => j !== i))} className="flex size-11 items-center justify-center rounded-full text-white/60 hover:bg-white/10" aria-label={`Remove ${label}`}>
                         <Icon name="x" size={18} />
                       </button>
                     )}
                   </div>
                   {!last && (
-                    <div className="ml-2 mt-1.5 flex gap-1.5 overflow-x-auto">
+                    <div className="no-scrollbar -mx-4 mt-2 flex gap-2 overflow-x-auto px-6">
                       {BREAK_OPTIONS.map((b) => (
-                        <button key={b} onClick={() => setDest(i, { breakMin: b })} className={cn("shrink-0 rounded-full px-2.5 py-1 text-xs", d.breakMin === b ? "bg-amber-500 text-black" : "bg-[#2c2c2e] text-white/70")}>
+                        <button key={b} onClick={() => setDest(i, { breakMin: b })} className={cn("press h-9 shrink-0 rounded-full px-3.5 text-[13px]", d.breakMin === b ? "bg-amber-500 text-black" : "bg-[#2c2c2e] text-white/70")}>
                           {b === 0 ? "No break" : `☕ ${b}m`}
                         </button>
                       ))}
@@ -306,7 +344,7 @@ export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: 
               );
             })}
             {dests.length < cfg.maxDestinations && (
-              <button onClick={() => setDests([...dests, { key: keySeq++, place: null, breakMin: 0 }])} className="flex items-center gap-2 px-1 py-1 text-sm font-medium text-white/80">
+              <button onClick={() => { play("tap"); setDests([...dests, { key: keySeq++, place: null, breakMin: 0 }]); }} className="flex min-h-11 items-center gap-2 px-1 text-sm font-medium text-white/80">
                 <Icon name="plus" size={16} /> Add stop
               </button>
             )}
@@ -318,7 +356,7 @@ export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: 
               <ul>
                 {recent.map((p) => (
                   <li key={p.id}>
-                    <button onClick={() => chooseRecent(p)} className="flex w-full items-center gap-4 py-3.5 text-left">
+                    <button onClick={() => chooseRecent(p)} className="press flex min-h-12 w-full items-center gap-4 rounded-xl py-3 text-left transition hover:bg-white/5">
                       <Icon name="history" size={20} className="shrink-0 text-white/60" />
                       <span className="min-w-0 flex-1 truncate text-[15px]">{p.nameEn}{p.cityName ? <span className="text-white/45">, {p.cityName}</span> : null}</span>
                     </button>
@@ -330,8 +368,8 @@ export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: 
           {!isDistrict && <p className="mt-6 text-xs text-white/40">Book ahead trips: at least {cfg.minLeadMin >= 60 ? `${cfg.minLeadMin / 60} hour` : `${cfg.minLeadMin} min`} before pickup.</p>}
         </div>
       ) : (
-        <div className="mx-auto flex w-full max-w-xl flex-1 flex-col overflow-y-auto px-4 pb-28">
-          <MapView points={mapPoints} route stats live={!pickupPoint} theme="dark" className="relative h-64 shrink-0 overflow-hidden rounded-3xl sm:h-72" />
+        <div key="review" className="otg-step no-scrollbar mx-auto flex w-full max-w-xl flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-32">
+          <MapView points={mapPoints} route stats live={!pickupPoint} theme="dark" className="relative h-[34dvh] min-h-52 shrink-0 overflow-hidden rounded-3xl sm:h-72" />
 
           <div className="mt-4 space-y-1 rounded-2xl bg-[#1c1c1e] px-4 py-3 text-sm">
             <p className="flex items-center gap-3"><span className="size-2.5 rounded-full bg-emerald-500" /><span className="truncate">{usingGps ? "Current location" : pickup?.nameEn}</span></p>
@@ -345,29 +383,29 @@ export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: 
           </div>
 
           <p className="mb-2 mt-5 flex items-center gap-2 text-sm text-white/60"><Icon name="clock" size={16} /> Pickup</p>
-          <div className="flex gap-2 overflow-x-auto pb-1">
+          <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
             {timeOptions.map((o) => (
-              <button key={o.minutes} onClick={() => setWhen({ kind: "in", minutes: o.minutes })} className={cn("shrink-0 rounded-full px-4 py-2 text-sm font-medium", when.kind === "in" && when.minutes === o.minutes ? "bg-[#fff] text-black" : "bg-[#2c2c2e] text-white")}>
+              <button key={o.minutes} onClick={() => setWhen({ kind: "in", minutes: o.minutes })} className={cn("press h-11 shrink-0 rounded-full px-4 text-sm font-medium", when.kind === "in" && when.minutes === o.minutes ? "bg-[#fff] text-black" : "bg-[#2c2c2e] text-white")}>
                 In {o.label}
               </button>
             ))}
-            <button onClick={() => setWhen({ kind: "at", value: localInput(Date.now() + (minLead + 5) * 60_000) })} className={cn("shrink-0 rounded-full px-4 py-2 text-sm font-medium", when.kind === "at" ? "bg-[#fff] text-black" : "bg-[#2c2c2e] text-white")}>
+            <button onClick={() => setWhen({ kind: "at", value: localInput(Date.now() + (minLead + 5) * 60_000) })} className={cn("press h-11 shrink-0 rounded-full px-4 text-sm font-medium", when.kind === "at" ? "bg-[#fff] text-black" : "bg-[#2c2c2e] text-white")}>
               Pick time
             </button>
           </div>
           {when.kind === "at" && (
-            <input type="datetime-local" value={when.value} min={localInput(now + minLead * 60_000)} onChange={(e) => setWhen({ kind: "at", value: e.target.value })} className="mt-2 h-12 rounded-2xl bg-[#1c1c1e] px-4 text-white outline-none" aria-label="Pickup time" />
+            <input type="datetime-local" value={when.value} min={localInput(now + minLead * 60_000)} onChange={(e) => setWhen({ kind: "at", value: e.target.value })} className="mt-2 h-12 w-full rounded-2xl bg-[#1c1c1e] px-4 text-white outline-none" aria-label="Pickup time" />
           )}
 
-          <button onClick={() => setShowOptions(!showOptions)} className="mt-5 flex items-center justify-between rounded-2xl bg-[#1c1c1e] px-4 py-3 text-sm">
-            <span className="flex items-center gap-2"><Icon name="settings" size={16} /> {categoryId ? cfg.categories.find((c) => c.id === categoryId)?.name : "Any car"} · {acRequired ? "AC" : "No AC pref."}{svc.length ? ` · +${svc.length}` : ""}{womenOnly ? " · Women-only" : ""}</span>
+          <button onClick={() => setShowOptions(!showOptions)} aria-expanded={showOptions} className="mt-5 flex min-h-12 items-center justify-between gap-3 rounded-2xl bg-[#1c1c1e] px-4 py-3 text-left text-sm">
+            <span className="flex min-w-0 items-center gap-2"><Icon name="settings" size={16} className="shrink-0" /> {categoryId ? cfg.categories.find((c) => c.id === categoryId)?.name : "Any car"} · {acRequired ? "AC" : "No AC pref."}{svc.length ? ` · +${svc.length}` : ""}{womenOnly ? " · Women-only" : ""}</span>
             <Icon name={showOptions ? "chevronDown" : "chevronRight"} size={16} className="text-white/50" />
           </button>
           {showOptions && (
             <div className="mt-2 space-y-3 rounded-2xl bg-[#1c1c1e] p-4">
               <div className="flex flex-wrap gap-2">
                 {[{ id: null as string | null, name: "Any car" }, ...cfg.categories].map((c) => (
-                  <button key={c.id ?? "any"} onClick={() => setCategoryId(c.id)} className={cn("rounded-full px-3 py-1.5 text-xs font-medium", categoryId === c.id ? "bg-[#fff] text-black" : "bg-[#2c2c2e]")}>{c.name}</button>
+                  <button key={c.id ?? "any"} onClick={() => setCategoryId(c.id)} className={cn("press h-10 rounded-full px-4 text-sm font-medium", categoryId === c.id ? "bg-[#fff] text-black" : "bg-[#2c2c2e]")}>{c.name}</button>
                 ))}
               </div>
               <div className="flex flex-wrap gap-2">
@@ -375,7 +413,7 @@ export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: 
                 {cfg.isFemale && <Chip on={womenOnly} onClick={() => setWomenOnly(!womenOnly)}>Women-only</Chip>}
                 {cfg.services.map((s) => <Chip key={s.key} on={svc.includes(s.key)} onClick={() => setSvc(svc.includes(s.key) ? svc.filter((x) => x !== s.key) : [...svc, s.key])}>{s.label}</Chip>)}
               </div>
-              <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="Note for driver" className="h-11 w-full rounded-xl bg-[#2c2c2e] px-3 text-sm text-white outline-none placeholder:text-white/40" />
+              <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="Note for driver" className="h-12 w-full rounded-xl bg-[#2c2c2e] px-3 text-white outline-none placeholder:text-white/40" />
             </div>
           )}
 
@@ -387,14 +425,14 @@ export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: 
             ) : (
               <>
                 <div className="flex items-center justify-between">
-                  <button onClick={() => setFare(Math.max(quote.min, fare - step5))} className="size-11 rounded-full bg-[#2c2c2e] text-xl" aria-label="Lower fare">−</button>
+                  <button onClick={() => { play("tap"); setFare(Math.max(quote.min, fare - step5)); }} disabled={fare <= quote.min} className="press size-12 rounded-full bg-[#2c2c2e] text-2xl disabled:opacity-40" aria-label="Lower fare">−</button>
                   <div className="text-center">
-                    <p className="text-3xl font-semibold">{sar(fare)}</p>
+                    <p className="text-3xl font-semibold tabular-nums" aria-live="polite">{sar(fare)}</p>
                     <p className="text-xs text-white/50">{sar(quote.min)} – {sar(quote.max)}{quote.trafficMult > 1 ? ` · 🚦×${quote.trafficMult}` : ""}</p>
                   </div>
-                  <button onClick={() => setFare(Math.min(quote.max, fare + step5))} className="size-11 rounded-full bg-[#2c2c2e] text-xl" aria-label="Raise fare">+</button>
+                  <button onClick={() => { play("tap"); setFare(Math.min(quote.max, fare + step5)); }} disabled={fare >= quote.max} className="press size-12 rounded-full bg-[#2c2c2e] text-2xl disabled:opacity-40" aria-label="Raise fare">+</button>
                 </div>
-                <input type="range" min={quote.min} max={quote.max} value={fare} onChange={(e) => setFare(Number(e.target.value))} className="mt-3 w-full accent-white" aria-label="Fare" />
+                <input type="range" min={quote.min} max={quote.max} value={fare} onChange={(e) => setFare(Number(e.target.value))} className="mt-4 h-8 w-full accent-white" aria-label="Fare" />
                 <p className="mt-1 text-center text-xs text-white/40">{quote.km} km · cash</p>
               </>
             )}
@@ -403,14 +441,14 @@ export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: 
         </div>
       )}
 
-      <div className="fixed inset-x-0 bottom-0 bg-gradient-to-t from-black via-black to-transparent px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-6">
+      <div className="fixed inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/95 to-transparent px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-8">
         <div className="mx-auto max-w-xl">
           {step === "where" ? (
-            <button disabled={!allSet || gpsState === "locating"} onClick={() => setStep("review")} className="h-14 w-full rounded-2xl bg-[#fff] text-base font-semibold text-black disabled:bg-[#2c2c2e] disabled:text-white/40">
+            <button disabled={!allSet || gpsState === "locating"} onClick={() => { play("tap"); setStep("review"); }} className="h-14 w-full rounded-2xl bg-[#fff] text-base font-semibold text-black transition active:scale-[0.98] disabled:bg-[#2c2c2e] disabled:text-white/40">
               Next
             </button>
           ) : (
-            <button disabled={!quote || pending} onClick={book} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#fff] text-base font-semibold text-black disabled:bg-[#2c2c2e] disabled:text-white/40">
+            <button disabled={!quote || pending} onClick={book} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#fff] text-base font-semibold text-black transition active:scale-[0.98] disabled:bg-[#2c2c2e] disabled:text-white/40">
               {pending ? <Spinner /> : null} Book{fare != null && quote ? ` · ${sar(fare)}` : ""}
             </button>
           )}
@@ -422,7 +460,7 @@ export function BookingFlow({ cfg, init, onClose }: { cfg: BookingConfig; init: 
 
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button onClick={onClick} aria-pressed={on} className={cn("rounded-full px-3 py-1.5 text-xs font-medium", on ? "bg-[#fff] text-black" : "bg-[#2c2c2e] text-white")}>
+    <button onClick={onClick} aria-pressed={on} className={cn("press h-10 rounded-full px-4 text-sm font-medium", on ? "bg-[#fff] text-black" : "bg-[#2c2c2e] text-white")}>
       {children}
     </button>
   );

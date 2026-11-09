@@ -19,9 +19,14 @@ export function NavLinks({ items, variant }: { items: Item[]; variant: "top" | "
         const active = isActive(it.href);
         if (variant === "bottom") {
           return (
-            <Link key={it.href} href={it.href} className={cn("flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium", active ? "text-brand-700" : "text-muted")}>
-              <span className={cn("flex h-7 w-12 items-center justify-center rounded-full text-base", active && "bg-brand-100")}>{Icon({ name: it.icon }) ?? it.icon}</span>
-              {it.label}
+            <Link
+              key={it.href}
+              href={it.href}
+              aria-current={active ? "page" : undefined}
+              className={cn("press flex min-h-[4.25rem] flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors", active ? "text-brand-700" : "text-muted")}
+            >
+              <span className={cn("flex h-8 w-14 items-center justify-center rounded-full transition-all duration-200", active ? "scale-100 bg-brand-100" : "scale-90")}>{Icon({ name: it.icon }) ?? it.icon}</span>
+              <span className={cn(active && "font-semibold")}>{it.label}</span>
             </Link>
           );
         }

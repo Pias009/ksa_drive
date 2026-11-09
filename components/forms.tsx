@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
+import { toast } from "@/components/feedback/feedback";
 import { Alert, btn } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import type { ActionState } from "@/lib/action-state";
@@ -65,7 +66,9 @@ export function ActionForm({
   const [state, formAction] = useActionState(action, null);
   const ref = useRef<HTMLFormElement>(null);
   useEffect(() => {
+    if (state?.error) toast({ title: state.error, tone: "error" });
     if (state?.ok) {
+      toast({ title: state.ok, tone: "success" });
       if (resetOnSuccess) ref.current?.reset();
       onSuccess?.(state);
     }

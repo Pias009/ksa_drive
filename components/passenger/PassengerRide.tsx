@@ -8,6 +8,8 @@ import { PickupShare } from "@/components/passenger/PickupShare";
 import { RateAndReport } from "@/components/ride/RateAndReport";
 import { ContactButtons, Countdown, DriverSummary, RouteList, TimelineList } from "@/components/ride/parts";
 import type { PassengerView } from "@/components/ride/types";
+import { confirmSheet, toast } from "@/components/feedback/feedback";
+import { useStatusAlert } from "@/components/feedback/useStatusAlert";
 import { usePoll } from "@/components/usePoll";
 import { Alert, btn, ButtonLink, Card, StatusPill } from "@/components/ui";
 import { cancelRide } from "@/lib/actions/ride";
@@ -21,6 +23,15 @@ export function PassengerRide({ id }: { id: string }) {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [showPickup, setShowPickup] = useState(false);
+  useStatusAlert(r?.status, {
+    ASSIGNED: { title: "Driver assigned", body: "Waiting for the driver to confirm.", tone: "info" },
+    ACCEPTED: { title: "Your driver confirmed!", body: "Contact details are now visible.", tone: "success" },
+    DRIVER_ARRIVED: { title: "Your driver has arrived", body: "Share your pickup code with the driver.", tone: "warn", sound: "arrived", duration: 10000 },
+    STARTED: { title: "Trip started", body: "Have a safe ride.", tone: "success" },
+    COMPLETED: { title: "You've arrived!", body: "Please rate your driver.", tone: "success", sound: "complete" },
+    CANCELLED: { title: "Ride cancelled", tone: "error" },
+    EXPIRED: { title: "No driver confirmed in time", body: "You can post the trip again.", tone: "error" },
+  });
 
   if (!r) {
     return error ? <Alert>{error}</Alert> : <div className="flex justify-center py-20 text-brand-600"><Spinner className="size-8" /></div>;
@@ -30,7 +41,10 @@ export function PassengerRide({ id }: { id: string }) {
     start(async () => {
       setActionErr("");
       const res = await fn();
-      if (res?.error) setActionErr(res.error);
+      if (res?.error) {
+        setActionErr(res.error);
+        toast.error(res.error);
+      }
       refresh();
     });
 
@@ -42,7 +56,7 @@ export function PassengerRide({ id }: { id: string }) {
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">{headline(r.status)}</h1>
+            <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{headline(r.status)}</h1>
             <p className="text-sm text-muted">
               {r.tripType === "RIYADH_DISTRICT" ? "Riyadh district trip · " : ""}
               {r.km} km · ~{r.minutes} min · {r.city}
@@ -154,7 +168,7 @@ export function PassengerRide({ id }: { id: string }) {
           <Card className="p-5">
             <p className="font-semibold">{r.status === "EXPIRED" ? "No driver was confirmed in time." : "This ride was cancelled."}</p>
             {r.cancelReason && <p className="mt-1 text-sm text-muted">Reason: {r.cancelReason}</p>}
-            <div className="mt-4 flex gap-2">
+            <div className="mt-4 grid gap-2 sm:flex">
               <ButtonLink href={`/ride?rebook=${r.id}`}>Post this trip again</ButtonLink>
               <ButtonLink href="/ride" variant="secondary">New trip</ButtonLink>
             </div>
@@ -164,20 +178,29 @@ export function PassengerRide({ id }: { id: string }) {
         {canCancel && (
           <div>
             {!cancelOpen ? (
-              <button onClick={() => setCancelOpen(true)} className="text-sm font-medium text-rose-600 hover:underline">Cancel ride</button>
+              <button onClick={() => setCancelOpen(true)} className="min-h-11 rounded-xl px-2 text-sm font-medium text-rose-600 hover:bg-rose-50">Cancel ride</button>
             ) : (
               <Card className="space-y-3 p-4">
                 <p className="text-sm font-medium">Why are you cancelling?</p>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-2">
                   {["Plans changed", "Found another ride", "Driver too far", "Waited too long", "Other"].map((x) => (
-                    <button key={x} onClick={() => setReason(x)} className={cn("rounded-full px-3 py-1 text-xs ring-1", reason === x ? "bg-rose-600 text-white ring-rose-600" : "bg-white ring-line")}>
+                    <button key={x} onClick={() => setReason(x)} className={cn("press h-10 rounded-full px-4 text-sm ring-1", reason === x ? "bg-rose-600 text-white ring-rose-600" : "bg-white ring-line")}>
                       {x}
                     </button>
                   ))}
                 </div>
-                <div className="flex gap-2">
-                  <button disabled={pending || !reason} onClick={() => act(() => cancelRide(r.id, reason))} className={btn("danger", "sm")}>Confirm cancel</button>
-                  <button onClick={() => setCancelOpen(false)} className={btn("ghost", "sm")}>Keep ride</button>
+                <div className="grid grid-cols-2 gap-2 sm:flex">
+                  <button
+                    disabled={pending || !reason}
+                    onClick={async () => {
+                      const ok = await confirmSheet({ title: "Cancel this ride?", body: `Reason: ${reason}`, confirmLabel: "Yes, cancel", cancelLabel: "Keep ride", tone: "danger" });
+                      if (ok) act(() => cancelRide(r.id, reason));
+                    }}
+                    className={btn("danger")}
+                  >
+                    Cancel ride
+                  </button>
+                  <button onClick={() => setCancelOpen(false)} className={btn("ghost")}>Keep ride</button>
                 </div>
               </Card>
             )}

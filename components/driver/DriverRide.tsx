@@ -6,6 +6,9 @@ import { Spinner } from "@/components/forms";
 import { RateAndReport } from "@/components/ride/RateAndReport";
 import { ContactButtons, Countdown, RouteList, TimelineList } from "@/components/ride/parts";
 import type { DriverView } from "@/components/ride/types";
+import { confirmSheet, toast } from "@/components/feedback/feedback";
+import type { SoundName } from "@/components/feedback/sound";
+import { useStatusAlert } from "@/components/feedback/useStatusAlert";
 import { usePoll } from "@/components/usePoll";
 import { Icon } from "@/components/icons";
 import { MapView } from "@/components/map/MapView";
@@ -20,14 +23,23 @@ export function DriverRide({ id }: { id: string }) {
   const [msg, setMsg] = useState<{ ok?: string; error?: string } | null>(null);
   const [code, setCode] = useState("");
   const [releasing, setReleasing] = useState(false);
+  // Only changes made by someone else; the driver's own taps get their own popup in act().
+  useStatusAlert(r?.status, {
+    CANCELLED: { title: "Ride cancelled", body: "The passenger or team cancelled this ride.", tone: "error" },
+    EXPIRED: { title: "Ride expired", tone: "error" },
+  });
 
   if (!r) return error ? <Alert>{error}</Alert> : <div className="flex justify-center py-20 text-brand-600"><Spinner className="size-8" /></div>;
 
-  const act = (fn: () => Promise<{ ok?: string; error?: string } | null>) =>
+  const act = (fn: () => Promise<{ ok?: string; error?: string } | null>, sound: SoundName = "success") =>
     start(async () => {
       const res = await fn();
       setMsg(res);
-      if (res?.ok) setCode("");
+      if (res?.error) toast.error(res.error);
+      if (res?.ok) {
+        setCode("");
+        toast({ title: res.ok, tone: "success", sound });
+      }
       refresh();
     });
 
@@ -98,9 +110,17 @@ export function DriverRide({ id }: { id: string }) {
               {r.acceptBy && <> · <span className="font-medium text-rose-600"><Countdown to={r.acceptBy} prefix="respond in" /></span></>}
             </p>
             {releasing ? (
-              <div className="mt-3 flex flex-wrap gap-2">
-                <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Reason (optional)" className="h-11 flex-1 rounded-xl border border-line bg-white px-3 text-sm" />
-                <button disabled={pending} onClick={() => act(() => respondAssignment(r.id, false, code))} className={btn("danger")}>Decline</button>
+              <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Reason (optional)" className="h-12 w-full rounded-xl border border-line bg-white px-3 text-base sm:h-11 sm:flex-1 sm:text-sm" />
+                <button
+                  disabled={pending}
+                  onClick={async () => {
+                    if (await confirmSheet({ title: "Decline this ride?", body: "The team will assign it to another driver.", confirmLabel: "Decline", tone: "danger" })) act(() => respondAssignment(r.id, false, code), "tap");
+                  }}
+                  className={btn("danger")}
+                >
+                  Decline
+                </button>
                 <button onClick={() => setReleasing(false)} className={btn("ghost")}>Back</button>
               </div>
             ) : (
@@ -161,7 +181,7 @@ export function DriverRide({ id }: { id: string }) {
                 e.preventDefault();
                 act(() => verifyCode(r.id, code));
               }}
-              className="mt-4 flex flex-wrap gap-2"
+              className="mt-4 grid gap-2 sm:flex sm:flex-wrap"
             >
               <input
                 value={code}
@@ -170,13 +190,13 @@ export function DriverRide({ id }: { id: string }) {
                 autoComplete="one-time-code"
                 placeholder="• • • •"
                 aria-label="Pickup code"
-                className="h-14 w-40 rounded-xl border-2 border-brand-300 bg-white text-center font-mono text-3xl tracking-[0.4em] outline-none focus:border-brand-600"
+                className="h-16 w-full rounded-xl border-2 sm:h-14 sm:w-44 border-brand-300 bg-white text-center font-mono text-3xl tracking-[0.4em] outline-none focus:border-brand-600"
               />
               <button disabled={pending || code.length !== 4} className={btn("primary", "lg")}>Verify & start ride</button>
             </form>
             <div className="mt-3 flex items-center justify-between text-xs text-muted">
               <span>{Math.max(0, r.codeMaxAttempts - r.codeAttempts)} tries left</span>
-              <button disabled={pending} onClick={() => act(() => driverPickup(r.id))} className="font-medium text-brand-700 hover:underline">Resend code</button>
+              <button disabled={pending} onClick={() => act(() => driverPickup(r.id), "pop")} className="min-h-10 rounded-lg px-2 font-medium text-brand-700 hover:bg-brand-50">Resend code</button>
             </div>
           </Card>
         )}
@@ -184,7 +204,13 @@ export function DriverRide({ id }: { id: string }) {
         {r.status === "STARTED" && (
           <Card className="p-4 sm:p-5">
             <p className="text-sm text-muted">Follow the stops in order. Breaks are part of the agreed fare.</p>
-            <button disabled={pending} onClick={() => act(() => completeRide(r.id))} className={`${btn("primary", "lg")} mt-3 w-full`}>
+            <button
+              disabled={pending}
+              onClick={async () => {
+                if (await confirmSheet({ title: "Complete this ride?", body: `Make sure you've reached the last stop and collected ${sar(r.fare.final)} in cash.`, confirmLabel: "Complete", icon: "check" })) act(() => completeRide(r.id), "complete");
+              }}
+              className={`${btn("primary", "lg")} mt-3 w-full`}
+            >
               ✔ Complete ride · collect {sar(r.fare.final)}
             </button>
           </Card>
@@ -210,13 +236,13 @@ export function DriverRide({ id }: { id: string }) {
         {(r.status === "ACCEPTED" || r.status === "DRIVER_ARRIVED") && (
           <div>
             {!releasing ? (
-              <button onClick={() => setReleasing(true)} className="text-sm font-medium text-rose-600 hover:underline">Can&apos;t make it? Release ride</button>
+              <button onClick={() => setReleasing(true)} className="min-h-11 rounded-xl px-2 text-sm font-medium text-rose-600 hover:bg-rose-50">Can&apos;t make it? Release ride</button>
             ) : (
               <Card className="space-y-2 p-4">
                 <p className="text-sm">The ride goes back to other drivers and the passenger is notified. Frequent releases affect your account.</p>
-                <div className="flex gap-2">
-                  <button disabled={pending} onClick={() => act(() => cancelRide(r.id, "Driver couldn't make it"))} className={btn("danger", "sm")}>Release ride</button>
-                  <button onClick={() => setReleasing(false)} className={btn("ghost", "sm")}>Keep ride</button>
+                <div className="grid grid-cols-2 gap-2 sm:flex">
+                  <button disabled={pending} onClick={() => act(() => cancelRide(r.id, "Driver couldn't make it"), "tap")} className={btn("danger")}>Release ride</button>
+                  <button onClick={() => setReleasing(false)} className={btn("ghost")}>Keep ride</button>
                 </div>
               </Card>
             )}

@@ -6,8 +6,8 @@ type Variant = "primary" | "secondary" | "ghost" | "danger" | "sand";
 
 export function btn(variant: Variant = "primary", size: "sm" | "md" | "lg" = "md") {
   return cn(
-    "inline-flex items-center justify-center gap-2 rounded-xl font-medium transition active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap",
-    size === "sm" && "h-9 px-3 text-sm",
+    "inline-flex select-none items-center justify-center gap-2 rounded-xl font-medium transition active:scale-[0.97] disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap",
+    size === "sm" && "h-10 px-3.5 text-sm sm:h-9 sm:px-3",
     size === "md" && "h-11 px-5 text-[15px]",
     size === "lg" && "h-14 px-6 text-base",
     variant === "primary" && "bg-brand-600 text-white hover:bg-brand-700 shadow-sm shadow-brand-900/10",
@@ -19,7 +19,7 @@ export function btn(variant: Variant = "primary", size: "sm" | "md" | "lg" = "md
 }
 
 export const inputCls =
-  "w-full h-11 rounded-xl border border-line bg-white px-3.5 text-[15px] text-ink placeholder:text-stone-400 outline-none transition focus:border-brand-400 focus:ring-4 focus:ring-brand-100 disabled:bg-stone-50";
+  "w-full h-12 sm:h-11 rounded-xl border border-line bg-white px-3.5 text-base sm:text-[15px] text-ink placeholder:text-stone-400 outline-none transition focus:border-brand-400 focus:ring-4 focus:ring-brand-100 disabled:bg-stone-50";
 
 export function ButtonLink({
   variant = "primary",
@@ -107,7 +107,7 @@ export function PageTitle({ title, sub, action }: { title: string; sub?: ReactNo
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">{title}</h1>
         {sub && <p className="mt-0.5 text-sm text-muted">{sub}</p>}
       </div>
       {action}

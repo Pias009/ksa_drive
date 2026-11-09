@@ -22,7 +22,7 @@ export function RiderHome({ firstName, cfg, active, prefill }: { firstName: stri
 
   return (
     <div className="-mx-4 -mt-6 sm:mx-0 sm:mt-0">
-      <section className="relative isolate h-[56vh] min-h-80 overflow-hidden sm:rounded-3xl">
+      <section className="relative isolate h-[52dvh] min-h-72 sm:h-[56vh] sm:min-h-80 overflow-hidden sm:rounded-3xl">
         <MapView points={[]} live theme="dark" className="absolute inset-0" />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[400] h-40 bg-gradient-to-t from-black via-black/70 to-transparent" />
         <div className="absolute inset-x-0 bottom-0 z-[450] p-4">
@@ -30,7 +30,7 @@ export function RiderHome({ firstName, cfg, active, prefill }: { firstName: stri
           <button
             onClick={() => start()}
             disabled={Boolean(active)}
-            className="flex h-14 w-full items-center gap-3 rounded-2xl bg-[#2c2c2e]/95 px-4 text-left text-white shadow-xl ring-1 ring-white/10 backdrop-blur disabled:opacity-60"
+            className="press flex h-14 w-full items-center gap-3 rounded-2xl bg-[#2c2c2e]/95 px-4 text-left text-white shadow-xl ring-1 ring-white/10 backdrop-blur disabled:opacity-60"
           >
             <span className="flex-1 text-[17px] font-medium">Where to?</span>
             <Icon name="pin" size={20} />
@@ -64,12 +64,12 @@ export function RiderHome({ firstName, cfg, active, prefill }: { firstName: stri
         {cfg.recent.length > 0 && !active && (
           <section>
             <h2 className="mb-3 text-lg font-semibold">Go again</h2>
-            <div className="flex gap-2 overflow-x-auto pb-1">
+            <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
               {cfg.recent.slice(0, 8).map((p: PlaceValue) => (
                 <button
                   key={p.id}
                   onClick={() => start({ tripType: (p.kind === "district" ? "RIYADH_DISTRICT" : "STANDARD") as TripType, destination: p })}
-                  className="flex shrink-0 items-center gap-2 rounded-full bg-[#1c1c1e] px-4 py-2.5 text-sm"
+                  className="press flex h-11 shrink-0 items-center gap-2 rounded-full bg-[#1c1c1e] px-4 text-sm"
                 >
                   <Icon name="history" size={16} className="text-white/50" /> {p.nameEn}
                 </button>
@@ -86,7 +86,7 @@ export function RiderHome({ firstName, cfg, active, prefill }: { firstName: stri
 
 function ServiceTile({ icon, title, sub, onClick, disabled }: { icon: string; title: string; sub: string; onClick: () => void; disabled?: boolean }) {
   return (
-    <button onClick={onClick} disabled={disabled} className={cn("flex flex-col items-center gap-3 rounded-2xl bg-[#1c1c1e] px-3 pb-4 pt-6 text-center transition hover:bg-[#2c2c2e] disabled:opacity-50")}>
+    <button onClick={onClick} disabled={disabled} className={cn("press flex flex-col items-center gap-3 rounded-2xl bg-[#1c1c1e] px-3 pb-4 pt-6 text-center transition hover:bg-[#2c2c2e] disabled:opacity-50")}>
       <span className="flex size-12 items-center justify-center rounded-xl bg-[#2c2c2e] text-white"><Icon name={icon} size={26} /></span>
       <span>
         <span className="block font-medium text-white">{title}</span>
