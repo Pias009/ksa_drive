@@ -6,7 +6,7 @@ export function AuthShell({ title, sub, children, footer, step }: { title: strin
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="mx-auto flex w-full max-w-lg items-center justify-between px-5 pt-5">
-        <Link href="/welcome" aria-label="On the go home">
+        <Link href="/welcome" aria-label="goti.site home">
           <Logo />
         </Link>
         {step}

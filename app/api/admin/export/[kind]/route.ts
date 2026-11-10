@@ -41,7 +41,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/admin/ex
   return new Response(body, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="onthego-${kind}-${new Date().toISOString().slice(0, 10)}.csv"`,
+      "Content-Disposition": `attachment; filename="goti-${kind}-${new Date().toISOString().slice(0, 10)}.csv"`,
     },
   });
 }

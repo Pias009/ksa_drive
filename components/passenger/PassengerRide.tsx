@@ -73,7 +73,7 @@ export function PassengerRide({ id }: { id: string }) {
             route
             stats
             live
-            theme="dark"
+            theme="light"
             className="h-64 overflow-hidden rounded-3xl sm:h-80"
           />
         )}

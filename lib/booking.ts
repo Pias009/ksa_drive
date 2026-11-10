@@ -59,7 +59,7 @@ export async function getBookingConfig(user: { id: string; cityId: string | null
     minLeadMin: settings.minLeadMin,
     riyadhMinLeadMin: settings.riyadhMinLeadMin,
     districts,
-    categories: categories.map((c) => ({ id: c.id, name: c.name, multiplier: c.multiplier })),
+    categories: categories.map((c) => ({ id: c.id, key: c.key, name: c.name, seats: c.minSeats, multiplier: c.multiplier })),
     services: services.map((s) => ({ key: s.key, label: s.label })),
     recent,
   };

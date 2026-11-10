@@ -37,13 +37,13 @@ export function RiderHome({
   return (
     <div className="-mx-4 -mt-5 sm:mx-0 sm:mt-0">
       <section className="relative isolate h-[48dvh] min-h-72 overflow-hidden sm:h-[52vh] sm:min-h-80 sm:rounded-3xl">
-        <MapView points={[]} theme="dark" className="absolute inset-0" />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[400] h-44 bg-gradient-to-t from-black via-black/75 to-transparent" />
+        <MapView points={[]} theme="light" className="absolute inset-0" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[400] h-44 bg-gradient-to-t from-white via-white/75 to-transparent" />
         <div className="absolute inset-x-0 bottom-0 z-[450] p-4">
-          <p className="text-sm font-medium text-white/60">{hello},</p>
-          <p className="mb-3 text-2xl font-semibold text-white drop-shadow">{firstName}</p>
+          <p className="text-sm font-medium text-black/60">{hello},</p>
+          <p className="mb-3 text-2xl font-semibold text-black drop-shadow">{firstName}</p>
           {busy ? (
-            <div className="flex h-14 w-full items-center gap-3 rounded-2xl bg-[#2c2c2e]/90 px-4 text-white/60 ring-1 ring-white/10" aria-disabled="true">
+            <div className="flex h-14 w-full items-center gap-3 rounded-2xl bg-stone-200/90 px-4 text-black/60 ring-1 ring-black/10" aria-disabled="true">
               <Icon name="pin" size={20} />
               <span className="flex-1 text-[15px]">Finish your current ride to book another</span>
             </div>
@@ -51,11 +51,11 @@ export function RiderHome({
             <Link
               href="/ride/book"
               onClick={markFromHome}
-              className="press group flex h-14 w-full items-center gap-3 rounded-2xl bg-white px-4 text-left text-black shadow-xl transition hover:bg-white/95 focus-visible:ring-4 focus-visible:ring-[#5fd3cf]/60"
+              className="press group flex h-14 w-full items-center gap-3 rounded-2xl bg-black px-4 text-left text-white shadow-xl transition hover:bg-black/95 focus-visible:ring-4 focus-visible:ring-[#12807F]/60"
             >
-              <span className="flex size-8 items-center justify-center rounded-full bg-black text-white"><Icon name="pin" size={16} /></span>
+              <span className="flex size-8 items-center justify-center rounded-full bg-white text-black"><Icon name="pin" size={16} /></span>
               <span className="flex-1 text-[17px] font-semibold">Where to?</span>
-              <span className="flex items-center gap-1 rounded-full bg-black/5 px-3 py-1.5 text-xs font-medium text-black/70">
+              <span className="flex items-center gap-1 rounded-full bg-white/15 px-3 py-1.5 text-xs font-medium text-white/80">
                 <Icon name="clock" size={14} /> Schedule
               </span>
             </Link>
@@ -68,7 +68,7 @@ export function RiderHome({
           <Link href={`/ride/${active.id}`} className="press flex items-center gap-3 rounded-2xl bg-[#12807F] px-4 py-3.5 text-white shadow-lg">
             <span className="relative flex size-3">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white/70" />
-              <span className="relative inline-flex size-3 rounded-full bg-[#fff]" />
+              <span className="relative inline-flex size-3 rounded-full bg-white" />
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-semibold">{active.from} → {active.to}</span>
@@ -90,16 +90,16 @@ export function RiderHome({
         {recent.length > 0 && !busy && (
           <section aria-labelledby="again">
             <h2 id="again" className="mb-1 text-lg font-semibold">Go again</h2>
-            <ul className="divide-y divide-white/[0.06]">
+            <ul className="divide-y divide-black/[0.06]">
               {recent.slice(0, 5).map((p) => (
                 <li key={p.id}>
                   <Link href={`/ride/book?to=${p.id}`} onClick={markFromHome} className="press flex min-h-14 items-center gap-4 py-3">
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#1c1c1e] text-white/70"><Icon name="history" size={18} /></span>
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-stone-100 text-black/70"><Icon name="history" size={18} /></span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[15px] font-medium">{p.nameEn}</span>
-                      {p.cityName && <span className="block truncate text-xs text-white/45">{p.kind === "district" ? "District" : "Place"} · {p.cityName}</span>}
+                      {p.cityName && <span className="block truncate text-xs text-black/45">{p.kind === "district" ? "District" : "Place"} · {p.cityName}</span>}
                     </span>
-                    <Icon name="chevronRight" size={18} className="text-white/30" />
+                    <Icon name="chevronRight" size={18} className="text-black/30" />
                   </Link>
                 </li>
               ))}
@@ -114,17 +114,17 @@ export function RiderHome({
 function ServiceTile({ href, icon, title, sub, disabled }: { href: string; icon: string; title: string; sub: string; disabled?: boolean }) {
   const body = (
     <>
-      <span className="flex size-12 items-center justify-center rounded-xl bg-[#2c2c2e] text-white"><Icon name={icon} size={26} /></span>
+      <span className="flex size-12 items-center justify-center rounded-xl bg-stone-200 text-black"><Icon name={icon} size={26} /></span>
       <span>
-        <span className="block font-semibold text-white">{title}</span>
-        <span className="mt-0.5 block text-xs leading-snug text-white/50">{sub}</span>
+        <span className="block font-semibold text-black">{title}</span>
+        <span className="mt-0.5 block text-xs leading-snug text-black/50">{sub}</span>
       </span>
     </>
   );
-  const cls = "flex h-full flex-col gap-3 rounded-2xl bg-[#1c1c1e] p-4 text-left";
+  const cls = "flex h-full flex-col gap-3 rounded-2xl bg-stone-100 p-4 text-left";
   if (disabled) return <div className={`${cls} opacity-50`} aria-disabled="true">{body}</div>;
   return (
-    <Link href={href} onClick={markFromHome} className={`press ${cls} transition hover:bg-[#2c2c2e]`}>
+    <Link href={href} onClick={markFromHome} className={`press ${cls} transition hover:bg-stone-200`}>
       {body}
     </Link>
   );

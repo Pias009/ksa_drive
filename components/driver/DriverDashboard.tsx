@@ -242,7 +242,7 @@ function AssignmentCard({ it, onDone }: { it: Item; onDone: () => void }) {
             points={it.stops.map((s, i) => ({ lat: s.lat, lng: s.lng, kind: i === 0 ? "pickup" : i === it.stops.length - 1 ? "drop" : "stop", label: s.name }))}
             route
             stats
-            theme="dark"
+            theme="light"
             className="h-56"
           />
           <span className="pointer-events-none absolute left-3 top-3 z-[500] rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-brand-800 shadow">{sar(it.fare)}</span>

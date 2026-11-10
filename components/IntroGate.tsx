@@ -44,7 +44,7 @@ export function IntroGate({ children, videoSrc }: { children: ReactNode; videoSr
     <div
       className={`fixed inset-0 z-50 overflow-hidden bg-cream transition-opacity duration-500 ${phase === "leaving" ? "opacity-0" : "opacity-100"}`}
       role="dialog"
-      aria-label="On the go intro"
+      aria-label="goti.site intro"
     >
       <button
         onClick={finish}

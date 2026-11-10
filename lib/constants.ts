@@ -1,7 +1,7 @@
 export const BRAND = {
-  name: "On the go",
+  name: "goti.site",
   tagline: "Ride together across the Kingdom",
-  supportEmail: "support@onthego.sa",
+  supportEmail: "support@goti.site",
   supportPhone: "+966 9200 00000",
 };
 

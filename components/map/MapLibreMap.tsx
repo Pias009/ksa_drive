@@ -280,7 +280,7 @@ export function MapLibreMap({ points, route = false, live = false, onLocate, onR
       )}
       {stats && info && (
         <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center">
-          <span className="rounded-full bg-[#1c1c1e]/95 px-4 py-2 text-sm font-semibold text-[#fff] shadow-lg ring-1 ring-white/10">
+          <span className="rounded-full bg-white/95 px-4 py-2 text-sm font-semibold text-black shadow-lg ring-1 ring-black/10">
             ⇅ {info.approx ? "~" : ""}
             {info.km} km · {info.minutes} min
           </span>

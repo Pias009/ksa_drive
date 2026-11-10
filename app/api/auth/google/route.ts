@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
   if (!clientId) {
     // Direct Google Sign-in / Sign-up
     const role: Role = intent === "driver" ? "DRIVER" : "PASSENGER";
-    const email = intent === "driver" ? "driver.google@onthego.sa" : "passenger.google@onthego.sa";
+    const email = intent === "driver" ? "driver.google@goti.site" : "passenger.google@goti.site";
     let user = await db.user.findFirst({ where: { OR: [{ email }, { googleId: `google_${role.toLowerCase()}` }] } });
     const defaultCity = (await db.city.findFirst({ where: { nameEn: "Riyadh" } })) ?? (await db.city.findFirst());
     if (!user) {

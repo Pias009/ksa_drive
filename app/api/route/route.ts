@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
     const coords = pts.map(([la, ln]) => `${ln},${la}`).join(";");
     const res = await fetch(`${OSRM}/route/v1/driving/${coords}?overview=full&geometries=geojson`, {
       signal: AbortSignal.timeout(8000),
-      headers: { "User-Agent": "onthego-ride-app" },
+      headers: { "User-Agent": "goti-ride-app" },
     });
     if (!res.ok) throw new Error(`OSRM ${res.status}`);
     const json = (await res.json()) as { routes?: { distance: number; duration: number; geometry: { coordinates: [number, number][] } }[] };

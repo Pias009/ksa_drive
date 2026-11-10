@@ -80,7 +80,7 @@ export function DriverRide({ id }: { id: string }) {
               route
               stats
               live={r.status !== "ASSIGNED"}
-              theme="dark"
+              theme="light"
               className="h-64 sm:h-80"
             />
             {r.status !== "ASSIGNED" && (

@@ -1,4 +1,4 @@
-# On the go: ride sharing for Saudi Arabia
+# goti.site: ride sharing for Saudi Arabia
 
 Passengers book a trip (pickup + up to 5 destinations with break times) and set a fare inside the admin-controlled range.
 
@@ -22,12 +22,12 @@ Demo accounts (password login):
 
 | Role | Email | Password |
 |---|---|---|
-| Super admin | admin@onthego.sa | admin12345 |
-| Passenger | passenger@onthego.sa | password123 |
-| Driver (Riyadh, ★4.8, route Olaya → KAFD) | driver@onthego.sa | password123 |
-| Driver (female, SUV, ★4.9) | noura@onthego.sa | password123 |
-| Driver (Economy, ★4.2) | saad@onthego.sa | password123 |
-| Driver (pending verification) | omar@onthego.sa | password123 |
+| Super admin | admin@goti.site | admin12345 |
+| Passenger | passenger@goti.site | password123 |
+| Driver (Riyadh, ★4.8, route Olaya → KAFD) | driver@goti.site | password123 |
+| Driver (female, SUV, ★4.9) | noura@goti.site | password123 |
+| Driver (Economy, ★4.2) | saad@goti.site | password123 |
+| Driver (pending verification) | omar@goti.site | password123 |
 
 `npm run db:reset` wipes and reseeds the database. `npm run db:studio` opens a DB browser.
 

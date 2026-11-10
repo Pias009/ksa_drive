@@ -109,7 +109,7 @@ export async function adminCancelRide(rideId: string, _: ActionState, fd: FormDa
     if (ride.driverId && (ride.status === "DRIVER_ARRIVED" || ride.status === "STARTED")) {
       await db.driverProfile.update({ where: { userId: ride.driverId }, data: { availability: "ONLINE" } });
     }
-    const msg = { rideId, type: "ADMIN_CANCELLED", title: "Ride cancelled by On the go support", body: reason };
+    const msg = { rideId, type: "ADMIN_CANCELLED", title: "Ride cancelled by goti.site support", body: reason };
     await notifyMany([{ ...msg, userId: ride.passengerId, url: `/ride/${rideId}` }, ...(ride.driverId ? [{ ...msg, userId: ride.driverId, url: "/driver" }] : [])]);
     await audit(me.id, "CANCEL_RIDE", "ride", rideId, reason);
     revalidatePath(`/admin/rides/${rideId}`);

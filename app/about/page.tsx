@@ -4,8 +4,8 @@ export const metadata = { title: "About" };
 
 export default function About() {
   return (
-    <StaticPage title="About On the go">
-      <p>On the go is a ride-sharing service made for Saudi Arabia. Passengers post a trip with up to five destinations and break stops, choose a fair price inside the range we set, and pick from verified drivers who offer to take them.</p>
+    <StaticPage title="About goti.site">
+      <p>goti.site is a ride-sharing service made for Saudi Arabia. Passengers post a trip with up to five destinations and break stops, choose a fair price inside the range we set, and pick from verified drivers who offer to take them.</p>
       <h2>Fair prices for both sides</h2>
       <p>Every trip gets a recommended fare based on distance, extra stops, break time, car type and traffic. Offers must stay within a minimum and maximum, so nobody is under- or over-charged.</p>
       <h2>Drivers on your route</h2>

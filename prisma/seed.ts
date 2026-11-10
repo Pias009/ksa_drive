@@ -98,43 +98,43 @@ async function main() {
   const hash = await bcrypt.hash("password123", 10);
   const adminHash = await bcrypt.hash("admin12345", 10);
   await db.user.create({
-    data: { role: "SUPER_ADMIN", name: "Super Admin", email: "admin@onthego.sa", phone: "+966500000001", passwordHash: adminHash, cityId: cityIds.Riyadh },
+    data: { role: "SUPER_ADMIN", name: "Super Admin", email: "admin@goti.site", phone: "+966500000001", passwordHash: adminHash, cityId: cityIds.Riyadh },
   });
   await db.user.create({
-    data: { role: "PASSENGER", name: "Sara Al-Qahtani", email: "passenger@onthego.sa", phone: "+966511111111", passwordHash: hash, cityId: cityIds.Riyadh, gender: "FEMALE" },
+    data: { role: "PASSENGER", name: "Sara Al-Qahtani", email: "passenger@goti.site", phone: "+966511111111", passwordHash: hash, cityId: cityIds.Riyadh, gender: "FEMALE" },
   });
   await db.user.create({
-    data: { role: "PASSENGER", name: "Khalid Al-Harbi", email: "khalid@onthego.sa", phone: "+966511111112", passwordHash: hash, cityId: cityIds.Riyadh, gender: "MALE" },
+    data: { role: "PASSENGER", name: "Khalid Al-Harbi", email: "khalid@goti.site", phone: "+966511111112", passwordHash: hash, cityId: cityIds.Riyadh, gender: "MALE" },
   });
 
   const uploadsRoot = path.join(process.cwd(), "uploads");
   const drivers = [
     {
-      name: "Ahmed Al-Otaibi", email: "driver@onthego.sa", phone: "+966522222221", gender: "MALE" as const, city: "Riyadh",
-      car: { carMake: "Toyota", carModel: "Camry", carYear: 2022, carColor: "White", plateNumber: "ABJ 4821", categoryId: catIds.sedan, seats: 4, hasAC: true, services: JSON.stringify(["luggage", "water", "wifi"]) },
+      name: "Ahmed Al-Otaibi", email: "driver@goti.site", phone: "+966522222221", gender: "MALE" as const, city: "Riyadh",
+      car: { carMake: "Toyota", carModel: "Camry", carYear: 2022, carColor: "White", plateNumber: "ABJ 4821", categoryId: catIds.premium, seats: 4, hasAC: true, services: JSON.stringify(["luggage", "water", "wifi"]) },
       verification: "APPROVED" as const, current: "Olaya", online: true, stars: [5, 5, 4, 5, 5, 4, 5, 5],
       routes: [{ points: ["Olaya", "Al Wurud", "King Abdullah Financial District (KAFD)"], days: "[0,1,2,3,4,5,6]", start: "05:00", end: "23:59" }],
     },
     {
-      name: "Noura Al-Shehri", email: "noura@onthego.sa", phone: "+966522222222", gender: "FEMALE" as const, city: "Riyadh",
+      name: "Noura Al-Shehri", email: "noura@goti.site", phone: "+966522222222", gender: "FEMALE" as const, city: "Riyadh",
       car: { carMake: "Hyundai", carModel: "Palisade", carYear: 2023, carColor: "Silver", plateNumber: "RKD 1190", categoryId: catIds.suv, seats: 6, hasAC: true, services: JSON.stringify(["women_only", "child_seat", "luggage"]) },
       verification: "APPROVED" as const, current: "Al Malaz", online: true, stars: [5, 5, 5, 5, 4, 5, 5, 5, 5],
       routes: [{ points: ["King Khalid International Airport", "Granada Mall", "Al Malaz"], days: "[0,1,2,3,4,5,6]", start: "00:00", end: "23:59" }],
     },
     {
-      name: "Faisal Al-Ghamdi", email: "faisal@onthego.sa", phone: "+966522222223", gender: "MALE" as const, city: "Jeddah",
-      car: { carMake: "Kia", carModel: "Carnival", carYear: 2021, carColor: "Black", plateNumber: "JDA 7302", categoryId: catIds.family, seats: 7, hasAC: true, services: JSON.stringify(["luggage", "child_seat", "wheelchair"]) },
+      name: "Faisal Al-Ghamdi", email: "faisal@goti.site", phone: "+966522222223", gender: "MALE" as const, city: "Jeddah",
+      car: { carMake: "Kia", carModel: "Carnival", carYear: 2021, carColor: "Black", plateNumber: "JDA 7302", categoryId: catIds.suv, seats: 7, hasAC: true, services: JSON.stringify(["luggage", "child_seat", "wheelchair"]) },
       verification: "APPROVED" as const, current: "Al Hamra", online: false, stars: [5, 4, 4, 5],
       routes: [{ points: ["King Abdulaziz International Airport", "Al Salamah", "Al Balad (Historic Jeddah)"], days: "[0,1,2,3,4,5,6]", start: "05:00", end: "22:00" }],
     },
     {
-      name: "Saad Al-Shammari", email: "saad@onthego.sa", phone: "+966522222225", gender: "MALE" as const, city: "Riyadh",
+      name: "Saad Al-Shammari", email: "saad@goti.site", phone: "+966522222225", gender: "MALE" as const, city: "Riyadh",
       car: { carMake: "Toyota", carModel: "Yaris", carYear: 2020, carColor: "Silver", plateNumber: "RSA 2210", categoryId: catIds.economy, seats: 4, hasAC: true, services: JSON.stringify(["luggage"]) },
       verification: "APPROVED" as const, current: "Al Yasmin", online: true, stars: [4, 5, 4, 3, 4, 5],
       routes: [{ points: ["Al Yasmin", "Al Sahafa", "Olaya"], days: "[0,1,2,3,4,5,6]", start: "06:00", end: "23:00" }],
     },
     {
-      name: "Omar Al-Dosari", email: "omar@onthego.sa", phone: "+966522222224", gender: "MALE" as const, city: "Riyadh",
+      name: "Omar Al-Dosari", email: "omar@goti.site", phone: "+966522222224", gender: "MALE" as const, city: "Riyadh",
       car: { carMake: "Nissan", carModel: "Sunny", carYear: 2019, carColor: "Grey", plateNumber: "BHS 3307", categoryId: catIds.economy, seats: 4, hasAC: false, services: JSON.stringify([]) },
       verification: "PENDING" as const, current: null, online: false, stars: [] as number[],
       routes: [{ points: ["Al Naseem", "Al Rawdah", "Granada Mall"], days: "[0,1,2,3,4]", start: "07:00", end: "17:00" }],
@@ -176,8 +176,8 @@ async function main() {
   }
 
   console.log("Past rides & ratings…");
-  const khalid = await db.user.findUniqueOrThrow({ where: { email: "khalid@onthego.sa" } });
-  const sara = await db.user.findUniqueOrThrow({ where: { email: "passenger@onthego.sa" } });
+  const khalid = await db.user.findUniqueOrThrow({ where: { email: "khalid@goti.site" } });
+  const sara = await db.user.findUniqueOrThrow({ where: { email: "passenger@goti.site" } });
   const comments = ["Very polite and on time", "Clean car, smooth drive", "Great driver", "Helped with my bags", null, "Knew the way well", null, "Excellent service"];
   for (const d of drivers) {
     if (!d.stars.length) continue;
@@ -207,9 +207,9 @@ async function main() {
   }
 
   console.log("Done.");
-  console.log("  Admin:     admin@onthego.sa / admin12345");
-  console.log("  Passenger: passenger@onthego.sa / password123");
-  console.log("  Driver:    driver@onthego.sa / password123 (Riyadh, route Olaya → KAFD)");
+  console.log("  Admin:     admin@goti.site / admin12345");
+  console.log("  Passenger: passenger@goti.site / password123");
+  console.log("  Driver:    driver@goti.site / password123 (Riyadh, route Olaya → KAFD)");
 }
 
 main()

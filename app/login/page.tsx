@@ -75,7 +75,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
             required
             autoComplete="username"
             className={inputCls}
-            placeholder={isAdminLogin ? "admin@onthego.sa" : "you@example.com or 05X XXX XXXX"}
+            placeholder={isAdminLogin ? "admin@goti.site" : "you@example.com or 05X XXX XXXX"}
           />
         </Field>
         <Field label="Password">
@@ -98,12 +98,12 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         <div className="mt-6 rounded-xl bg-sand-light p-4 text-xs text-brand-800 ring-1 ring-sand">
           <p className="mb-1 font-semibold">{isAdminLogin ? "Admin Demo Credentials" : "Demo accounts"}</p>
           {isAdminLogin ? (
-            <p className="font-mono">admin@onthego.sa / admin12345</p>
+            <p className="font-mono">admin@goti.site / admin12345</p>
           ) : (
             <>
-              <p>Passenger: passenger@onthego.sa / password123</p>
-              <p>Driver: driver@onthego.sa / password123</p>
-              <p>Admin: admin@onthego.sa / admin12345</p>
+              <p>Passenger: passenger@goti.site / password123</p>
+              <p>Driver: driver@goti.site / password123</p>
+              <p>Admin: admin@goti.site / admin12345</p>
             </>
           )}
         </div>
