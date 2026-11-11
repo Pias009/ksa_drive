@@ -23,7 +23,7 @@ export function SubmitVerification({ disabled }: { disabled: boolean }) {
       >
         {pending ? <><Spinner /> Submitting…</> : "Submit for verification"}
       </button>
-      <p className="mt-2 text-center text-xs text-muted">Our team usually reviews new drivers within 24 hours. You&apos;ll get a notification.</p>
+      <p className="mt-2 text-center text-xs text-muted">Our team usually reviews new shofers within 24 hours. You&apos;ll get a notification.</p>
     </div>
   );
 }

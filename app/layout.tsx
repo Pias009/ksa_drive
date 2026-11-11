@@ -7,7 +7,7 @@ const outfit = Outfit({ variable: "--font-outfit", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: { default: "goti.site · Ride sharing in Saudi Arabia", template: "%s · goti.site" },
-  description: "Share rides across Riyadh, Jeddah, Makkah, Madinah and the whole Kingdom. Set your fare, pick your driver.",
+  description: "Share rides across Riyadh, Jeddah, Makkah, Madinah and the whole Kingdom. Set your fare, pick your shofer.",
   icons: { icon: "/brand/mark.svg" },
 };
 

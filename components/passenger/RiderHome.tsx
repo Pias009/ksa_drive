@@ -1,12 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { confirmSheet } from "@/components/feedback/feedback";
 import { Icon } from "@/components/icons";
 import { MapView } from "@/components/map/MapView";
 import { markFromHome } from "@/components/passenger/BookingFlow";
+import { PinPicker, type PinResult } from "@/components/passenger/PinPicker";
 import type { PlaceValue } from "@/components/PlaceInput";
-import { fmtDateTime } from "@/lib/utils";
+import { fmtDateTime, leadLabel } from "@/lib/utils";
 
 type Active = { id: string; label: string; scheduledAt: string | null; from: string; to: string } | null;
 
@@ -15,28 +18,50 @@ function greeting() {
   return h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
 }
 
-const lead = (m: number) => (m >= 60 ? `${m / 60} hr` : `${m} min`);
-
 /** Passenger home: map backdrop, "Where to?" entry and shortcuts. Booking itself lives on /ride/book. */
 export function RiderHome({
   firstName,
   active,
   recent,
   minLeadMin,
+  intercityMinLeadMin,
   riyadhMinLeadMin,
 }: {
   firstName: string;
   active: Active;
   recent: PlaceValue[];
   minLeadMin: number;
+  intercityMinLeadMin: number;
   riyadhMinLeadMin: number;
 }) {
   const [hello] = useState(greeting);
   const busy = Boolean(active);
+  const router = useRouter();
+  const [pinOpen, setPinOpen] = useState(false);
+
+  /** Pin dropped: ask to use it as pickup, then go choose the destination on the booking page. */
+  async function onPin(r: PinResult) {
+    const ok = await confirmSheet({
+      title: "Add this place as your pickup?",
+      icon: "pin",
+      body: (
+        <span className="block">
+          Near <b>{r.place.nameEn}</b>
+          {r.place.cityName ? `, ${r.place.cityName}` : ""}. Next, choose where you&apos;re going.
+        </span>
+      ),
+      confirmLabel: "Yes, choose destination",
+      cancelLabel: "Move pin",
+    });
+    if (!ok) return; // picker stays open so they can move the pin
+    setPinOpen(false);
+    markFromHome();
+    router.push(`/ride/book?pin=${r.lat.toFixed(6)},${r.lng.toFixed(6)}&from=${encodeURIComponent(r.place.id)}`);
+  }
 
   return (
     <div className="-mx-4 -mt-5 sm:mx-0 sm:mt-0">
-      <section className="relative isolate h-[48dvh] min-h-72 overflow-hidden sm:h-[52vh] sm:min-h-80 sm:rounded-3xl">
+      <section className="relative isolate h-[60dvh] min-h-80 overflow-hidden sm:h-[62vh] sm:min-h-96 sm:rounded-3xl">
         <MapView points={[]} theme="light" className="absolute inset-0" />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[400] h-44 bg-gradient-to-t from-white via-white/75 to-transparent" />
         <div className="absolute inset-x-0 bottom-0 z-[450] p-4">
@@ -60,8 +85,22 @@ export function RiderHome({
               </span>
             </Link>
           )}
+          {!busy && (
+            <button
+              onClick={() => setPinOpen(true)}
+              className="press mt-2.5 flex h-12 w-full items-center gap-3 rounded-2xl bg-white px-4 text-left text-black shadow-lg ring-1 ring-black/10 transition hover:bg-stone-50 focus-visible:ring-4 focus-visible:ring-[#12807F]/60"
+            >
+              <span className="flex size-8 items-center justify-center rounded-full bg-[#12807F] text-white"><Icon name="pin" size={16} /></span>
+              <span className="flex-1 text-[15px] font-semibold">Drop a pin for pickup</span>
+              <Icon name="chevronRight" size={18} className="text-black/40" />
+            </button>
+          )}
         </div>
       </section>
+
+      {pinOpen && (
+        <PinPicker start={null} onConfirm={onPin} onClose={() => setPinOpen(false)} />
+      )}
 
       <div className="space-y-7 px-4 pt-5 sm:px-0">
         {active && (
@@ -82,8 +121,8 @@ export function RiderHome({
         <section aria-labelledby="svc">
           <h2 id="svc" className="mb-3 text-lg font-semibold">Ride options</h2>
           <div className="grid grid-cols-2 gap-3">
-            <ServiceTile href="/ride/book?type=RIYADH_DISTRICT" icon="car" title="Riyadh Ride" sub={`District to district · from ${lead(riyadhMinLeadMin)}`} disabled={busy} />
-            <ServiceTile href="/ride/book?type=STANDARD" icon="clock" title="Book Ahead" sub={`Any trip · ${lead(minLeadMin)}+ ahead`} disabled={busy} />
+            <ServiceTile href="/ride/book/district" icon="car" title="Instant Ride" sub={`Riyadh district to district · from ${leadLabel(riyadhMinLeadMin)}`} disabled={busy} />
+            <ServiceTile href="/ride/book" icon="clock" title="Book Ahead" sub={`In city ${leadLabel(minLeadMin)}+ · city to city ${leadLabel(intercityMinLeadMin)}+ ahead`} disabled={busy} />
           </div>
         </section>
 

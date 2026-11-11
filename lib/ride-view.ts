@@ -2,7 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { sweepStale } from "@/lib/dispatch";
 import { getSettings } from "@/lib/settings";
-import { RIDE_STATUS_LABEL } from "@/lib/constants";
+import { arrivalMode, RIDE_STATUS_LABEL } from "@/lib/constants";
 import { parseJSON } from "@/lib/utils";
 import type { CurrentUser } from "@/lib/auth";
 
@@ -38,6 +38,7 @@ export async function getRideView(rideId: string, user: CurrentUser) {
     category: ride.category?.name ?? null,
     services: parseJSON<string[]>(ride.services, []).map(svcLabel),
     note: ride.note,
+    arrival: arrivalView(ride),
     scheduledAt: ride.scheduledAt,
     createdAt: ride.createdAt,
     fare: {
@@ -151,3 +152,11 @@ function loadRide(id: string) {
 }
 
 export type RideView = NonNullable<Awaited<ReturnType<typeof getRideView>>>;
+
+/** "Arriving by flight SV 1022 at 14:30, T1 Gate 4" details for the driver; null when not given. */
+export function arrivalView(r: { arrivalMode: string | null; arrivalRef: string | null; arrivalAt: Date | null; arrivalInfo: string | null }) {
+  const m = arrivalMode(r.arrivalMode);
+  if (!m) return null;
+  return { mode: m.key, label: m.label, icon: m.icon, refLabel: m.refLabel, ref: r.arrivalRef, at: r.arrivalAt, info: r.arrivalInfo };
+}
+export type ArrivalView = NonNullable<ReturnType<typeof arrivalView>>;

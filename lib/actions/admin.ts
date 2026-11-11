@@ -43,7 +43,7 @@ export async function rejectDriver(profileId: string, _: ActionState, fd: FormDa
   return safe(async () => {
     const me = await admin();
     const reason = String(fd.get("reason") ?? "").trim();
-    if (reason.length < 5) throw new Error("Write a reason the driver can act on.");
+    if (reason.length < 5) throw new Error("Write a reason the shofer can act on.");
     const p = await db.driverProfile.update({
       where: { id: profileId },
       data: { verification: "REJECTED", rejectReason: reason, availability: "OFFLINE" },
@@ -52,7 +52,7 @@ export async function rejectDriver(profileId: string, _: ActionState, fd: FormDa
     await notify({ userId: p.userId, type: "DRIVER_REJECTED", title: "Changes needed on your documents", body: reason, url: "/driver/pending" });
     await audit(me.id, "REJECT_DRIVER", "driver", profileId, reason);
     revalidatePath("/admin", "layout");
-    return { ok: "Driver notified." };
+    return { ok: "Shofer notified." };
   });
 }
 
@@ -127,10 +127,10 @@ export async function assignDriver(rideId: string, driverUserId: string, note?: 
     const ride = await db.ride.findUnique({ where: { id: rideId }, include: { stops: { include: { place: true }, orderBy: { order: "asc" } } } });
     if (!ride) throw new Error("Booking not found.");
     if (!["OPEN", "ASSIGNED", "ACCEPTED"].includes(ride.status)) throw new Error("This booking can't be assigned now.");
-    if (ride.driverId === driverUserId && ride.status !== "OPEN") throw new Error("This driver is already assigned.");
+    if (ride.driverId === driverUserId && ride.status !== "OPEN") throw new Error("This shofer is already assigned.");
     const ranked = await rankDriversForRide(rideId);
     const pick = ranked.find((d) => d.userId === driverUserId);
-    if (!pick) throw new Error("Driver not found in this city.");
+    if (!pick) throw new Error("Shofer not found in this city.");
     if (pick.ineligible) throw new Error(`Can't assign: ${pick.ineligible}.`);
 
     const now = new Date();
@@ -152,13 +152,13 @@ export async function assignDriver(rideId: string, driverUserId: string, note?: 
       url: `/driver/ride/${rideId}`,
     });
     if (previous && previous !== driverUserId) {
-      await notify({ userId: previous, rideId, type: "ASSIGNMENT_REMOVED", title: "Ride re-assigned", body: `${from} → ${to} was given to another driver by the team.`, url: "/driver" });
+      await notify({ userId: previous, rideId, type: "ASSIGNMENT_REMOVED", title: "Ride re-assigned", body: `${from} → ${to} was given to another shofer by the team.`, url: "/driver" });
     }
-    await notify({ userId: ride.passengerId, rideId, type: "DRIVER_ASSIGNED", title: "Driver assigned", body: `${pick.name} has been assigned. Waiting for their confirmation.`, url: `/ride/${rideId}` });
+    await notify({ userId: ride.passengerId, rideId, type: "DRIVER_ASSIGNED", title: "Shofer assigned", body: `${pick.name} has been assigned. Waiting for their confirmation.`, url: `/ride/${rideId}` });
     await audit(me.id, previous ? "REASSIGN_DRIVER" : "ASSIGN_DRIVER", "ride", rideId, `${pick.name} (★ ${pick.rating.toFixed(1)}, ${pick.availability})`);
     revalidatePath("/admin/bookings");
     revalidatePath(`/admin/bookings/${rideId}`);
-    return { ok: `Assigned to ${pick.name}. Waiting for the driver to accept.` };
+    return { ok: `Assigned to ${pick.name}. Waiting for the shofer to accept.` };
   });
 }
 
@@ -175,7 +175,7 @@ export async function unassignDriver(rideId: string): Promise<ActionState> {
     await notify({ userId: ride.driverId, rideId, type: "ASSIGNMENT_REMOVED", title: "Ride removed", body: "The team removed you from this ride.", url: "/driver" });
     await audit(me.id, "UNASSIGN_DRIVER", "ride", rideId);
     revalidatePath(`/admin/bookings/${rideId}`);
-    return { ok: "Driver removed. Booking is back in the queue." };
+    return { ok: "Shofer removed. Booking is back in the queue." };
   });
 }
 
@@ -379,7 +379,8 @@ export async function saveDispatch(_: ActionState, fd: FormData): Promise<Action
       values[key] = v;
     }
     if (values.maxDestinations < 1 || values.maxDestinations > 10) throw new Error("Max destinations must be 1–10.");
-    if (values.riyadhMinLeadMin > values.minLeadMin) throw new Error("Riyadh district minimum should not be longer than the normal minimum.");
+    if (values.riyadhMinLeadMin > values.minLeadMin) throw new Error("Instant ride minimum should not be longer than the in-city minimum.");
+    if (values.minLeadMin > values.intercityMinLeadMin) throw new Error("In-city minimum should not be longer than the intercity minimum.");
     await saveSettings(values);
     await audit(me.id, "UPDATE_DISPATCH", "settings", null, JSON.stringify(values));
     revalidatePath("/admin/dispatch");

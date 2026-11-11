@@ -74,7 +74,7 @@ export async function login(_: ActionState, fd: FormData): Promise<ActionState> 
   const phone = normalizeSaudiPhone(id);
   const user = await db.user.findFirst({ where: { OR: [{ email: id }, ...(phone ? [{ phone }] : [])] } });
   if (!user || !user.passwordHash || !(await bcrypt.compare(password, user.passwordHash))) {
-    return { error: user && !user.passwordHash ? "This account uses Google sign-in." : "Wrong email/phone or password." };
+    return { error: "Wrong email/phone or password." };
   }
   if (user.status !== "ACTIVE") return { error: `Your account is ${user.status.toLowerCase()}. Contact support.` };
   if (next.startsWith("/admin") && !["ADMIN", "SUPER_ADMIN"].includes(user.role)) {
@@ -90,7 +90,7 @@ export async function logout() {
   redirect("/welcome");
 }
 
-/** After Google sign-in: collect the phone number (required), city and gender. */
+/** Collect the phone number (required), city and gender for an incomplete profile. */
 export async function completeProfile(_: ActionState, fd: FormData): Promise<ActionState> {
   const user = await authUser(["PASSENGER", "DRIVER"]);
   const phone = normalizeSaudiPhone(String(fd.get("phone") ?? ""));

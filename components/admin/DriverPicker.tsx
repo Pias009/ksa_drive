@@ -60,8 +60,8 @@ export function DriverPicker({ rideId, currentDriverId, drivers }: { rideId: str
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="font-semibold">Choose a driver</p>
-          <p className="text-xs text-muted">Sorted: active drivers first, then best rating. Only cars that fit this booking are listed.</p>
+          <p className="font-semibold">Choose a shofer</p>
+          <p className="text-xs text-muted">Sorted: active shofers first, then best rating. Only cars that fit this booking are listed.</p>
         </div>
         {best && (
           <button onClick={() => assign(best)} disabled={busy !== null} className={btn("primary")}>
@@ -72,7 +72,7 @@ export function DriverPicker({ rideId, currentDriverId, drivers }: { rideId: str
       {msg?.error && <Alert>{msg.error}</Alert>}
       {msg?.ok && <Alert tone="success">{msg.ok}</Alert>}
 
-      {eligible.length === 0 && <Card className="p-6 text-center text-sm text-muted">No driver in this city has a car that fits this booking.</Card>}
+      {eligible.length === 0 && <Card className="p-6 text-center text-sm text-muted">No shofer in this city has a car that fits this booking.</Card>}
 
       {GROUPS.map((g) => {
         const list = eligible.filter((d) => d.availability === g.key);
@@ -121,7 +121,7 @@ export function DriverPicker({ rideId, currentDriverId, drivers }: { rideId: str
       {ineligible.length > 0 && (
         <div>
           <button onClick={() => setShowIneligible(!showIneligible)} className="text-xs font-medium text-muted hover:text-ink">
-            {showIneligible ? "Hide" : "Show"} {ineligible.length} driver(s) whose car doesn&apos;t fit
+            {showIneligible ? "Hide" : "Show"} {ineligible.length} shofer(s) whose car doesn&apos;t fit
           </button>
           {showIneligible && (
             <ul className="mt-2 space-y-1 text-xs text-muted">

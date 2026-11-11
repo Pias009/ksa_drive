@@ -44,7 +44,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
           </details>
           <span className="lg:hidden"><Logo /></span>
           <div className="ml-auto flex items-center gap-3 text-xs text-muted">
-            <span className="hidden items-center gap-1.5 sm:flex"><span className="size-2 rounded-full bg-emerald-500" />{online} drivers active</span>
+            <span className="hidden items-center gap-1.5 sm:flex"><span className="size-2 rounded-full bg-emerald-500" />{online} shofers active</span>
             {waiting > 0 && <Link href="/admin/bookings" className="rounded-full bg-amber-100 px-2.5 py-1 font-semibold text-amber-900">{waiting} to assign</Link>}
             <span className="hidden sm:inline">· {liveRides} assigned/live</span>
             <NotificationBell />

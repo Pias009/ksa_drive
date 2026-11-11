@@ -1,7 +1,9 @@
 import Link from "next/link";
-import { AuthShell, GoogleButton, googleEnabled } from "@/components/AuthShell";
+import { AuthShell } from "@/components/AuthShell";
 import { ActionForm, SubmitButton } from "@/components/forms";
-import { Alert, Field, inputCls } from "@/components/ui";
+import { FloatField } from "@/components/auth/FloatField";
+import { Icon } from "@/components/icons";
+import { Alert } from "@/components/ui";
 import { login, logout } from "@/lib/actions/auth";
 import { getUser } from "@/lib/auth";
 import { homeFor, type Role } from "@/lib/session";
@@ -9,13 +11,7 @@ import { homeFor, type Role } from "@/lib/session";
 export const metadata = { title: "Log in" };
 
 const ERRORS: Record<string, string> = {
-  google_not_configured: "Google sign-in isn't configured yet. Use email and password.",
-  no_account: "No account found for that Google email. Join as a Passenger or Driver first.",
   suspended: "Your account is suspended. Contact support.",
-  google_state: "Google sign-in expired. Please try again.",
-  google_token: "Google sign-in failed. Please try again.",
-  google_profile: "Couldn't read your Google profile.",
-  google_email: "Your Google email isn't verified.",
 };
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
@@ -28,7 +24,6 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <AuthShell
       title={isAdminLogin ? "Admin Portal" : "Welcome back"}
-      sub={isAdminLogin ? "Enter your admin credentials to access the management console." : "Log in as a passenger, driver or admin."}
       step={isAdminLogin ? <span className="rounded-full bg-brand-800 px-3 py-1 text-xs font-semibold text-white">Admin Only</span> : undefined}
       footer={
         isAdminLogin ? (
@@ -36,11 +31,14 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
             ← Back to main site
           </Link>
         ) : (
-          <>
-            New here? <Link href="/join/passenger" className="font-semibold text-brand-700">Join as a Passenger</Link>
-            <span className="mx-2">·</span>
-            <Link href="/join/driver" className="font-semibold text-brand-700">Join as a Driver</Link>
-          </>
+          <div className="grid grid-cols-2 gap-2">
+            <Link href="/join/passenger" className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-white/70 font-semibold text-brand-700 ring-1 ring-line backdrop-blur transition hover:-translate-y-0.5 hover:bg-white">
+              <Icon name="user" size={18} /> Join · Passenger
+            </Link>
+            <Link href="/join/driver" className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-white/70 font-semibold text-brand-700 ring-1 ring-line backdrop-blur transition hover:-translate-y-0.5 hover:bg-white">
+              <Icon name="wheel" size={18} /> Join · Shofer
+            </Link>
+          </div>
         )
       }
     >
@@ -64,31 +62,19 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
       )}
       {error && <div className="mb-4"><Alert>{error}</Alert></div>}
 
-      {/* Never show Google login on admin login */}
-      {!isAdminLogin && <GoogleButton intent="login" enabled={googleEnabled()} />}
-
-      <ActionForm action={login} className="space-y-4">
+      <ActionForm action={login} className="auth-stagger space-y-3">
         <input type="hidden" name="next" value={next || (isAdminLogin ? "/admin" : "")} />
-        <Field label={isAdminLogin ? "Admin email or username" : "Email or mobile number"}>
-          <input
-            name="identifier"
-            required
-            autoComplete="username"
-            className={inputCls}
-            placeholder={isAdminLogin ? "admin@goti.site" : "you@example.com or 05X XXX XXXX"}
-          />
-        </Field>
-        <Field label="Password">
-          <input name="password" type="password" required autoComplete="current-password" className={inputCls} />
-        </Field>
-        <SubmitButton size="lg" className="w-full" pendingText={isAdminLogin ? "Authenticating admin…" : "Logging in…"}>
+        <FloatField name="identifier" label={isAdminLogin ? "Admin email" : "Email or mobile"} icon={isAdminLogin ? "mail" : "user"} required autoComplete="username" />
+        <FloatField name="password" label="Password" icon="lock" type="password" required autoComplete="current-password" />
+        <SubmitButton size="lg" className="group w-full rounded-2xl" pendingText={isAdminLogin ? "Authenticating admin…" : "Logging in…"}>
           {isAdminLogin ? "Sign in to Admin Console" : "Log in"}
+          <Icon name="arrowRight" size={19} className="transition-transform group-hover:translate-x-1" />
         </SubmitButton>
         {!isAdminLogin && (
           <>
-            <p className="text-center text-xs text-muted">Forgot your password? Contact support and we&apos;ll reset it.</p>
-            <p className="border-t border-line/60 pt-2 text-center text-xs text-muted">
-              <Link href="/login?next=/admin" className="font-medium text-brand-700 hover:underline">Admin console sign-in →</Link>
+            <p className="flex justify-between px-1 text-xs">
+              <Link href="/support" className="font-medium text-muted hover:text-brand-700">Forgot password?</Link>
+              <Link href="/login?next=/admin" className="font-medium text-muted hover:text-brand-700">Admin</Link>
             </p>
           </>
         )}
@@ -102,7 +88,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           ) : (
             <>
               <p>Passenger: passenger@goti.site / password123</p>
-              <p>Driver: driver@goti.site / password123</p>
+              <p>Shofer: driver@goti.site / password123</p>
               <p>Admin: admin@goti.site / admin12345</p>
             </>
           )}

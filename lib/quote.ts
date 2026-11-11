@@ -29,10 +29,8 @@ export async function quoteTrip(req: QuoteRequest): Promise<QuoteResult> {
     if (!p) throw new Error("Unknown place.");
     return p;
   });
+  // Intercity trips are allowed; fares and traffic follow the pickup city.
   const cityId = ordered[0].cityId;
-  if (ordered.some((p) => p.cityId !== cityId)) {
-    throw new Error("All stops must be in the same city as the pickup.");
-  }
 
   const cfg = await getFareConfig(cityId);
   const traffic = await getTraffic(cityId, req.at ?? new Date());

@@ -1,3 +1,5 @@
+import { ArrivalCard } from "@/components/ride/ArrivalCard";
+import { arrivalView } from "@/lib/ride-view";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionButton } from "@/components/admin/ActionButton";
@@ -12,7 +14,7 @@ import { db } from "@/lib/db";
 import { rankDriversForRide } from "@/lib/dispatch";
 import { cn, fmtDateTime, parseJSON, sar } from "@/lib/utils";
 
-export const metadata = { title: "Assign driver" };
+export const metadata = { title: "Assign shofer" };
 
 export default async function AssignBooking({ params }: PageProps<"/admin/bookings/[id]">) {
   await requireAdmin();
@@ -92,16 +94,17 @@ export default async function AssignBooking({ params }: PageProps<"/admin/bookin
               <div className="flex justify-between"><dt className="text-muted">Needs</dt><dd className="text-right">{r.seats} seat(s) · {r.category?.name ?? "any car"} · {r.acRequired ? "AC" : "AC optional"}{r.womenOnly ? " · women-only" : ""}</dd></div>
               {svc.length > 0 && <div className="flex justify-between"><dt className="text-muted">Services</dt><dd className="text-right">{svc.join(", ")}</dd></div>}
             </dl>
+            <ArrivalCard arrival={arrivalView(r)} className="mt-3" />
             {r.note && <p className="mt-3 rounded-lg bg-cream px-3 py-2 text-xs text-muted">“{r.note}”</p>}
             {r.pickupNote && <p className="mt-2 text-xs"><b>Pickup:</b> {r.pickupNote}</p>}
           </Card>
 
           {r.driver && ["ASSIGNED", "ACCEPTED"].includes(r.status) && (
             <Card className="space-y-2 p-5">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted">Current driver</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted">Current shofer</p>
               <p className="font-semibold">{r.driver.name} <span className="text-sm font-normal text-amber-600">★ {r.driver.avgRating.toFixed(1)}</span></p>
               <p className="text-sm text-muted">{r.status === "ASSIGNED" ? `Waiting for acceptance (sent ${fmtDateTime(r.assignedAt)})` : `Accepted ${fmtDateTime(r.acceptedAt)}`}</p>
-              <ActionButton action={unassignDriver.bind(null, r.id)} variant="ghost" confirm="Remove this driver?">Remove driver</ActionButton>
+              <ActionButton action={unassignDriver.bind(null, r.id)} variant="ghost" confirm="Remove this shofer?">Remove shofer</ActionButton>
             </Card>
           )}
 

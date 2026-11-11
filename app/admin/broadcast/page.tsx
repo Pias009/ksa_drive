@@ -16,7 +16,7 @@ export default async function BroadcastPage() {
   return (
     <div className="grid max-w-5xl gap-5 lg:grid-cols-2">
       <div>
-        <PageTitle title="Broadcast" sub="Send an in-app notification to passengers and/or drivers." />
+        <PageTitle title="Broadcast" sub="Send an in-app notification to passengers and/or shofers." />
         <Card className="p-5">
           <ActionForm action={broadcast} className="space-y-3" resetOnSuccess>
             <div className="grid grid-cols-2 gap-3">
@@ -24,7 +24,7 @@ export default async function BroadcastPage() {
                 <select name="audience" className={inputCls}>
                   <option value="ALL">Everyone</option>
                   <option value="PASSENGERS">Passengers</option>
-                  <option value="DRIVERS">Drivers</option>
+                  <option value="DRIVERS">Shofers</option>
                 </select>
               </Field>
               <Field label="City">

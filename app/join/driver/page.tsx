@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { AccountForm } from "@/components/AccountForm";
-import { AuthShell, GoogleButton, googleEnabled } from "@/components/AuthShell";
+import { AuthShell } from "@/components/AuthShell";
 import { signupDriver } from "@/lib/actions/auth";
 import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = { title: "Join as a Driver" };
+export const metadata = { title: "Join as a Shofer" };
 
 const FALLBACK_CITIES = [
   { id: "cmw67cwt900008ujfvxoh81xt", nameEn: "Riyadh", nameAr: "الرياض" },
@@ -30,27 +30,22 @@ export default async function JoinDriver() {
 
   return (
     <AuthShell
-      title="Join as a Driver"
-      sub="Step 1 of 5 · Create your account. Next you'll add your car, photos and documents, and your routes."
-      step={<span className="text-xs font-medium text-muted">Driver sign-up</span>}
-      footer={
-        <>
-          Looking for a ride? <Link href="/join/passenger" className="font-semibold text-brand-700">Join as a Passenger</Link>
-          <span className="mx-2">·</span>
-          <Link href="/login" className="font-semibold text-brand-700">Log in</Link>
-        </>
-      }
+      title="Join as a Shofer"
+      tabs="driver"
+      step={<Link href="/login" className="flex min-h-11 items-center rounded-full px-4 text-sm font-semibold text-brand-700 transition-colors hover:bg-white/70">Log in</Link>}
     >
-      <ol className="mb-6 grid grid-cols-5 gap-1.5 text-[11px] text-muted">
-        {["Account", "Car", "Documents", "Routes", "Submit"].map((s, i) => (
-          <li key={s} className="text-center">
-            <span className={`mb-1 block h-1.5 rounded-full ${i === 0 ? "bg-brand-600" : "bg-line"}`} />
-            {s}
-          </li>
-        ))}
-      </ol>
-      <GoogleButton intent="driver" enabled={googleEnabled()} />
-      <AccountForm action={signupDriver} cities={cities} submitLabel="Continue to car details" />
+      <div className="mb-4 flex items-center gap-3">
+        <span className="sr-only">Step 1 of 5</span>
+        <ol aria-hidden className="grid flex-1 grid-cols-5 gap-1.5">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <li key={i} className={`relative h-1.5 overflow-hidden rounded-full ${i === 0 ? "bg-brand-600" : "bg-line"}`}>
+              {i === 0 && <span className="auth-shimmer absolute inset-0" />}
+            </li>
+          ))}
+        </ol>
+        <span aria-hidden className="text-xs font-semibold tabular-nums text-brand-700">1/5</span>
+      </div>
+      <AccountForm action={signupDriver} cities={cities} submitLabel="Continue" />
     </AuthShell>
   );
 }

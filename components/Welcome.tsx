@@ -4,9 +4,15 @@ import { Skyline } from "@/components/Skyline";
 import { BRAND } from "@/lib/constants";
 import { getUser } from "@/lib/auth";
 import { homeFor, type Role } from "@/lib/session";
+import { getSettings } from "@/lib/settings";
+import { Icon } from "@/components/icons";
 
 export async function Welcome() {
-  const user = await getUser();
+  const [user, settings] = await Promise.all([getUser(), getSettings()]);
+  // Instant Riyadh ride: passengers (and admins) go straight to the district booking; visitors log in first and land there.
+  const districtHref = "/ride/book/district";
+  const showInstant = !user || user.role !== "DRIVER";
+  const instantHref = user ? districtHref : `/login?next=${encodeURIComponent(districtHref)}`;
   return (
     <div className="relative flex min-h-dvh flex-col overflow-hidden">
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-5 pt-5">
@@ -16,7 +22,7 @@ export async function Welcome() {
             href={homeFor(user.role as Role)}
             className="rounded-full bg-brand-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-brand-700"
           >
-            Go to {user.role === "ADMIN" || user.role === "SUPER_ADMIN" ? "Admin" : user.role === "DRIVER" ? "Driver Portal" : "Rides"} →
+            Go to {user.role === "ADMIN" || user.role === "SUPER_ADMIN" ? "Admin" : user.role === "DRIVER" ? "Shofer Portal" : "Rides"} →
           </Link>
         ) : (
           <Link href="/login" className="rounded-full px-4 py-2 text-sm font-medium text-brand-700 hover:bg-brand-50">
@@ -33,22 +39,42 @@ export async function Welcome() {
           <h1 className="text-4xl font-semibold leading-[1.08] tracking-tight text-ink sm:text-5xl">
             Your trip, your fare.
             <br />
-            <span className="text-brand-600">Best-rated drivers.</span>
+            <span className="text-brand-600">Best-rated shofers.</span>
           </h1>
-          <p className="mt-4 text-base text-muted sm:text-lg">{BRAND.tagline}. Inside Riyadh book district to district from 10 minutes ahead, or any trip 1 hour ahead. Our team assigns the best-rated verified driver.</p>
+          <p className="mt-4 text-base text-muted sm:text-lg">{BRAND.tagline}. Instant rides inside Riyadh from {settings.riyadhMinLeadMin} minutes ahead, other trips in a city 1 hour ahead, and city to city 1 day ahead. Our team assigns the best-rated verified shofer.</p>
+
+          {showInstant && (
+            <Link
+              href={instantHref}
+              className="group mt-7 flex w-full max-w-md items-center gap-4 rounded-2xl bg-brand-900 p-3 pr-5 text-white shadow-lg shadow-brand-900/20 transition hover:-translate-y-0.5 hover:bg-brand-800 active:scale-[0.99] sm:w-auto"
+            >
+              <span className="relative flex size-12 shrink-0 items-center justify-center rounded-xl bg-sand text-brand-800">
+                <Icon name="car" size={24} strokeWidth={2} />
+                <span aria-hidden className="absolute -right-1 -top-1 flex size-3">
+                  <span className="absolute inset-0 animate-ping rounded-full bg-emerald-400/70" />
+                  <span className="relative size-3 rounded-full bg-emerald-400 ring-2 ring-brand-900" />
+                </span>
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-base font-semibold leading-tight">Instant ride in Riyadh</span>
+                <span className="mt-0.5 block text-sm text-white/70">District to district · book from {settings.riyadhMinLeadMin} min ahead</span>
+              </span>
+              <span aria-hidden className="text-xl text-sand transition group-hover:translate-x-1">→</span>
+            </Link>
+          )}
         </div>
 
         <div className="mt-10 grid gap-4 sm:grid-cols-2">
           <JoinCard
             href="/join/passenger"
             title="Join as a Passenger"
-            points={["Riyadh district to district from 10 min ahead", "Set your fare within a fair range, up to 5 stops", "Best-rated verified driver, pickup code safety"]}
+            points={["Riyadh district to district from 10 min ahead", "Set your fare within a fair range, up to 5 stops", "Best-rated verified shofer, pickup code safety"]}
             icon={<PersonIcon />}
             primary
           />
           <JoinCard
             href="/join/driver"
-            title="Join as a Driver"
+            title="Join as a Shofer"
             points={["Get rides assigned on the routes you drive", "Accept or decline each assigned ride", "Top ratings get top priority"]}
             icon={<WheelIcon />}
           />

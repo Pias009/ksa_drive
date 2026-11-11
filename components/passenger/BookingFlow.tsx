@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { confirmSheet, toast } from "@/components/feedback/feedback";
@@ -9,11 +10,13 @@ import { MapView, type MapPoint } from "@/components/map/MapView";
 import { PlaceInput, type PlaceValue } from "@/components/PlaceInput";
 import { DistrictSelect, type District } from "@/components/passenger/DistrictSelect";
 import { CarPicker } from "@/components/passenger/CarPicker";
+import { ArrivalForm, type ArrivalValue } from "@/components/passenger/ArrivalForm";
+import { PinPicker } from "@/components/passenger/PinPicker";
 import { Spinner } from "@/components/forms";
 import { createRide } from "@/lib/actions/ride";
-import { BREAK_OPTIONS, RIYADH_QUICK_MINUTES } from "@/lib/constants";
+import { arrivalMode, BREAK_OPTIONS, RIYADH_QUICK_MINUTES } from "@/lib/constants";
 import type { FareQuote } from "@/lib/fare";
-import { cn, sar } from "@/lib/utils";
+import { cn, leadLabel, sar } from "@/lib/utils";
 
 export type TripType = "RIYADH_DISTRICT" | "STANDARD";
 type Quote = FareQuote & { km: number; minutes: number; breakMinutes: number; destinations: number; cityId: string };
@@ -30,6 +33,8 @@ export type BookingInit = {
   womenOnly?: boolean;
   services?: string[];
   destination?: PlaceValue | null;
+  /** exact pickup spot already pinned (from the home map) */
+  pin?: { lat: number; lng: number } | null;
 };
 
 export type BookingConfig = {
@@ -38,6 +43,7 @@ export type BookingConfig = {
   isFemale: boolean;
   maxDestinations: number;
   minLeadMin: number;
+  intercityMinLeadMin: number;
   riyadhMinLeadMin: number;
   districts: District[];
   categories: { id: string; key: string; name: string; seats: number; multiplier: number }[];
@@ -61,8 +67,9 @@ export function markFromHome() {
 }
 
 /**
- * Full-screen booking page (/ride/book): step 1 "Where", step 2 "Review" (map + time + fare).
- * Pickup is always chosen from the place list; no live location is read here.
+ * Full-screen booking page: step 1 "Where", step 2 "Review" (map + time + fare).
+ * /ride/book = book-ahead trips, /ride/book/district = Riyadh district to district (fixed per page).
+ * Pickup comes from the place list or a pin the passenger drags on the map; no live location is read.
  */
 export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingInit }) {
   const router = useRouter();
@@ -92,26 +99,38 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
     if (fromHome) router.back();
     else router.replace("/ride");
   };
-  const [tripType, setTripType] = useState<TripType>(init.tripType ?? "RIYADH_DISTRICT");
-  const [pickup, setPickup] = useState<PlaceValue | null>(init.places?.[0] ?? null);
+  const tripType: TripType = init.tripType ?? "STANDARD";
+  const [pickup, setPickupState] = useState<PlaceValue | null>(init.places?.[0] ?? null);
+  // exact spot the passenger pinned on the map (pickup place = nearest saved place)
+  const [pin, setPin] = useState<{ lat: number; lng: number } | null>(init.pin ?? null);
+  const [pinOpen, setPinOpen] = useState(false);
+  const setPickup = (p: PlaceValue | null) => {
+    setPickupState(p);
+    setPin(null);
+  };
+  const [arrival, setArrivalState] = useState<ArrivalValue | null>(null);
   const [dests, setDests] = useState<Dest[]>(
     init.places && init.places.length > 1
       ? init.places.slice(1).map((p, i) => ({ key: keySeq++, place: p, breakMin: init.breaks?.[i + 1] ?? 0 }))
       : [{ key: keySeq++, place: init.destination ?? null, breakMin: 0 }],
   );
-  const [seats, setSeats] = useState(init.seats ?? 1);
+  // Passengers don't pick seats; the car type (Economy / SUV / Premium) sets the size.
+  const seats = 1;
   // Only Economy / SUV / Premium are offered; default to the first (Economy).
   const [categoryId, setCategoryId] = useState<string | null>(
     cfg.categories.some((c) => c.id === init.categoryId) ? init.categoryId! : cfg.categories[0]?.id ?? null,
   );
-  const [acRequired, setAcRequired] = useState(init.acRequired ?? true);
+  // No AC / non-AC choice for passengers; never filter drivers by AC.
+  const acRequired = false;
   const [womenOnly, setWomenOnly] = useState(init.womenOnly ?? false);
   const [svc, setSvc] = useState<string[]>(init.services ?? []);
   const [note, setNote] = useState("");
   const [showOptions, setShowOptions] = useState(false);
   const isDistrict = tripType === "RIYADH_DISTRICT";
   const quick = useMemo(() => RIYADH_QUICK_MINUTES.filter((m) => m >= cfg.riyadhMinLeadMin), [cfg.riyadhMinLeadMin]);
-  const minLead = isDistrict ? cfg.riyadhMinLeadMin : cfg.minLeadMin;
+  const cityIds = new Set([pickup?.cityId, ...dests.map((d) => d.place?.cityId)].filter(Boolean));
+  const intercity = !isDistrict && cityIds.size > 1;
+  const minLead = isDistrict ? cfg.riyadhMinLeadMin : intercity ? cfg.intercityMinLeadMin : cfg.minLeadMin;
   const [when, setWhen] = useState<When>({ kind: "in", minutes: isDistrict ? quick[0] ?? cfg.riyadhMinLeadMin : cfg.minLeadMin });
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteErr, setQuoteErr] = useState("");
@@ -145,7 +164,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
         const res = await fetch("/api/fare/quote", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ placeIds, breaks, categoryId, at: pickupIso }),
+          body: JSON.stringify({ placeIds, breaks, categoryId, at: pickupIso, pickupPoint: pin }),
           signal: ctrl.signal,
         });
         const data = await res.json();
@@ -163,15 +182,17 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [step, allSet, placeIds, breaks, categoryId, pickupIso]);
+  }, [step, allSet, placeIds, breaks, categoryId, pickupIso, pin]);
 
-  function switchType(t: TripType) {
-    if (t === tripType) return;
-    setTripType(t);
-    setPickup(null);
-    setDests([{ key: keySeq++, place: null, breakMin: 0 }]);
-    setQuote(null);
-    setWhen({ kind: "in", minutes: t === "RIYADH_DISTRICT" ? quick[0] ?? cfg.riyadhMinLeadMin : cfg.minLeadMin });
+  /** Arrival details change; a new arrival time moves pickup to arrival + buffer when that's allowed. */
+  function setArrival(v: ArrivalValue | null) {
+    const prevAt = arrival?.at;
+    setArrivalState(v);
+    if (!v?.at || v.at === prevAt) return;
+    const at = new Date(v.at).getTime();
+    if (Number.isNaN(at)) return;
+    const pickupMs = Math.ceil((at + (arrivalMode(v.mode)?.bufferMin ?? 15) * 60_000) / 300_000) * 300_000;
+    if (pickupMs >= Date.now() + minLead * 60_000) setWhen({ kind: "at", value: localInput(pickupMs) });
   }
   const setDest = (i: number, patch: Partial<Dest>) => setDests((ds) => ds.map((d, j) => (j === i ? { ...d, ...patch } : d)));
 
@@ -186,13 +207,13 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
 
   const mapPoints: MapPoint[] = useMemo(() => {
     const pts: MapPoint[] = [];
-    const pk = pickup?.lat != null ? { lat: pickup.lat, lng: pickup.lng! } : null;
+    const pk = pin ?? (pickup?.lat != null ? { lat: pickup.lat, lng: pickup.lng! } : null);
     if (pk) pts.push({ ...pk, kind: "pickup", label: pickup?.nameEn ?? "Pickup" });
     dests.forEach((d, i) => {
       if (d.place?.lat != null) pts.push({ lat: d.place.lat, lng: d.place.lng!, kind: i === dests.length - 1 ? "drop" : "stop", label: d.place.nameEn });
     });
     return pts;
-  }, [pickup, dests]);
+  }, [pickup, dests, pin]);
 
   const fail = (m: string) => {
     setError(m);
@@ -204,8 +225,10 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
     if (!quote || fare == null) return;
     if (when.kind === "at") {
       if (!when.value) return fail("Choose a pickup time.");
-      if ((new Date(when.value).getTime() - Date.now()) / 60_000 < minLead - 1) return fail(`Pickup must be at least ${minLead} min from now.`);
+      if ((new Date(when.value).getTime() - Date.now()) / 60_000 < minLead - 1) return fail(`Pickup must be at least ${leadLabel(minLead)} from now.`);
     }
+    if (arrival && !arrival.ref.trim()) return fail(`Add your ${arrivalMode(arrival.mode)?.refLabel.toLowerCase()} so the shofer can find you.`);
+    if (arrival?.at && pickupIso && new Date(arrival.at).getTime() > new Date(pickupIso).getTime()) return fail("Pickup time must be after your arrival time.");
     const whenText = when.kind === "in" ? `in ${when.minutes >= 60 ? `${when.minutes / 60} hr` : `${when.minutes} min`}` : new Date(when.value).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
     const ok = await confirmSheet({
       title: `Book this ride for ${sar(fare)}?`,
@@ -213,8 +236,9 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
       body: (
         <span className="block space-y-0.5">
           <span className="block truncate">{pickup?.nameEn} → {dests[dests.length - 1]?.place?.nameEn}</span>
-          <span className="block">Pickup {whenText} · {seats} seat{seats > 1 ? "s" : ""} · cash</span>
-          <span className="block pt-1 text-xs opacity-80">Our team will assign the best-rated driver and notify you.</span>
+          <span className="block">Pickup {whenText} · {cfg.categories.find((c) => c.id === categoryId)?.name ?? "Any car"} · cash</span>
+          {arrival && <span className="block">Arriving by {arrivalMode(arrival.mode)?.label.toLowerCase()} {arrival.ref}{arrival.info ? ` · ${arrival.info}` : ""}</span>}
+          <span className="block pt-1 text-xs opacity-80">Our team will assign the best-rated shofer and notify you.</span>
         </span>
       ),
       confirmLabel: "Book now",
@@ -234,11 +258,14 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
         services: svc,
         note,
         when: when.kind === "in" ? { inMinutes: when.minutes } : { at: new Date(when.value).toISOString() },
-        pickupPoint: null,
+        pickupPoint: pin,
+        arrival: arrival
+          ? { mode: arrival.mode, ref: arrival.ref.trim(), at: arrival.at ? new Date(arrival.at).toISOString() : null, info: arrival.info.trim() }
+          : null,
       });
       if (res?.error) fail(res.error);
       else if (res?.data?.rideId) {
-        toast({ title: "Ride booked!", body: "We'll notify you when a driver is assigned.", tone: "success" });
+        toast({ title: "Ride booked!", body: "We'll notify you when a shofer is assigned.", tone: "success" });
         router.push(`/ride/${res.data.rideId}`);
       }
     });
@@ -246,11 +273,16 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
 
   const districtIds = useMemo(() => new Set(cfg.districts.map((d) => d.id)), [cfg.districts]);
   const recent = cfg.recent.filter((p) => (isDistrict ? districtIds.has(p.id) : true)).slice(0, 6);
-  const timeOptions = isDistrict
-    ? quick.map((m) => ({ label: `${m} min`, minutes: m }))
-    : [cfg.minLeadMin, Math.max(120, cfg.minLeadMin), Math.max(180, cfg.minLeadMin)]
-        .filter((m, i, a) => a.indexOf(m) === i)
-        .map((m) => ({ label: m >= 60 ? `${m / 60} hr` : `${m} min`, minutes: m }));
+  const timeOptions = (
+    isDistrict ? quick : intercity ? [minLead, minLead + 1440] : [minLead, Math.max(120, minLead), Math.max(180, minLead)]
+  )
+    .filter((m, i, a) => a.indexOf(m) === i)
+    .map((m) => ({ label: leadLabel(m), minutes: m }));
+  /** Where → Review. The route decides the minimum (in city vs city to city), so drop a quick time that's now too soon. */
+  const next = () => {
+    if (when.kind === "in" && !timeOptions.some((o) => o.minutes === when.minutes)) setWhen({ kind: "in", minutes: timeOptions[0].minutes });
+    goReview();
+  };
   const step5 = quote ? Math.max(1, Math.round((quote.max - quote.min) / 20)) : 1;
 
   return (
@@ -260,7 +292,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
           <Icon name="arrowLeft" size={22} />
         </button>
         <div className="flex-1 text-center">
-          <h1 className="text-lg font-semibold leading-tight">{step === "where" ? "Where to?" : "Review & book"}</h1>
+          <h1 className="text-lg font-semibold leading-tight">{step === "review" ? "Review & book" : isDistrict ? "Instant ride" : "Book ahead"}</h1>
           <div className="mx-auto mt-1.5 flex w-16 gap-1" aria-hidden="true">
             <span className="h-1 flex-1 rounded-full bg-black" />
             <span className={cn("h-1 flex-1 rounded-full transition-colors duration-300", step === "review" ? "bg-black" : "bg-black/20")} />
@@ -272,21 +304,15 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
       {step === "where" ? (
         <div key="where" className="otg-step no-scrollbar mx-auto flex w-full max-w-xl flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-32">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <label className="relative">
-              <span className="sr-only">Trip type</span>
-              <select value={tripType} onChange={(e) => switchType(e.target.value as TripType)} className="h-11 appearance-none rounded-full bg-stone-200 pl-4 pr-9 text-sm font-medium text-black outline-none focus-visible:ring-2 focus-visible:ring-[#12807F]">
-                <option value="RIYADH_DISTRICT">Riyadh · from {cfg.riyadhMinLeadMin} min</option>
-                <option value="STANDARD">Book ahead · {cfg.minLeadMin >= 60 ? `${cfg.minLeadMin / 60}h` : `${cfg.minLeadMin}m`}</option>
-              </select>
-              <Icon name="chevronDown" size={16} className="pointer-events-none absolute right-3 top-3.5 text-black/70" />
-            </label>
-            <label className="relative">
-              <span className="sr-only">Seats</span>
-              <select value={seats} onChange={(e) => setSeats(Number(e.target.value))} className="h-11 appearance-none rounded-full bg-stone-200 pl-4 pr-9 text-sm font-medium text-black outline-none focus-visible:ring-2 focus-visible:ring-[#12807F]">
-                {[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{n} seat{n > 1 ? "s" : ""}</option>)}
-              </select>
-              <Icon name="chevronDown" size={16} className="pointer-events-none absolute right-3 top-3.5 text-black/70" />
-            </label>
+            <Link
+              href={isDistrict ? "/ride/book" : "/ride/book/district"}
+              replace
+              className="press flex h-11 items-center gap-1.5 rounded-full bg-stone-200 px-4 text-sm font-medium text-black focus-visible:ring-2 focus-visible:ring-[#12807F]"
+            >
+              <Icon name={isDistrict ? "clock" : "car"} size={16} />
+              {isDistrict ? `Other trip? Book ahead (${leadLabel(cfg.minLeadMin)}+)` : `Instant ride in Riyadh? From ${leadLabel(cfg.riyadhMinLeadMin)}`}
+              <Icon name="chevronRight" size={14} className="text-black/50" />
+            </Link>
           </div>
 
           <div className="space-y-2.5">
@@ -294,6 +320,18 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
               <DistrictSelect districts={cfg.districts} value={pickup} onChange={setPickup} dot="pickup" placeholder="Pickup district" ariaLabel="Pickup" />
             ) : (
               <PlaceInput value={pickup} onChange={setPickup} cityId={cfg.cityId} dot="pickup" placeholder="Pickup" ariaLabel="Pickup" />
+            )}
+            {pin ? (
+              <div className="flex min-h-11 items-center gap-2 rounded-xl bg-emerald-50 px-3 text-sm text-emerald-900 ring-1 ring-emerald-200">
+                <Icon name="pin" size={16} className="shrink-0" />
+                <span className="min-w-0 flex-1 truncate">Exact pin set{pickup ? ` · near ${pickup.nameEn}` : ""}</span>
+                <button onClick={() => setPinOpen(true)} className="h-9 rounded-lg px-2 font-medium underline-offset-2 hover:underline">Change</button>
+                <button onClick={() => setPin(null)} className="grid size-9 place-items-center rounded-lg hover:bg-emerald-100" aria-label="Remove pin"><Icon name="x" size={16} /></button>
+              </div>
+            ) : (
+              <button onClick={() => setPinOpen(true)} className="flex min-h-11 items-center gap-2 px-1 text-sm font-medium text-[#0b6466]">
+                <Icon name="pin" size={16} /> {pickup ? "Set exact pickup spot on map" : "Or drop a pin on the map"}
+              </button>
             )}
 
             {dests.map((d, i) => {
@@ -306,7 +344,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
                       {isDistrict ? (
                         <DistrictSelect districts={cfg.districts} value={d.place} onChange={(p) => setDest(i, { place: p })} dot={last ? "drop" : "stop"} placeholder={last ? "Where to?" : `Stop ${i + 1}`} ariaLabel={label} exclude={i === 0 ? pickup?.id : dests[i - 1].place?.id} />
                       ) : (
-                        <PlaceInput value={d.place} onChange={(p) => setDest(i, { place: p })} cityId={pickup?.cityId ?? cfg.cityId} dot={last ? "drop" : "stop"} placeholder={last ? "Where to?" : `Stop ${i + 1}`} ariaLabel={label} />
+                        <PlaceInput value={d.place} onChange={(p) => setDest(i, { place: p })} dot={last ? "drop" : "stop"} placeholder={last ? "Where to?" : `Stop ${i + 1}`} ariaLabel={label} autoFocus={i === 0 && Boolean(init.pin) && !d.place} />
                       )}
                     </div>
                     {dests.length > 1 && (
@@ -349,14 +387,14 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
               </ul>
             </>
           )}
-          {!isDistrict && <p className="mt-6 text-xs text-black/40">Book ahead trips: at least {cfg.minLeadMin >= 60 ? `${cfg.minLeadMin / 60} hour` : `${cfg.minLeadMin} min`} before pickup.</p>}
+          {!isDistrict && <p className="mt-6 text-xs text-black/40">Book ahead: at least {leadLabel(cfg.minLeadMin)} before pickup inside a city, {leadLabel(cfg.intercityMinLeadMin)} for city to city trips.</p>}
         </div>
       ) : (
         <div key="review" className="otg-step no-scrollbar mx-auto flex w-full max-w-xl flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-32">
-          <MapView points={mapPoints} route stats theme="light" className="relative h-[34dvh] min-h-52 shrink-0 overflow-hidden rounded-3xl sm:h-72" />
+          <MapView points={mapPoints} route stats theme="light" className="relative -mx-4 h-[52dvh] min-h-80 shrink-0 overflow-hidden sm:mx-0 sm:h-[28rem] sm:rounded-3xl" />
 
           <div className="mt-4 space-y-1 rounded-2xl bg-stone-100 px-4 py-3 text-sm">
-            <p className="flex items-center gap-3"><span className="size-2.5 rounded-full bg-emerald-500" /><span className="truncate">{pickup?.nameEn}</span></p>
+            <p className="flex items-center gap-3"><span className="size-2.5 rounded-full bg-emerald-500" /><span className="truncate">{pickup?.nameEn}</span>{pin && <span className="shrink-0 text-xs text-emerald-700">· exact pin</span>}</p>
             {dests.map((d, i) => (
               <p key={d.key} className="flex items-center gap-3">
                 <span className={cn("size-2.5 rounded-full", i === dests.length - 1 ? "bg-[#12807F]" : "bg-amber-500")} />
@@ -385,6 +423,10 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
             </>
           )}
 
+          <div className="mt-5">
+            <ArrivalForm value={arrival} onChange={setArrival} minAt={localInput(now - 24 * 3600_000)} />
+          </div>
+
           <p className="mb-2 mt-5 flex items-center gap-2 text-sm text-black/60"><Icon name="clock" size={16} /> Pickup</p>
           <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
             {timeOptions.map((o) => (
@@ -401,17 +443,16 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
           )}
 
           <button onClick={() => setShowOptions(!showOptions)} aria-expanded={showOptions} className="mt-5 flex min-h-12 items-center justify-between gap-3 rounded-2xl bg-stone-100 px-4 py-3 text-left text-sm">
-            <span className="flex min-w-0 items-center gap-2"><Icon name="settings" size={16} className="shrink-0" /> {acRequired ? "AC" : "No AC pref."}{svc.length ? ` · +${svc.length}` : ""}{womenOnly ? " · Women-only" : ""}</span>
+            <span className="flex min-w-0 items-center gap-2"><Icon name="settings" size={16} className="shrink-0" /> {[svc.length ? `${svc.length} extra${svc.length > 1 ? "s" : ""}` : "Extras & note", womenOnly ? "Women-only" : ""].filter(Boolean).join(" · ")}</span>
             <Icon name={showOptions ? "chevronDown" : "chevronRight"} size={16} className="text-black/50" />
           </button>
           {showOptions && (
             <div className="mt-2 space-y-3 rounded-2xl bg-stone-100 p-4">
               <div className="flex flex-wrap gap-2">
-                <Chip on={acRequired} onClick={() => setAcRequired(!acRequired)}>❄ AC</Chip>
                 {cfg.isFemale && <Chip on={womenOnly} onClick={() => setWomenOnly(!womenOnly)}>Women-only</Chip>}
                 {cfg.services.map((s) => <Chip key={s.key} on={svc.includes(s.key)} onClick={() => setSvc(svc.includes(s.key) ? svc.filter((x) => x !== s.key) : [...svc, s.key])}>{s.label}</Chip>)}
               </div>
-              <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="Note for driver" className="h-12 w-full rounded-xl bg-stone-200 px-3 text-black outline-none placeholder:text-black/40" />
+              <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="Note for shofer" className="h-12 w-full rounded-xl bg-stone-200 px-3 text-black outline-none placeholder:text-black/40" />
             </div>
           )}
 
@@ -439,10 +480,25 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
         </div>
       )}
 
+      {pinOpen && (
+        <PinPicker
+          start={pin ?? (pickup?.lat != null ? { lat: pickup.lat, lng: pickup.lng! } : null)}
+          kind={isDistrict ? "district" : undefined}
+          cityId={isDistrict ? cfg.riyadhCityId : null}
+          maxKm={isDistrict ? 6 : 25}
+          onClose={() => setPinOpen(false)}
+          onConfirm={(r) => {
+            setPickupState(r.place);
+            setPin({ lat: r.lat, lng: r.lng });
+            setPinOpen(false);
+          }}
+        />
+      )}
+
       <div className="fixed inset-x-0 bottom-0 bg-gradient-to-t from-white via-white/95 to-transparent px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-8">
         <div className="mx-auto max-w-xl">
           {step === "where" ? (
-            <button disabled={!allSet} onClick={goReview} className="h-14 w-full rounded-2xl bg-black text-base font-semibold text-white transition active:scale-[0.98] disabled:bg-stone-200 disabled:text-black/40">
+            <button disabled={!allSet} onClick={next} className="h-14 w-full rounded-2xl bg-black text-base font-semibold text-white transition active:scale-[0.98] disabled:bg-stone-200 disabled:text-black/40">
               Next
             </button>
           ) : (

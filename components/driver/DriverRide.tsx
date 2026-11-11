@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrivalCard } from "@/components/ride/ArrivalCard";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Spinner } from "@/components/forms";
@@ -115,7 +116,7 @@ export function DriverRide({ id }: { id: string }) {
                 <button
                   disabled={pending}
                   onClick={async () => {
-                    if (await confirmSheet({ title: "Decline this ride?", body: "The team will assign it to another driver.", confirmLabel: "Decline", tone: "danger" })) act(() => respondAssignment(r.id, false, code), "tap");
+                    if (await confirmSheet({ title: "Decline this ride?", body: "The team will assign it to another shofer.", confirmLabel: "Decline", tone: "danger" })) act(() => respondAssignment(r.id, false, code), "tap");
                   }}
                   className={btn("danger")}
                 >
@@ -153,6 +154,7 @@ export function DriverRide({ id }: { id: string }) {
         {(r.status === "ACCEPTED" || r.status === "DRIVER_ARRIVED") && (
           <Card className="p-4 sm:p-5">
             <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">Pickup spot</p>
+            <ArrivalCard arrival={r.arrival} className="mb-3" />
             <p className="text-lg font-semibold">{r.pickup.place}</p>
             {r.pickup.note ? <p className="mt-0.5 text-sm text-ink">“{r.pickup.note}”</p> : <p className="text-sm text-muted">Waiting for the passenger to add details (gate, landmark…)</p>}
             {r.pickup.mapsUrl && (
@@ -239,9 +241,9 @@ export function DriverRide({ id }: { id: string }) {
               <button onClick={() => setReleasing(true)} className="min-h-11 rounded-xl px-2 text-sm font-medium text-rose-600 hover:bg-rose-50">Can&apos;t make it? Release ride</button>
             ) : (
               <Card className="space-y-2 p-4">
-                <p className="text-sm">The ride goes back to other drivers and the passenger is notified. Frequent releases affect your account.</p>
+                <p className="text-sm">The ride goes back to other shofers and the passenger is notified. Frequent releases affect your account.</p>
                 <div className="grid grid-cols-2 gap-2 sm:flex">
-                  <button disabled={pending} onClick={() => act(() => cancelRide(r.id, "Driver couldn't make it"), "tap")} className={btn("danger")}>Release ride</button>
+                  <button disabled={pending} onClick={() => act(() => cancelRide(r.id, "Shofer couldn't make it"), "tap")} className={btn("danger")}>Release ride</button>
                   <button onClick={() => setReleasing(false)} className={btn("ghost")}>Keep ride</button>
                 </div>
               </Card>
@@ -254,6 +256,7 @@ export function DriverRide({ id }: { id: string }) {
         <Card className="p-4">
           <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">Route · {r.km} km</p>
           <RouteList stops={r.stops} />
+          {r.status !== "ACCEPTED" && r.status !== "DRIVER_ARRIVED" && <ArrivalCard arrival={r.arrival} className="mt-3" />}
           {r.note && <p className="mt-3 rounded-lg bg-cream px-3 py-2 text-xs text-muted">“{r.note}”</p>}
           <p className="mt-3 text-xs text-muted">
             {r.seats} seat{r.seats > 1 ? "s" : ""}

@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrivalCard } from "@/components/ride/ArrivalCard";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
@@ -32,6 +33,7 @@ type Item = {
   category: string | null;
   services: string[];
   note: string | null;
+  arrival?: { mode: string; ref: string | null; at: string | null; info: string | null } | null;
   passenger: { name: string; rating: number; ratingCount: number };
 };
 type Feed = { availability: "OFFLINE" | "ONLINE" | "ON_TRIP"; currentArea: string | null; assignments: Item[]; upcoming: Item[]; active: Item[] };
@@ -141,7 +143,7 @@ export function DriverDashboard({ name, cityId, initialArea, routes, car }: { na
           <div className="space-y-3 px-4 py-4 sm:px-5 sm:py-5">
             <div>
               <p className="font-semibold">{changing ? "Where are you now?" : `You're offline, ${name}`}</p>
-              <p className="text-sm text-muted">Go active so the team can assign you rides. Best-rated active drivers get priority.</p>
+              <p className="text-sm text-muted">Go active so the team can assign you rides. Best-rated active shofers get priority.</p>
             </div>
             <PlaceInput value={area} onChange={setArea} cityId={cityId} allowCreate={false} placeholder="Your current area, e.g. Olaya" dot="pickup" />
             <div className="grid gap-2 sm:flex sm:flex-wrap">
@@ -170,7 +172,7 @@ export function DriverDashboard({ name, cityId, initialArea, routes, car }: { na
         </div>
         {!data ? null : data.assignments.length === 0 ? (
           <EmptyState title="No new assignments" icon={<span className="text-3xl">🛣</span>}>
-            The team assigns bookings to active drivers. Keep this page open. You&apos;ll hear a ring and get a popup when a ride is assigned (turn sound on with the speaker button).
+            The team assigns bookings to active shofers. Keep this page open. You&apos;ll hear a ring and get a popup when a ride is assigned (turn sound on with the speaker button).
           </EmptyState>
         ) : (
           <ul className="space-y-3">
@@ -223,7 +225,7 @@ function AssignmentCard({ it, onDone }: { it: Item; onDone: () => void }) {
     });
 
   async function decline() {
-    const ok = await confirmSheet({ title: "Decline this ride?", body: reason ? `Reason: ${reason}` : "The team will assign it to another driver.", confirmLabel: "Decline", tone: "danger" });
+    const ok = await confirmSheet({ title: "Decline this ride?", body: reason ? `Reason: ${reason}` : "The team will assign it to another shofer.", confirmLabel: "Decline", tone: "danger" });
     if (ok) respond(false);
   }
 
@@ -256,6 +258,7 @@ function AssignmentCard({ it, onDone }: { it: Item; onDone: () => void }) {
               {it.category ? ` · ${it.category}` : ""}
               {it.services.length ? ` · ${it.services.join(", ")}` : ""}
             </p>
+            <ArrivalCard arrival={it.arrival} className="mt-2" />
             {it.note && <p className="mt-1.5 rounded-lg bg-cream px-2.5 py-1.5 text-xs text-muted">“{it.note}”</p>}
             <p className="mt-1.5 text-xs text-muted">{it.passenger.name} · {it.passenger.ratingCount ? `★ ${it.passenger.rating.toFixed(1)}` : "new passenger"}</p>
           </div>

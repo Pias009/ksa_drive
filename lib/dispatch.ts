@@ -197,7 +197,7 @@ export async function sweepStale(force = false) {
     if (r.driverId) {
       await notifyMany([{ userId: r.driverId, rideId: r.id, type: "ASSIGNMENT_EXPIRED", title: "Assignment expired", body: "You didn't respond in time, so the ride went back to the team.", url: "/driver" }]);
     }
-    await notifyAdmins("Driver didn't respond", `${r.driver?.name ?? "Driver"} didn't accept in ${s.driverAcceptMin} min. Please assign another driver.`, `/admin/bookings/${r.id}`, r.id);
+    await notifyAdmins("Shofer didn't respond", `${r.driver?.name ?? "Shofer"} didn't accept in ${s.driverAcceptMin} min. Please assign another shofer.`, `/admin/bookings/${r.id}`, r.id);
   }
 
   const expired = await db.ride.findMany({
@@ -214,7 +214,7 @@ export async function sweepStale(force = false) {
         rideId: r.id,
         type: "RIDE_EXPIRED",
         title: "Booking expired",
-        body: "Sorry, we couldn't confirm a driver before your pickup time. Please book again.",
+        body: "Sorry, we couldn't confirm a shofer before your pickup time. Please book again.",
         url: `/ride/${r.id}`,
       })),
     );

@@ -4,8 +4,9 @@ import { ksaClock, inTimeWindow } from "@/lib/geo";
 import type { FareRates } from "@/lib/fare";
 
 export const DEFAULT_SETTINGS = {
-  minLeadMin: 60, // normal trips: book at least this many minutes before pickup
-  riyadhMinLeadMin: 10, // Riyadh district-to-district trips: shorter minimum
+  minLeadMin: 60, // book-ahead trips inside one city: at least this many minutes before pickup
+  intercityMinLeadMin: 1440, // trips between cities: at least 1 day before pickup
+  riyadhMinLeadMin: 10, // instant rides (Riyadh district to district): shorter minimum
   driverAcceptMin: 10, // driver must accept an assignment within this time, else it returns to the admin queue
   routeRadiusKm: 2, // used to suggest drivers whose route covers the trip
   nearKm: 5, // "near pickup" badge in admin suggestions

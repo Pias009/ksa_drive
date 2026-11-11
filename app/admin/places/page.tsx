@@ -40,7 +40,7 @@ export default async function AdminPlaces({ searchParams }: PageProps<"/admin/pl
     <div className="space-y-5">
       <PageTitle
         title="Places"
-        sub="Every place name passengers and drivers use is stored here. Approve new names, fix spelling or coordinates, and merge duplicates."
+        sub="Every place name passengers and shofers use is stored here. Approve new names, fix spelling or coordinates, and merge duplicates."
         action={<a href="/api/admin/export/places" download className="text-sm font-medium text-brand-700 hover:underline">Export CSV</a>}
       />
 

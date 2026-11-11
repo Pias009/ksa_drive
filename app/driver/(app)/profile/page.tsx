@@ -24,7 +24,7 @@ export default async function DriverProfile() {
 
   return (
     <div className="max-w-2xl space-y-6">
-      <PageTitle title="Profile" sub={`Verified driver since ${fmtDate(p.verifiedAt)}`} />
+      <PageTitle title="Profile" sub={`Verified shofer since ${fmtDate(p.verifiedAt)}`} />
       {(soon(p.licenseExpiry) || soon(p.insuranceExpiry)) && (
         <Alert tone="warn">
           {soon(p.licenseExpiry) && <>Your driving licence expires {fmtDate(p.licenseExpiry)}. </>}

@@ -11,9 +11,9 @@ export default function Support() {
       <p>Email: {BRAND.supportEmail}<br />Phone: {BRAND.supportPhone}</p>
       <p>You can also report a problem from any completed trip in the app.</p>
       <h2>Common questions</h2>
-      <p><b>Why can&apos;t I set any price?</b> To keep fares fair for passengers and drivers, offers must stay inside the range shown on the booking screen.</p>
-      <p><b>Where is my pickup code?</b> When your driver taps “Pickup”, the code appears on your trip screen and in your notifications.</p>
-      <p><b>How long does driver verification take?</b> Usually within 24 hours. You&apos;ll get a notification.</p>
+      <p><b>Why can&apos;t I set any price?</b> To keep fares fair for passengers and shofers, offers must stay inside the range shown on the booking screen.</p>
+      <p><b>Where is my pickup code?</b> When your shofer taps “Pickup”, the code appears on your trip screen and in your notifications.</p>
+      <p><b>How long does shofer verification take?</b> Usually within 24 hours. You&apos;ll get a notification.</p>
     </StaticPage>
   );
 }

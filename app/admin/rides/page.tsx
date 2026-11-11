@@ -87,7 +87,7 @@ export default async function AdminRides({ searchParams }: PageProps<"/admin/rid
       <Card className="overflow-x-auto">
         <table className="w-full min-w-[900px] text-sm">
           <thead className="bg-cream text-left text-xs text-muted">
-            <tr><th className="px-4 py-2.5">Pickup</th><th className="px-4">Route</th><th className="px-4">Passenger</th><th className="px-4">Driver</th><th className="px-4 text-right">Fare</th><th className="px-4 text-center">Assignments</th><th className="px-4">Status</th></tr>
+            <tr><th className="px-4 py-2.5">Pickup</th><th className="px-4">Route</th><th className="px-4">Passenger</th><th className="px-4">Shofer</th><th className="px-4 text-right">Fare</th><th className="px-4 text-center">Assignments</th><th className="px-4">Status</th></tr>
           </thead>
           <tbody>
             {rides.length === 0 && <tr><td colSpan={7} className="px-4 py-10 text-center text-muted">No rides match.</td></tr>}

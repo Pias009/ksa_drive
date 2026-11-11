@@ -12,7 +12,7 @@ import { db } from "@/lib/db";
 import { fileUrl } from "@/lib/uploads";
 import { cn, fmtDate, fmtDateTime, nowMs, parseJSON } from "@/lib/utils";
 
-export const metadata = { title: "Review driver" };
+export const metadata = { title: "Review shofer" };
 
 export default async function ReviewDriver({ params }: PageProps<"/admin/verification/[id]">) {
   await requireAdmin();
@@ -42,7 +42,7 @@ export default async function ReviewDriver({ params }: PageProps<"/admin/verific
       <Link href="/admin/verification" className="text-sm text-muted hover:text-ink">← Verification queue</Link>
       <PageTitle
         title={d.user.name}
-        sub={<>Driver · {d.user.city?.nameEn} · joined {fmtDate(d.user.createdAt)} · <Link href={`/admin/users/${d.userId}`} className="text-brand-700 underline">user profile</Link></>}
+        sub={<>Shofer · {d.user.city?.nameEn} · joined {fmtDate(d.user.createdAt)} · <Link href={`/admin/users/${d.userId}`} className="text-brand-700 underline">user profile</Link></>}
         action={<Badge className={cn("text-sm", tone)}>{d.verification}</Badge>}
       />
 
@@ -105,8 +105,8 @@ export default async function ReviewDriver({ params }: PageProps<"/admin/verific
             <p className="font-semibold">Decision</p>
             {d.rejectReason && d.verification === "REJECTED" && <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800">Last reason: {d.rejectReason}</p>}
             {d.verification !== "APPROVED" && (
-              <ActionButton action={approveDriver.bind(null, d.id)} variant="primary" size="md" confirm="Approve this driver?" className="w-full">
-                ✓ Approve driver
+              <ActionButton action={approveDriver.bind(null, d.id)} variant="primary" size="md" confirm="Approve this shofer?" className="w-full">
+                ✓ Approve shofer
               </ActionButton>
             )}
             <RejectForm profileId={d.id} label={d.verification === "APPROVED" ? "Suspend verification" : "Request changes / reject"} />

@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { sweepStale } from "@/lib/dispatch";
 import { cn, timeAgo } from "@/lib/utils";
 
-export const metadata = { title: "Active drivers" };
+export const metadata = { title: "Active shofers" };
 
 export default async function ActiveDrivers({ searchParams }: PageProps<"/admin/active-drivers">) {
   await requireAdmin();
@@ -32,7 +32,7 @@ export default async function ActiveDrivers({ searchParams }: PageProps<"/admin/
   return (
     <div>
       <LiveRefresh seconds={8} />
-      <PageTitle title="Active drivers" sub="Drivers currently online or on a trip. No GPS: area is what the driver selected when going active." />
+      <PageTitle title="Active shofers" sub="Shofers currently online or on a trip. No GPS: area is what the shofer selected when going active." />
       <div className="mb-4 flex flex-wrap gap-2">
         <Link href="?" className={cn("rounded-full px-3 py-1.5 text-sm ring-1", !cityId ? "bg-brand-600 text-white ring-brand-600" : "bg-white ring-line")}>All cities</Link>
         {cities.map((c) => (
@@ -40,12 +40,12 @@ export default async function ActiveDrivers({ searchParams }: PageProps<"/admin/
         ))}
       </div>
       {drivers.length === 0 ? (
-        <EmptyState title="No active drivers right now" icon={<span className="text-3xl">🛣</span>} />
+        <EmptyState title="No active shofers right now" icon={<span className="text-3xl">🛣</span>} />
       ) : (
         <Card className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-sm">
             <thead className="bg-cream text-left text-xs text-muted">
-              <tr><th className="px-4 py-2.5">Driver</th><th className="px-4">Status</th><th className="px-4">Area now</th><th className="px-4">Car</th><th className="px-4">Routes</th><th className="px-4">Last seen</th><th className="px-4" /></tr>
+              <tr><th className="px-4 py-2.5">Shofer</th><th className="px-4">Status</th><th className="px-4">Area now</th><th className="px-4">Car</th><th className="px-4">Routes</th><th className="px-4">Last seen</th><th className="px-4" /></tr>
             </thead>
             <tbody>
               {drivers.map((d) => {

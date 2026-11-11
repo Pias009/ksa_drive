@@ -11,8 +11,8 @@ export function AdminNav({ counts, isSuper }: { counts: Counts; isSuper: boolean
   const items: { href: string; label: string; icon: string; badge?: number; tone?: string }[] = [
     { href: "/admin", label: "Dashboard", icon: "▦" },
     { href: "/admin/bookings", label: "Bookings · assign", icon: "📋", badge: counts.waiting, tone: "bg-amber-400 text-amber-950" },
-    { href: "/admin/verification", label: "Driver verification", icon: "✓", badge: counts.pendingDrivers, tone: "bg-amber-400 text-amber-950" },
-    { href: "/admin/active-drivers", label: "Active drivers", icon: "●", badge: counts.online, tone: "bg-emerald-400 text-emerald-950" },
+    { href: "/admin/verification", label: "Shofer verification", icon: "✓", badge: counts.pendingDrivers, tone: "bg-amber-400 text-amber-950" },
+    { href: "/admin/active-drivers", label: "Active shofers", icon: "●", badge: counts.online, tone: "bg-emerald-400 text-emerald-950" },
     { href: "/admin/rides", label: "All rides", icon: "🚗", badge: counts.liveRides, tone: "bg-sky-300 text-sky-950" },
     { href: "/admin/users", label: "Users", icon: "👥" },
     { href: "/admin/places", label: "Places", icon: "📍", badge: counts.pendingPlaces, tone: "bg-amber-400 text-amber-950" },

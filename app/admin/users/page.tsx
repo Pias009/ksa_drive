@@ -35,13 +35,13 @@ export default async function AdminUsers({ searchParams }: PageProps<"/admin/use
 
   return (
     <div>
-      <PageTitle title="Users" sub={`${total} passengers and drivers`} />
+      <PageTitle title="Users" sub={`${total} passengers and shofers`} />
       <form className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
         <input name="q" defaultValue={q} placeholder="Name, email, phone or plate" className={`${inputCls} lg:col-span-2`} />
         <select name="role" defaultValue={role} className={inputCls}>
-          <option value="">Passengers & drivers</option>
+          <option value="">Passengers & shofers</option>
           <option value="PASSENGER">Passengers</option>
-          <option value="DRIVER">Drivers</option>
+          <option value="DRIVER">Shofers</option>
         </select>
         <select name="status" defaultValue={status} className={inputCls}>
           <option value="">Any status</option>
@@ -73,7 +73,7 @@ export default async function AdminUsers({ searchParams }: PageProps<"/admin/use
                   </Link>
                 </td>
                 <td className="px-4 text-xs">
-                  {u.role === "DRIVER" ? "Driver" : "Passenger"}
+                  {u.role === "DRIVER" ? "Shofer" : "Passenger"}
                   {u.driver && <span className="block text-muted">{u.driver.verification.toLowerCase()} · {u.driver.plateNumber}</span>}
                 </td>
                 <td className="px-4">{u.city?.nameEn ?? "—"}</td>

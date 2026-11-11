@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AccountForm } from "@/components/AccountForm";
-import { AuthShell, GoogleButton, googleEnabled } from "@/components/AuthShell";
+import { AuthShell } from "@/components/AuthShell";
 import { signupPassenger } from "@/lib/actions/auth";
 import { db } from "@/lib/db";
 
@@ -31,17 +31,10 @@ export default async function JoinPassenger() {
   return (
     <AuthShell
       title="Join as a Passenger"
-      sub="Book rides with multiple stops and set your own fair price."
-      footer={
-        <>
-          Want to drive instead? <Link href="/join/driver" className="font-semibold text-brand-700">Join as a Driver</Link>
-          <span className="mx-2">·</span>
-          <Link href="/login" className="font-semibold text-brand-700">Log in</Link>
-        </>
-      }
+      tabs="passenger"
+      step={<Link href="/login" className="flex min-h-11 items-center rounded-full px-4 text-sm font-semibold text-brand-700 transition-colors hover:bg-white/70">Log in</Link>}
     >
-      <GoogleButton intent="passenger" enabled={googleEnabled()} />
-      <AccountForm action={signupPassenger} cities={cities} submitLabel="Create passenger account" />
+      <AccountForm action={signupPassenger} cities={cities} submitLabel="Create account" />
     </AuthShell>
   );
 }

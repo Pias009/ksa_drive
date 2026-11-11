@@ -81,6 +81,15 @@ function pinElement(p: MapPoint, n: number, theme: "dark" | "light") {
     pin.appendChild(document.createElement("span"));
   }
   wrap.appendChild(pin);
+  // pickup & drop are tall pins: head, stem, and a ground dot at the exact spot
+  if (p.kind === "pickup" || p.kind === "drop") {
+    wrap.classList.add("otg-tall");
+    const stem = document.createElement("div");
+    stem.className = "otg-stem";
+    const foot = document.createElement("div");
+    foot.className = "otg-foot";
+    wrap.append(stem, foot);
+  }
   if (p.label && (p.kind === "pickup" || p.kind === "drop")) {
     const chip = document.createElement("div");
     chip.className = "otg-chip";
@@ -178,13 +187,14 @@ export function MapLibreMap({ points, route = false, live = false, onLocate, onR
     let stopNo = 0;
     markers.current = points.map((p) => {
       if (p.kind === "stop") stopNo++;
-      return new maplibregl.Marker({ element: pinElement(p, stopNo, theme), anchor: "center" }).setLngLat([p.lng, p.lat]).addTo(m);
+      const tall = p.kind === "pickup" || p.kind === "drop";
+      return new maplibregl.Marker({ element: pinElement(p, stopNo, theme), anchor: tall ? "bottom" : "center" }).setLngLat([p.lng, p.lat]).addTo(m);
     });
     if (points.length === 1) m.jumpTo({ center: [points[0].lng, points[0].lat], zoom: 14 });
     else if (points.length > 1) {
       const b = new maplibregl.LngLatBounds();
       points.forEach((p) => b.extend([p.lng, p.lat]));
-      m.fitBounds(b, { padding: { top: 70, bottom: stats ? 80 : 50, left: 50, right: 50 }, maxZoom: 15, duration: 0 });
+      m.fitBounds(b, { padding: { top: 110, bottom: stats ? 80 : 50, left: 50, right: 50 }, maxZoom: 15, duration: 0 });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pointsKey, theme]);

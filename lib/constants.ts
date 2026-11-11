@@ -25,10 +25,10 @@ export const DOC_LABEL: Record<string, string> = Object.fromEntries(
 );
 
 export const RIDE_STATUS_LABEL: Record<string, string> = {
-  OPEN: "Waiting for driver assignment",
-  ASSIGNED: "Driver assigned · confirming",
-  ACCEPTED: "Driver confirmed",
-  DRIVER_ARRIVED: "Driver arrived",
+  OPEN: "Waiting for shofer assignment",
+  ASSIGNED: "Shofer assigned · confirming",
+  ACCEPTED: "Shofer confirmed",
+  DRIVER_ARRIVED: "Shofer arrived",
   STARTED: "On trip",
   COMPLETED: "Completed",
   CANCELLED: "Cancelled",
@@ -48,6 +48,16 @@ export const RIDE_STATUS_TONE: Record<string, string> = {
 
 export const BREAK_OPTIONS = [0, 10, 15, 30, 60];
 
+/** "Arriving by" options on a booking, so the driver knows where and when to meet the passenger. */
+export const ARRIVAL_MODES = [
+  { key: "FLIGHT", label: "Flight", icon: "plane", refLabel: "Flight number", refHint: "e.g. SV 1022", infoHint: "Terminal / gate, e.g. T1 Gate 4", bufferMin: 30 },
+  { key: "TRAIN", label: "Train", icon: "train", refLabel: "Train number", refHint: "e.g. HHR 35", infoHint: "Station / platform", bufferMin: 10 },
+  { key: "BUS", label: "Bus", icon: "bus", refLabel: "Bus / company", refHint: "e.g. SAPTCO 412", infoHint: "Bus station / bay", bufferMin: 10 },
+  { key: "BOAT", label: "Boat", icon: "boat", refLabel: "Ferry / boat", refHint: "e.g. Farasan ferry", infoHint: "Port / gate", bufferMin: 20 },
+] as const;
+export type ArrivalMode = (typeof ARRIVAL_MODES)[number]["key"];
+export const arrivalMode = (k: string | null | undefined) => ARRIVAL_MODES.find((m) => m.key === k) ?? null;
+
 export const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export const PLACE_KINDS = [
@@ -63,7 +73,7 @@ export const PLACE_KINDS = [
 
 export const REPORT_CATEGORIES = [
   "Safety concern",
-  "Driver behaviour",
+  "Shofer behaviour",
   "Passenger behaviour",
   "Fare dispute",
   "Car condition",

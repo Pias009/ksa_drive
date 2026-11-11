@@ -15,8 +15,8 @@ export default async function PassengerHistory() {
   });
   return (
     <div className="max-w-3xl">
-      <PageTitle title="My trips" sub="Open a trip to see details, rate your driver or book it again." />
-      <RideTable rides={rides.map((r) => ({ ...r, other: r.driver?.name ?? null }))} hrefBase="/ride" otherLabel="Driver" />
+      <PageTitle title="My trips" sub="Open a trip to see details, rate your shofer or book it again." />
+      <RideTable rides={rides.map((r) => ({ ...r, other: r.driver?.name ?? null }))} hrefBase="/ride" otherLabel="Shofer" />
     </div>
   );
 }

@@ -1,3 +1,5 @@
+import { ArrivalCard } from "@/components/ride/ArrivalCard";
+import { arrivalView } from "@/lib/ride-view";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm, SubmitButton } from "@/components/forms";
@@ -38,9 +40,9 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
 
   const timeline: [string, Date | null][] = [
     ["Booked", r.createdAt],
-    ["Driver assigned by admin", r.assignedAt],
-    ["Driver accepted (contacts shared)", r.acceptedAt],
-    ["Driver tapped Pickup (code sent)", r.arrivedAt],
+    ["Shofer assigned by admin", r.assignedAt],
+    ["Shofer accepted (contacts shared)", r.acceptedAt],
+    ["Shofer tapped Pickup (code sent)", r.arrivedAt],
     ["Code verified, trip started", r.startedAt],
     ["Completed", r.completedAt],
     ...(r.cancelledAt ? ([[`Cancelled by ${r.cancelledBy?.toLowerCase() ?? "?"}`, r.cancelledAt]] as [string, Date][]) : []),
@@ -61,9 +63,9 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
           <div className="grid gap-4 sm:grid-cols-2">
             <PersonCard title="Passenger" user={r.passenger} />
             {r.driver ? (
-              <PersonCard title="Driver" user={r.driver} extra={`${r.driver.driver?.carMake ?? ""} ${r.driver.driver?.carModel ?? ""} · ${r.driver.driver?.plateNumber ?? ""} · ${r.driver.driver?.category?.name ?? ""}`} href={r.driver.driver ? `/admin/verification/${r.driver.driver.id}` : undefined} />
+              <PersonCard title="Shofer" user={r.driver} extra={`${r.driver.driver?.carMake ?? ""} ${r.driver.driver?.carModel ?? ""} · ${r.driver.driver?.plateNumber ?? ""} · ${r.driver.driver?.category?.name ?? ""}`} href={r.driver.driver ? `/admin/verification/${r.driver.driver.id}` : undefined} />
             ) : (
-              <Card className="flex items-center justify-center p-4 text-sm text-muted">No driver assigned</Card>
+              <Card className="flex items-center justify-center p-4 text-sm text-muted">No shofer assigned</Card>
             )}
           </div>
 
@@ -105,16 +107,17 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
             <p className="mt-3 text-xs text-muted">
               {r.km} km · ~{r.minutes} min · {r.seats} seat(s) · {r.category?.name ?? "any car"} · {r.acRequired ? "AC required" : "AC optional"}{r.womenOnly ? " · women-only" : ""}{services.length ? ` · ${services.join(", ")}` : ""}
             </p>
+            <ArrivalCard arrival={arrivalView(r)} className="mt-2" />
             {r.note && <p className="mt-1 text-xs text-muted">Note: “{r.note}”</p>}
           </Card>
 
           <Card className="overflow-x-auto">
             <div className="flex items-center justify-between px-5 pt-4">
-              <p className="font-semibold">Driver assignments ({r.assignments.length})</p>
-              {["OPEN", "ASSIGNED", "ACCEPTED"].includes(r.status) && <Link href={`/admin/bookings/${r.id}`} className="text-sm font-medium text-brand-700 underline">{r.status === "OPEN" ? "Assign a driver →" : "Re-assign →"}</Link>}
+              <p className="font-semibold">Shofer assignments ({r.assignments.length})</p>
+              {["OPEN", "ASSIGNED", "ACCEPTED"].includes(r.status) && <Link href={`/admin/bookings/${r.id}`} className="text-sm font-medium text-brand-700 underline">{r.status === "OPEN" ? "Assign a shofer →" : "Re-assign →"}</Link>}
             </div>
             <table className="mt-2 w-full min-w-[560px] text-sm">
-              <thead className="bg-cream text-left text-xs text-muted"><tr><th className="px-5 py-2">Driver</th><th className="px-4">Assigned by</th><th className="px-4">Match</th><th className="px-4">Status</th><th className="px-4">Sent</th><th className="px-4">Answered</th></tr></thead>
+              <thead className="bg-cream text-left text-xs text-muted"><tr><th className="px-5 py-2">Shofer</th><th className="px-4">Assigned by</th><th className="px-4">Match</th><th className="px-4">Status</th><th className="px-4">Sent</th><th className="px-4">Answered</th></tr></thead>
               <tbody>
                 {r.assignments.length === 0 && <tr><td colSpan={6} className="px-5 py-4 text-muted">Not assigned yet.</td></tr>}
                 {r.assignments.map((a) => (

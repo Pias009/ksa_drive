@@ -12,7 +12,7 @@ import { db } from "@/lib/db";
 import { detailsForClient, docsForClient, getDriverFull, routesForClient } from "@/lib/driver-data";
 import { cn } from "@/lib/utils";
 
-export const metadata = { title: "Driver sign-up" };
+export const metadata = { title: "Shofer sign-up" };
 
 const STEPS = [
   { key: "car", label: "Car" },
@@ -44,7 +44,7 @@ export default async function DriverOnboarding({ searchParams }: PageProps<"/dri
 
   return (
     <div>
-      <p className="text-sm text-muted">Driver sign-up · step {idx + 2} of 5</p>
+      <p className="text-sm text-muted">Shofer sign-up · step {idx + 2} of 5</p>
       <h1 className="mt-1 text-2xl font-semibold tracking-tight">
         {step === "car" && "Your car"}
         {step === "docs" && "Photos & documents"}
@@ -76,7 +76,7 @@ export default async function DriverOnboarding({ searchParams }: PageProps<"/dri
 
         {step === "docs" && (
           <div className="space-y-6">
-            <p className="text-sm text-muted">For everyone&apos;s safety, our team checks every driver. Photos must be clear and readable. They&apos;re only visible to admins (your profile photo is shown to passengers).</p>
+            <p className="text-sm text-muted">For everyone&apos;s safety, our team checks every shofer. Photos must be clear and readable. They&apos;re only visible to admins (your profile photo is shown to passengers).</p>
             <DocsUploader docs={docsForClient(p)} />
             <Card className="p-4">
               <p className="mb-3 font-semibold">Document numbers</p>

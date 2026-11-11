@@ -5,7 +5,7 @@ import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { cn, fmtDateTime, nowMs, timeAgo } from "@/lib/utils";
 
-export const metadata = { title: "Driver verification" };
+export const metadata = { title: "Shofer verification" };
 
 const TABS = [
   { key: "PENDING", label: "Waiting" },
@@ -32,7 +32,7 @@ export default async function VerificationQueue({ searchParams }: PageProps<"/ad
   return (
     <div>
       <LiveRefresh seconds={15} />
-      <PageTitle title="Driver verification" sub="Check photo, ID/Iqama, licence, registration and car photos before a driver can take rides." />
+      <PageTitle title="Shofer verification" sub="Check photo, ID/Iqama, licence, registration and car photos before a shofer can take rides." />
       <div className="mb-4 flex flex-wrap gap-2">
         {TABS.map((t) => (
           <Link key={t.key} href={`?tab=${t.key}`} className={cn("rounded-full px-3.5 py-1.5 text-sm font-medium ring-1", tab === t.key ? "bg-brand-600 text-white ring-brand-600" : "bg-white ring-line hover:ring-brand-300")}>
@@ -41,7 +41,7 @@ export default async function VerificationQueue({ searchParams }: PageProps<"/ad
         ))}
       </div>
       {drivers.length === 0 ? (
-        <EmptyState title={tab === "PENDING" ? "No drivers waiting 🎉" : "Nothing here"} />
+        <EmptyState title={tab === "PENDING" ? "No shofers waiting 🎉" : "Nothing here"} />
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {drivers.map((d) => {

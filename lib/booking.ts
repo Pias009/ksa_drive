@@ -2,6 +2,7 @@ import "server-only";
 import type { BookingConfig, BookingInit } from "@/components/passenger/BookingFlow";
 import type { PlaceValue } from "@/components/PlaceInput";
 import { db } from "@/lib/db";
+import { haversineKm } from "@/lib/geo";
 import type { RideStatus } from "@/lib/generated/prisma/enums";
 import { getRiyadh, getRiyadhDistricts } from "@/lib/riyadh";
 import { getSettings } from "@/lib/settings";
@@ -57,6 +58,7 @@ export async function getBookingConfig(user: { id: string; cityId: string | null
     isFemale: user.gender === "FEMALE",
     maxDestinations: settings.maxDestinations,
     minLeadMin: settings.minLeadMin,
+    intercityMinLeadMin: settings.intercityMinLeadMin,
     riyadhMinLeadMin: settings.riyadhMinLeadMin,
     districts,
     categories: categories.map((c) => ({ id: c.id, key: c.key, name: c.name, seats: c.minSeats, multiplier: c.multiplier })),
@@ -85,6 +87,18 @@ export async function getRebookInit(userId: string, rideId: string): Promise<Boo
 }
 
 /** Prefill a destination (and matching trip type) from a place id. */
+/**
+ * Pickup pinned on the home map: `pin` is "lat,lng", `placeId` the nearest place the picker snapped to.
+ * The pin must sit near that place, otherwise it is ignored.
+ */
+export async function getPinInit(placeId: string, pin: string): Promise<BookingInit | null> {
+  const [lat, lng] = pin.split(",").map(Number);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < 16 || lat > 33 || lng < 34 || lng > 56) return null;
+  const p = await db.place.findUnique({ where: { id: placeId }, include: { city: true } });
+  if (!p || haversineKm({ lat, lng }, p) > 25) return null;
+  return { places: [toPlaceValue(p)], pin: { lat, lng } };
+}
+
 export async function getDestinationInit(placeId: string): Promise<BookingInit | null> {
   const p = await db.place.findUnique({ where: { id: placeId }, include: { city: true } });
   if (!p) return null;

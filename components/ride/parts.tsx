@@ -72,8 +72,6 @@ export function DriverSummary({ d }: { d: DriverCardData }) {
         </p>
         <div className="mt-1.5 flex flex-wrap gap-1.5">
           <span className="rounded-md bg-ink px-2 py-0.5 font-mono text-xs font-semibold tracking-widest text-white">{d.plate}</span>
-          <span className="rounded-md bg-cream px-2 py-0.5 text-xs ring-1 ring-line">{d.seats} seats</span>
-          <span className="rounded-md bg-cream px-2 py-0.5 text-xs ring-1 ring-line">{d.hasAC ? "❄ AC" : "Non-AC"}</span>
           {d.services.slice(0, 3).map((s) => (
             <span key={s} className="rounded-md bg-cream px-2 py-0.5 text-xs ring-1 ring-line">{s}</span>
           ))}
@@ -88,9 +86,9 @@ type Timeline = { createdAt: string; assignedAt?: string | null; acceptedAt: str
 export function TimelineList({ t, status }: { t: Timeline; status: string }) {
   const rows: [string, string | null][] = [
     ["Booked", t.createdAt],
-    ["Driver assigned by team", t.assignedAt ?? (t.acceptedAt ? t.acceptedAt : null)],
-    ["Driver accepted", t.acceptedAt],
-    ["Driver arrived (code sent)", t.arrivedAt],
+    ["Shofer assigned by team", t.assignedAt ?? (t.acceptedAt ? t.acceptedAt : null)],
+    ["Shofer accepted", t.acceptedAt],
+    ["Shofer arrived (code sent)", t.arrivedAt],
     ["Passenger verified, trip started", t.startedAt],
     ["Completed", t.completedAt],
   ];

@@ -9,7 +9,7 @@ export type CarOption = { id: string; key: string; name: string; seats: number; 
 const BLURB: Record<string, string> = {
   economy: "Everyday rides, best price",
   suv: "More room for family & bags",
-  premium: "Top cars, top-rated drivers",
+  premium: "Top cars, top-rated shofers",
 };
 
 /**
@@ -78,7 +78,7 @@ export function CarPicker({
               <span className="text-base font-semibold">{c.name}</span>
               <span className="text-sm font-semibold tabular-nums">{p == null ? "…" : `≈ ${sar(p)}`}</span>
             </div>
-            <p className="mt-0.5 text-xs text-black/60">{c.seats} seats · {BLURB[c.key] ?? "Comfortable ride"}</p>
+            <p className="mt-0.5 text-xs text-black/60">{BLURB[c.key] ?? "Comfortable ride"}</p>
           </button>
         );
       })}

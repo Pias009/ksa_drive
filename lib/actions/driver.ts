@@ -34,7 +34,7 @@ async function notifyAdminsNewDriver(profileId: string, resubmitted = false) {
     admins.map((a) => ({
       userId: a.id,
       type: "DRIVER_SUBMITTED",
-      title: resubmitted ? "Driver updated documents" : "New driver awaiting verification",
+      title: resubmitted ? "Shofer updated documents" : "New shofer awaiting verification",
       body: `${profile?.user.name} · ${profile?.carMake ?? ""} ${profile?.carModel ?? ""} · ${profile?.plateNumber ?? ""}`,
       url: `/admin/verification/${profileId}`,
     })),

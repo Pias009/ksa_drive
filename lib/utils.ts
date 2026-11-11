@@ -78,3 +78,10 @@ export function ksaStartOfDay(ms = Date.now()) {
   d.setUTCHours(0, 0, 0, 0);
   return new Date(d.getTime() - 3 * 3600_000);
 }
+
+/** Booking lead time as words: 10 → "10 min", 60 → "1 hour", 1440 → "1 day". */
+export function leadLabel(min: number) {
+  if (min >= 1440 && min % 1440 === 0) return `${min / 1440} day${min > 1440 ? "s" : ""}`;
+  if (min >= 60 && min % 60 === 0) return `${min / 60} hour${min > 60 ? "s" : ""}`;
+  return `${min} min`;
+}

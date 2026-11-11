@@ -1,3 +1,4 @@
+import { arrivalView } from "@/lib/ride-view";
 import { NextResponse } from "next/server";
 import { getUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -50,6 +51,7 @@ export async function GET() {
     category: r.category?.name ?? null,
     services: parseJSON<string[]>(r.services, []).map(label),
     note: r.note,
+    arrival: arrivalView(r),
     passenger: { name: r.passenger.name.split(" ")[0], rating: r.passenger.avgRating, ratingCount: r.passenger.ratingCount },
   });
 

@@ -330,6 +330,10 @@ model Ride {
   pickupNote      String?
   pickupLat       Float?
   pickupLng       Float?
+  arrivalMode     String? // FLIGHT | TRAIN | BUS | BOAT: passenger is arriving by this, pick them up there
+  arrivalRef      String? // flight / train / bus / ferry number, e.g. "SV 1022"
+  arrivalAt       DateTime? // scheduled arrival time
+  arrivalInfo     String? // terminal, gate, platform, luggage
   code            String?
   codeAttempts    Int          @default(0)
   codeSentAt      DateTime?

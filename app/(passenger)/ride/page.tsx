@@ -39,6 +39,7 @@ export default async function RidePage({ searchParams }: PageProps<"/ride">) {
     <RiderHome
       firstName={user.name.split(" ")[0]}
       minLeadMin={settings.minLeadMin}
+      intercityMinLeadMin={settings.intercityMinLeadMin}
       riyadhMinLeadMin={settings.riyadhMinLeadMin}
       recent={recent.slice(0, 8)}
       active={

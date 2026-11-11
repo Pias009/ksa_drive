@@ -12,7 +12,7 @@ import { quoteTrip } from "@/lib/quote";
 import { allRiyadhDistricts } from "@/lib/riyadh";
 import { unratedRide } from "@/lib/ride-rules";
 import { getFareConfig, getSettings } from "@/lib/settings";
-import { fmtDateTime, sar } from "@/lib/utils";
+import { fmtDateTime, leadLabel, sar } from "@/lib/utils";
 import { safe, type ActionState } from "@/lib/action-state";
 
 const ACTIVE = ["OPEN", "ASSIGNED", "ACCEPTED", "DRIVER_ARRIVED", "STARTED"] as const;
@@ -30,8 +30,18 @@ const createSchema = z.object({
   note: z.string().max(300).optional(),
   // pickup time: "in N minutes" (quick options) or an exact time
   when: z.union([z.object({ inMinutes: z.number().int().min(1).max(7 * 24 * 60) }), z.object({ at: z.string() })]),
-  // exact pickup from the passenger's GPS ("current location")
+  // exact pickup point the passenger pinned on the map (never read from GPS)
   pickupPoint: z.object({ lat: z.number().min(16).max(33), lng: z.number().min(34).max(56) }).nullable().optional(),
+  // passenger is arriving by flight / train / bus / boat: tells the driver where and when to meet
+  arrival: z
+    .object({
+      mode: z.enum(["FLIGHT", "TRAIN", "BUS", "BOAT"]),
+      ref: z.string().trim().max(40),
+      at: z.string().nullable(),
+      info: z.string().trim().max(120),
+    })
+    .nullable()
+    .optional(),
 });
 
 export type CreateRideInput = z.infer<typeof createSchema>;
@@ -52,7 +62,9 @@ export async function createRide(input: CreateRideInput): Promise<ActionState> {
 
     const isDistrict = d.tripType === "RIYADH_DISTRICT";
     if (isDistrict && !(await allRiyadhDistricts(d.placeIds))) throw new Error("Riyadh district trips must use Riyadh district names for every stop.");
-    const minLead = isDistrict ? s.riyadhMinLeadMin : s.minLeadMin;
+    const cities = await db.place.findMany({ where: { id: { in: d.placeIds } }, select: { cityId: true }, distinct: ["cityId"] });
+    const intercity = !isDistrict && cities.length > 1;
+    const minLead = isDistrict ? s.riyadhMinLeadMin : intercity ? s.intercityMinLeadMin : s.minLeadMin;
 
     const now = Date.now();
     const scheduledAt = "inMinutes" in d.when ? new Date(now + d.when.inMinutes * 60_000) : new Date(d.when.at);
@@ -61,11 +73,21 @@ export async function createRide(input: CreateRideInput): Promise<ActionState> {
     if (leadMin < minLead - 1) {
       throw new Error(
         isDistrict
-          ? `Riyadh district trips must be booked at least ${minLead} minutes before pickup.`
-          : `Trips must be booked at least ${minLead >= 60 ? `${minLead / 60} hour${minLead > 60 ? "s" : ""}` : `${minLead} minutes`} before pickup. For a quicker ride inside Riyadh, choose "Riyadh district to district".`,
+          ? `Instant rides must be booked at least ${leadLabel(minLead)} before pickup.`
+          : intercity
+            ? `Trips between cities must be booked at least ${leadLabel(minLead)} before pickup.`
+            : `Trips must be booked at least ${leadLabel(minLead)} before pickup. For a quicker ride inside Riyadh, choose "Instant ride".`,
       );
     }
     if (leadMin > 7 * 24 * 60) throw new Error("You can book up to 7 days ahead.");
+
+    let arrivalAt: Date | null = null;
+    if (d.arrival?.at) {
+      arrivalAt = new Date(d.arrival.at);
+      if (Number.isNaN(arrivalAt.getTime())) throw new Error("Check the arrival time.");
+      if (arrivalAt.getTime() > scheduledAt.getTime() + 60_000) throw new Error("Pickup time must be after your arrival time.");
+    }
+    if (d.arrival && !d.arrival.ref) throw new Error("Add your flight, train, bus or boat number so the shofer can find you.");
 
     const q = await quoteTrip({ placeIds: d.placeIds, breaks: d.breaks, categoryId: d.categoryId, at: scheduledAt, pickupPoint: d.pickupPoint ?? null });
     const fare = Math.round(d.offeredFare);
@@ -96,7 +118,11 @@ export async function createRide(input: CreateRideInput): Promise<ActionState> {
         pickupPlaceId: d.placeIds[0],
         pickupLat: d.pickupPoint?.lat ?? null,
         pickupLng: d.pickupPoint?.lng ?? null,
-        pickupNote: d.pickupPoint ? "Current location (GPS)" : null,
+        pickupNote: d.pickupPoint ? "Exact spot pinned on map" : null,
+        arrivalMode: d.arrival?.mode ?? null,
+        arrivalRef: d.arrival?.ref || null,
+        arrivalAt,
+        arrivalInfo: d.arrival?.info || null,
         stops: {
           create: d.placeIds.map((placeId, order) => ({
             order,
@@ -112,7 +138,7 @@ export async function createRide(input: CreateRideInput): Promise<ActionState> {
     const leadText = Math.round(leadMin) < 60 ? `in ${Math.round(leadMin)} min` : fmtDateTime(scheduledAt);
     await notifyAdmins(
       `New booking · pickup ${leadText}`,
-      `${ride.stops[0].place.nameEn} → ${ride.stops[last].place.nameEn} · ${sar(fare)} · ${user.name}. Assign a driver.`,
+      `${ride.stops[0].place.nameEn} → ${ride.stops[last].place.nameEn} · ${sar(fare)} · ${user.name}.${d.arrival ? ` Arriving by ${d.arrival.mode.toLowerCase()} ${d.arrival.ref}.` : ""} Assign a shofer.`,
       `/admin/bookings/${ride.id}`,
       ride.id,
       "NEW_BOOKING",
@@ -140,11 +166,11 @@ export async function respondAssignment(rideId: string, accept: boolean, reason 
         userId: ride.passengerId,
         rideId,
         type: "RIDE_CONFIRMED",
-        title: "Your driver is confirmed ✔",
+        title: "Your shofer is confirmed ✔",
         body: `${user.name} (${car}) will pick you up ${fmtDateTime(ride.scheduledAt)}. Contact: ${user.phone}`,
         url: `/ride/${rideId}`,
       });
-      await notifyAdmins("Driver accepted", `${user.name} accepted ${ride.stops[0]?.place.nameEn} → ${ride.stops[ride.stops.length - 1]?.place.nameEn}`, `/admin/rides/${rideId}`, rideId, "DRIVER_ACCEPTED");
+      await notifyAdmins("Shofer accepted", `${user.name} accepted ${ride.stops[0]?.place.nameEn} → ${ride.stops[ride.stops.length - 1]?.place.nameEn}`, `/admin/rides/${rideId}`, rideId, "DRIVER_ACCEPTED");
       revalidatePath(`/driver/ride/${rideId}`);
       return { ok: "Ride accepted. The passenger has your contact." };
     }
@@ -153,7 +179,7 @@ export async function respondAssignment(rideId: string, accept: boolean, reason 
       db.ride.update({ where: { id: rideId }, data: { status: "OPEN", driverId: null, assignedAt: null } }),
       db.assignment.updateMany({ where: { rideId, driverId: user.id, status: "PENDING" }, data: { status: "DECLINED", respondedAt: now, note: why } }),
     ]);
-    await notifyAdmins("Driver declined ⚠", `${user.name} declined (${why}). Assign another driver.`, `/admin/bookings/${rideId}`, rideId, "DRIVER_DECLINED");
+    await notifyAdmins("Shofer declined ⚠", `${user.name} declined (${why}). Assign another shofer.`, `/admin/bookings/${rideId}`, rideId, "DRIVER_DECLINED");
     return { ok: "Declined. The team will assign someone else." };
   });
 }
@@ -187,7 +213,7 @@ export async function sharePickup(rideId: string, input: { placeId: string | nul
         url: `/driver/ride/${rideId}`,
       });
     }
-    return { ok: "Pickup details saved and shared with your driver." };
+    return { ok: "Pickup details saved and shared with your shofer." };
   });
 }
 
@@ -213,8 +239,8 @@ export async function driverPickup(rideId: string): Promise<ActionState> {
       userId: ride.passengerId,
       rideId,
       type: "PICKUP_CODE",
-      title: `Your driver is here · code ${code}`,
-      body: `Tell your driver this code to confirm it's you: ${code}`,
+      title: `Your shofer is here · code ${code}`,
+      body: `Tell your shofer this code to confirm it's you: ${code}`,
       url: `/ride/${rideId}`,
     });
     return { ok: ride.status === "DRIVER_ARRIVED" ? "New code sent to the passenger." : "Code sent. Ask the passenger for it." };
@@ -233,7 +259,7 @@ export async function verifyCode(rideId: string, code: string): Promise<ActionSt
       const attempts = ride.codeAttempts + 1;
       await db.ride.update({ where: { id: rideId }, data: { codeAttempts: attempts } });
       if (attempts >= s.codeMaxAttempts) {
-        await notify({ userId: ride.passengerId, rideId, type: "CODE_ALERT", title: "Several wrong pickup codes", body: "Your driver entered a wrong code several times. Only share your code with your confirmed driver.", url: `/ride/${rideId}` });
+        await notify({ userId: ride.passengerId, rideId, type: "CODE_ALERT", title: "Several wrong pickup codes", body: "Your shofer entered a wrong code several times. Only share your code with your confirmed shofer.", url: `/ride/${rideId}` });
       }
       throw new Error(`Wrong code. ${Math.max(0, s.codeMaxAttempts - attempts)} tries left.`);
     }
@@ -242,7 +268,7 @@ export async function verifyCode(rideId: string, code: string): Promise<ActionSt
       userId: ride.passengerId,
       rideId,
       type: "RIDE_STARTED",
-      title: "Driver confirmed you: ride started ✔",
+      title: "Shofer confirmed you: ride started ✔",
       body: "Enjoy your trip. Use SOS in the app if you ever feel unsafe.",
       url: `/ride/${rideId}`,
     });
@@ -266,7 +292,7 @@ export async function completeRide(rideId: string): Promise<ActionState> {
       rideId,
       type: "RIDE_COMPLETED",
       title: "You've arrived 🎉 Please rate your ride",
-      body: `Ride completed · ${sar(ride.finalFare)} (cash). Rate your driver to book your next ride.`,
+      body: `Ride completed · ${sar(ride.finalFare)} (cash). Rate your shofer to book your next ride.`,
       url: `/ride/${rideId}`,
     });
     return { ok: "Ride completed." };
@@ -289,19 +315,19 @@ export async function cancelRide(rideId: string, reason: string): Promise<Action
       if (!["ACCEPTED", "DRIVER_ARRIVED"].includes(ride.status)) throw new Error("This ride can't be released now.");
       await db.$transaction([
         db.ride.update({ where: { id: rideId }, data: { status: "OPEN", driverId: null, assignedAt: null, acceptedAt: null, arrivedAt: null, finalFare: null, code: null, codeAttempts: 0 } }),
-        db.assignment.updateMany({ where: { rideId, driverId: user.id, status: "ACCEPTED" }, data: { status: "CANCELLED", note: `Driver released: ${why}` } }),
+        db.assignment.updateMany({ where: { rideId, driverId: user.id, status: "ACCEPTED" }, data: { status: "CANCELLED", note: `Shofer released: ${why}` } }),
         db.driverProfile.update({ where: { userId: user.id }, data: { availability: "ONLINE" } }),
       ]);
-      await notify({ userId: ride.passengerId, rideId, type: "DRIVER_CANCELLED", title: "Your driver can't make it", body: "Don't worry, our team is assigning another driver now.", url: `/ride/${rideId}` });
-      await notifyAdmins("Driver released a ride ⚠", `${user.name} released the ride (${why}). Assign another driver urgently.`, `/admin/bookings/${rideId}`, rideId, "DRIVER_RELEASED");
+      await notify({ userId: ride.passengerId, rideId, type: "DRIVER_CANCELLED", title: "Your shofer can't make it", body: "Don't worry, our team is assigning another shofer now.", url: `/ride/${rideId}` });
+      await notifyAdmins("Shofer released a ride ⚠", `${user.name} released the ride (${why}). Assign another shofer urgently.`, `/admin/bookings/${rideId}`, rideId, "DRIVER_RELEASED");
       return { ok: "Ride released. The team will reassign it." };
     }
 
-    if (!["OPEN", "ASSIGNED", "ACCEPTED", "DRIVER_ARRIVED"].includes(ride.status)) throw new Error("This ride can't be cancelled now.");
+    // Passengers can cancel only before a driver is assigned.
+    if (ride.status !== "OPEN") throw new Error("A shofer is already assigned, so this trip can't be cancelled. Please contact support.");
     await db.ride.update({ where: { id: rideId }, data: { status: "CANCELLED", cancelReason: why, cancelledBy: "PASSENGER", cancelledAt: now } });
     await db.assignment.updateMany({ where: { rideId, status: { in: ["PENDING", "ACCEPTED"] } }, data: { status: "CANCELLED", respondedAt: now, note: "Passenger cancelled" } });
     if (ride.driverId) {
-      if (ride.status === "DRIVER_ARRIVED") await db.driverProfile.update({ where: { userId: ride.driverId }, data: { availability: "ONLINE" } });
       await notify({ userId: ride.driverId, rideId, type: "PASSENGER_CANCELLED", title: "Passenger cancelled the ride", body: `Reason: ${why}`, url: "/driver" });
     }
     await notifyAdmins("Booking cancelled by passenger", `${user.name}: ${why}`, `/admin/rides/${rideId}`, rideId, "PASSENGER_CANCELLED");

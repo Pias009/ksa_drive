@@ -54,7 +54,7 @@ export default async function BookingsQueue() {
             <p className="text-xs text-muted">
               {r.tripType === "RIYADH_DISTRICT" ? "Riyadh district · " : `${r.city.nameEn} · `}
               {r.passenger.name} · {r.km} km · {r.seats} seat(s){r.acRequired ? " · AC" : ""}{r.womenOnly ? " · women-only" : ""} · booked {timeAgo(r.createdAt)}
-              {r.driver ? ` · driver ${r.driver.name}` : ""}
+              {r.driver ? ` · shofer ${r.driver.name}` : ""}
             </p>
           </div>
           <span className="font-semibold">{sar(r.finalFare ?? r.offeredFare)}</span>
@@ -69,23 +69,23 @@ export default async function BookingsQueue() {
       <LiveRefresh seconds={8} />
       <PageTitle
         title="Bookings"
-        sub={`Every booking comes here first. Assign the best-rated active driver; they have ${s.driverAcceptMin} min to accept. ${online} drivers active now.`}
+        sub={`Every booking comes here first. Assign the best-rated active shofer; they have ${s.driverAcceptMin} min to accept. ${online} shofers active now.`}
       />
 
       <section>
         <h2 className="mb-2 flex items-center gap-2 font-semibold">
-          Waiting for a driver <span className="rounded-full bg-amber-100 px-2 text-sm text-amber-900">{waiting.length}</span>
+          Waiting for a shofer <span className="rounded-full bg-amber-100 px-2 text-sm text-amber-900">{waiting.length}</span>
         </h2>
         {waiting.length === 0 ? (
-          <EmptyState title="All bookings have a driver 🎉" />
+          <EmptyState title="All bookings have a shofer 🎉" />
         ) : (
-          <ul className="space-y-2">{waiting.map((r) => row(r, <span className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white">Assign driver →</span>))}</ul>
+          <ul className="space-y-2">{waiting.map((r) => row(r, <span className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white">Assign shofer →</span>))}</ul>
         )}
       </section>
 
       <section>
         <h2 className="mb-2 flex items-center gap-2 font-semibold">
-          Assigned · waiting for driver to accept <span className="rounded-full bg-violet-100 px-2 text-sm text-violet-900">{assigned.length}</span>
+          Assigned · waiting for shofer to accept <span className="rounded-full bg-violet-100 px-2 text-sm text-violet-900">{assigned.length}</span>
         </h2>
         {assigned.length === 0 ? (
           <p className="text-sm text-muted">None.</p>
