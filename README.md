@@ -2,7 +2,7 @@
 
 Passengers book a trip (pickup + up to 5 destinations with break times) and set a fare inside the admin-controlled range.
 
-- **Booking time:** normal trips at least **1 hour** before pickup; **inside Riyadh, district to district** (pickup and drop-off chosen from the list of Riyadh districts) from **10 / 20 / 30 minutes** ahead. Both limits are editable in Admin → Booking rules.
+- **Booking time:** **inside Riyadh** (malls, centres, landmarks — no district names) and **hourly** at least **2 hours** before pickup; **city to city** at least **1 day** before. All limits are editable in Admin → Booking rules.
 - **Admin assigns drivers:** every booking lands in Admin → Bookings. The admin sees which drivers are active and picks one (list sorted: active first, then **best rating first**). The driver accepts or declines; if they don't answer in time the booking returns to the queue.
 - After the driver accepts, phone numbers are shared. At pickup the passenger gets a 4-digit code that the driver enters to start the ride.
 - **Rating is required:** after a completed ride the passenger must rate it before booking again. Stars and reviews show on the driver's profile and drive assignment priority.

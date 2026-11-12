@@ -19,20 +19,13 @@ export default async function Onboarding() {
             <input name="phone" type="tel" required defaultValue={user.phone ?? ""} className={`${inputCls} rounded-l-none`} placeholder="5X XXX XXXX" />
           </div>
         </Field>
-        <div className="grid grid-cols-2 gap-3">
+        <div>
           <Field label="City">
             <select name="cityId" required defaultValue={user.cityId ?? ""} className={inputCls}>
               <option value="" disabled>Choose…</option>
               {cities.map((c) => (
                 <option key={c.id} value={c.id}>{c.nameEn}</option>
               ))}
-            </select>
-          </Field>
-          <Field label="Gender">
-            <select name="gender" required defaultValue={user.gender ?? ""} className={inputCls}>
-              <option value="" disabled>Choose…</option>
-              <option value="MALE">Male</option>
-              <option value="FEMALE">Female</option>
             </select>
           </Field>
         </div>

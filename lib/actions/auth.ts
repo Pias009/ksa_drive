@@ -16,7 +16,6 @@ const baseAccount = {
   name: z.string().trim().min(3, "Enter your full name."),
   email: z.string().trim().toLowerCase().email("Enter a valid email address."),
   password: z.string().min(8, "Password must be at least 8 characters."),
-  gender: z.enum(["MALE", "FEMALE"], { message: "Choose gender." }),
 };
 
 /** Customers: any country; the mobile number must be valid for the chosen country's dial code. */
@@ -75,7 +74,7 @@ export async function signupPassenger(_: ActionState, fd: FormData): Promise<Act
     const d = parsed.data;
     await ensureUnique(d.email, d.phone);
     const user = await db.user.create({
-      data: { role: "PASSENGER", name: d.name, email: d.email, phone: d.phone, passwordHash: await bcrypt.hash(d.password, 10), cityId: d.cityId, country: d.country, gender: d.gender },
+      data: { role: "PASSENGER", name: d.name, email: d.email, phone: d.phone, passwordHash: await bcrypt.hash(d.password, 10), cityId: d.cityId, country: d.country },
     });
     await startSession({ id: user.id, role: "PASSENGER" });
   });
@@ -91,7 +90,7 @@ export async function signupDriver(_: ActionState, fd: FormData): Promise<Action
     await ensureUnique(d.email, d.phone);
     const user = await db.user.create({
       data: {
-        role: "DRIVER", name: d.name, email: d.email, phone: d.phone, passwordHash: await bcrypt.hash(d.password, 10), country: "SA", gender: d.gender,
+        role: "DRIVER", name: d.name, email: d.email, phone: d.phone, passwordHash: await bcrypt.hash(d.password, 10), country: "SA",
         // no city: chauffeurs serve all of Saudi Arabia
         driver: {
           create: { idType: d.idType, nationalId: d.nationalId, birthDate: d.birthDate, experienceYears: d.experienceYears, languages: JSON.stringify(d.languages) },
@@ -128,18 +127,16 @@ export async function logout() {
   redirect("/welcome");
 }
 
-/** Collect the phone number (required), city and gender for an incomplete profile. */
+/** Collect the phone number (required) and city for an incomplete profile. */
 export async function completeProfile(_: ActionState, fd: FormData): Promise<ActionState> {
   const user = await authUser(["PASSENGER", "DRIVER"]);
   const phone = normalizeSaudiPhone(String(fd.get("phone") ?? ""));
   const cityId = String(fd.get("cityId") ?? "");
-  const gender = String(fd.get("gender") ?? "");
   if (!phone) return { error: "Enter a Saudi mobile number like 05X XXX XXXX." };
   if (!cityId && user.role !== "DRIVER") return { error: "Choose your city." };
-  if (gender !== "MALE" && gender !== "FEMALE") return { error: "Choose gender." };
   const taken = await db.user.findFirst({ where: { phone, NOT: { id: user.id } } });
   if (taken) return { error: "This phone number is already registered." };
-  await db.user.update({ where: { id: user.id }, data: { phone, cityId: cityId || null, gender } });
+  await db.user.update({ where: { id: user.id }, data: { phone, cityId: cityId || null } });
   redirect(user.role === "DRIVER" ? "/driver/onboarding" : "/ride");
 }
 

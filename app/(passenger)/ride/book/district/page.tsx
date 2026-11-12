@@ -3,7 +3,7 @@ import { loadBookingPage } from "@/lib/booking-page";
 
 export const metadata = { title: "Riyadh district ride" };
 
-/** Riyadh district to district: district names only, bookable from a few minutes ahead. */
+/** Inside Riyadh: real places (malls, centres, landmarks), booked at least 2 hours ahead. */
 export default async function DistrictBookPage({ searchParams }: PageProps<"/ride/book/district">) {
   const { cfg, init } = await loadBookingPage(await searchParams, "RIYADH_DISTRICT");
   return <BookingFlow cfg={cfg} init={init} />;

@@ -1,8 +1,8 @@
 import "server-only";
 import { db } from "@/lib/db";
 
-// Inside Riyadh, short-notice trips go district to district: pickup and drop-off
-// are chosen from the list of Riyadh district names only.
+// "Inside Riyadh" trips: every stop is a place in Riyadh city. The passenger picks
+// real places (malls, centres, landmarks); district names are kept for older rides and pins.
 
 export const RIYADH = "Riyadh";
 
@@ -20,10 +20,10 @@ export async function getRiyadhDistricts() {
   });
 }
 
-/** True if every place is an approved Riyadh district. */
-export async function allRiyadhDistricts(placeIds: string[]) {
+/** True if every place is in Riyadh city. */
+export async function allInRiyadh(placeIds: string[]) {
   const city = await getRiyadh();
   if (!city) return false;
-  const count = await db.place.count({ where: { id: { in: placeIds }, cityId: city.id, kind: "district", status: "APPROVED" } });
+  const count = await db.place.count({ where: { id: { in: placeIds }, cityId: city.id } });
   return count === new Set(placeIds).size;
 }

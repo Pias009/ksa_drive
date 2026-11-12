@@ -149,6 +149,15 @@ export function MapLibreMap({ points, route = false, live = false, onLocate, onR
       // keep the (required) map credit collapsed to its small "i" button
       el.current?.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
       restyle(m, theme);
+      // dotted link from a pin inside a building (or a place's centre) to where the road route starts/ends
+      m.addSource("route-walk", { type: "geojson", data: EMPTY });
+      m.addLayer({
+        id: "route-walk",
+        type: "line",
+        source: "route-walk",
+        layout: { "line-cap": "round" },
+        paint: { "line-color": theme === "dark" ? "#d4d4d8" : "#52525b", "line-width": 3, "line-dasharray": [0.1, 2] },
+      });
       m.addSource("route", { type: "geojson", data: EMPTY });
       m.addLayer({ id: "route-casing", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": theme === "dark" ? "#000000" : "#ffffff", "line-width": 9 } });
       m.addLayer({
@@ -204,33 +213,49 @@ export function MapLibreMap({ points, route = false, live = false, onLocate, onR
     const m = map.current;
     if (!m || !ready) return;
     const src = m.getSource("route") as maplibregl.GeoJSONSource | undefined;
+    const walk = m.getSource("route-walk") as maplibregl.GeoJSONSource | undefined;
     const stopsOnly = points.filter((p) => p.kind === "pickup" || p.kind === "stop" || p.kind === "drop");
     if (!route || stopsOnly.length < 2) {
       src?.setData(EMPTY);
+      walk?.setData(EMPTY);
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setInfo(null);
       onRouteRef.current?.(null);
       return;
     }
     const ctrl = new AbortController();
-    fetch(`/api/route?pts=${stopsOnly.map((p) => `${p.lat},${p.lng}`).join(";")}`, { signal: ctrl.signal })
-      .then((r) => r.json())
-      .then((d: { km?: number; minutes?: number; coords?: [number, number][] }) => {
-        let coords: [number, number][];
+    type RouteRes = { km?: number; minutes?: number; coords?: [number, number][] };
+    const url = `/api/route?pts=${stopsOnly.map((p) => `${p.lat},${p.lng}`).join(";")}`;
+    const get = () => fetch(url, { signal: ctrl.signal }).then((r) => r.json() as Promise<RouteRes>);
+    const ok = (d: RouteRes) => Boolean(d.coords?.length && d.km != null && d.minutes != null);
+    const wait = (ms: number) => new Promise((res) => setTimeout(res, ms));
+    // the free routing servers fail now and then: try once more before giving up
+    get()
+      .then(async (d) => (ok(d) ? d : (await wait(1500), get())))
+      .then((d) => {
+        if (ctrl.signal.aborted) return;
         let r: RouteInfo;
-        if (d.coords && d.km != null && d.minutes != null) {
-          coords = d.coords.map(([la, ln]) => [ln, la]);
-          r = { km: d.km, minutes: d.minutes, approx: false };
+        if (ok(d)) {
+          const coords = d.coords!.map(([la, ln]) => [ln, la] as [number, number]);
+          r = { km: d.km!, minutes: d.minutes!, approx: false };
+          src?.setData({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } });
+          // the road route starts/ends at the nearest road; link it to a pin inside a building with a short dotted line
+          const first = stopsOnly[0];
+          const last = stopsOnly[stopsOnly.length - 1];
+          const links: [number, number][][] = [];
+          const far = (p: MapPoint, c: [number, number]) => new maplibregl.LngLat(p.lng, p.lat).distanceTo(new maplibregl.LngLat(c[0], c[1])) > 15;
+          if (far(first, coords[0])) links.push([[first.lng, first.lat], coords[0]]);
+          if (far(last, coords[coords.length - 1])) links.push([coords[coords.length - 1], [last.lng, last.lat]]);
+          walk?.setData(links.length ? { type: "Feature", properties: {}, geometry: { type: "MultiLineString", coordinates: links } } : EMPTY);
         } else {
-          coords = stopsOnly.map((p) => [p.lng, p.lat]);
+          // no road route available: never draw a straight line through buildings, only estimate the distance
+          src?.setData(EMPTY);
+          walk?.setData(EMPTY);
           let km = 0;
           for (let i = 1; i < stopsOnly.length; i++) km += new maplibregl.LngLat(stopsOnly[i - 1].lng, stopsOnly[i - 1].lat).distanceTo(new maplibregl.LngLat(stopsOnly[i].lng, stopsOnly[i].lat)) / 1000;
           km = Math.round(km * 1.3 * 10) / 10;
           r = { km, minutes: Math.round((km / 40) * 60), approx: true };
         }
-        src?.setData({ type: "Feature", properties: { approx: r.approx }, geometry: { type: "LineString", coordinates: coords } });
-        // dashed line = straight-line estimate (routing server unavailable)
-        m.setPaintProperty("route-line", "line-dasharray", r.approx ? [2, 2] : undefined);
         setInfo(r);
         onRouteRef.current?.(r);
       })

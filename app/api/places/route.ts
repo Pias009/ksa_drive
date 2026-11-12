@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { haversineKm } from "@/lib/geo";
 import { searchPlaces } from "@/lib/places";
 
-// GET /api/places?q=olaya&city=<cityId>          → autocomplete
+// GET /api/places?q=olaya&city=<cityId>[&exclude=district][&near=lat,lng] → autocomplete
 // GET /api/places?lat=24.7&lng=46.6&city=<cityId> → nearest stored place (one-time location, no tracking)
 export async function GET(request: NextRequest) {
   const user = await getUser();
@@ -16,7 +16,11 @@ export async function GET(request: NextRequest) {
   const lng = Number(sp.get("lng"));
   if (sp.has("lat") && Number.isFinite(lat) && Number.isFinite(lng)) {
     const kind = sp.get("kind");
-    const places = await db.place.findMany({ where: { ...(city ? { cityId: city } : {}), ...(kind ? { kind, status: "APPROVED" as const } : {}) }, include: { city: true } });
+    const exclude = sp.get("exclude");
+    const places = await db.place.findMany({
+      where: { ...(city ? { cityId: city } : {}), ...(kind ? { kind, status: "APPROVED" as const } : {}), ...(exclude ? { kind: { not: exclude } } : {}) },
+      include: { city: true },
+    });
     let best = null as (typeof places)[number] | null;
     let bestD = Infinity;
     for (const p of places) {
@@ -33,6 +37,8 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  const results = await searchPlaces(sp.get("q") ?? "", city, Math.min(20, Number(sp.get("limit")) || 8));
+  const [nl, ng] = (sp.get("near") ?? "").split(",").map(Number);
+  const near = Number.isFinite(nl) && Number.isFinite(ng) && sp.has("near") ? { lat: nl, lng: ng } : null;
+  const results = await searchPlaces(sp.get("q") ?? "", city, Math.min(20, Number(sp.get("limit")) || 8), { exclude: sp.get("exclude"), near });
   return NextResponse.json({ results });
 }

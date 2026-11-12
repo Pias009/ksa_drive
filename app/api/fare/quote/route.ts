@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getUser } from "@/lib/auth";
-import { activeDriverCounts } from "@/lib/dispatch";
+import { activeDriverCounts, categoryAvailability } from "@/lib/dispatch";
 import { quoteTrip } from "@/lib/quote";
 
 function validPoint(p: unknown) {
@@ -23,8 +23,13 @@ export async function POST(request: Request) {
       pickupPoint: validPoint(body.pickupPoint),
       hours: Number.isFinite(Number(body.hours)) && Number(body.hours) > 0 ? Number(body.hours) : null,
     });
-    const drivers = await activeDriverCounts(quote.cityId, placeIds[0], placeIds[placeIds.length - 1]);
-    return NextResponse.json({ quote, drivers });
+    const at = body.at ? new Date(body.at) : new Date();
+    const [drivers, availability] = await Promise.all([
+      activeDriverCounts(quote.cityId, placeIds[0], placeIds[placeIds.length - 1]),
+      // live free/busy per car category, polled by the booking screen
+      categoryAvailability(quote.cityId, Number.isNaN(at.getTime()) ? new Date() : at, quote.minutes),
+    ]);
+    return NextResponse.json({ quote, drivers, availability });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Could not quote" }, { status: 400 });
   }

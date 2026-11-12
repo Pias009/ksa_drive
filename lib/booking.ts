@@ -1,4 +1,6 @@
 import "server-only";
+import fs from "node:fs";
+import path from "node:path";
 import type { BookingConfig, BookingInit } from "@/components/passenger/BookingFlow";
 import type { PlaceValue } from "@/components/PlaceInput";
 import { db } from "@/lib/db";
@@ -43,6 +45,14 @@ export async function getRecentPlaces(userId: string): Promise<PlaceValue[]> {
   return out;
 }
 
+/** A real photo for a car category, if one was dropped in public/cars/<key>.(webp|jpg|jpeg|png). */
+export function carPhoto(key: string): string | null {
+  for (const ext of ["webp", "jpg", "jpeg", "png"]) {
+    if (fs.existsSync(path.join(process.cwd(), "public", "cars", `${key}.${ext}`))) return `/cars/${key}.${ext}`;
+  }
+  return null;
+}
+
 export async function getBookingConfig(user: { id: string; cityId: string | null; gender: string | null }): Promise<BookingConfig> {
   const [categories, services, settings, districts, riyadh, recent] = await Promise.all([
     db.carCategory.findMany({ where: { enabled: true }, orderBy: { sort: "asc" } }),
@@ -60,9 +70,10 @@ export async function getBookingConfig(user: { id: string; cityId: string | null
     minLeadMin: settings.minLeadMin,
     intercityMinLeadMin: settings.intercityMinLeadMin,
     riyadhMinLeadMin: settings.riyadhMinLeadMin,
+    hourlyMinLeadMin: settings.hourlyMinLeadMin,
     hourly: { minHours: settings.hourlyMinHours, maxHours: settings.hourlyMaxHours, ratePerHour: settings.hourlyRate },
     districts,
-    categories: categories.map((c) => ({ id: c.id, key: c.key, name: c.name, seats: c.minSeats, multiplier: c.multiplier })),
+    categories: categories.map((c) => ({ id: c.id, key: c.key, name: c.name, seats: c.minSeats, multiplier: c.multiplier, photo: carPhoto(c.key) })),
     services: services.map((s) => ({ key: s.key, label: s.label })),
     recent,
   };
@@ -104,5 +115,5 @@ export async function getPinInit(placeId: string, pin: string): Promise<BookingI
 export async function getDestinationInit(placeId: string): Promise<BookingInit | null> {
   const p = await db.place.findUnique({ where: { id: placeId }, include: { city: true } });
   if (!p) return null;
-  return { tripType: p.kind === "district" ? "RIYADH_DISTRICT" : "STANDARD", destination: toPlaceValue(p) };
+  return { tripType: p.city.nameEn === "Riyadh" ? "RIYADH_DISTRICT" : "STANDARD", destination: toPlaceValue(p) };
 }

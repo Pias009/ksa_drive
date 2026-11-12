@@ -111,13 +111,13 @@ async function main() {
   const drivers = [
     {
       name: "Ahmed Al-Otaibi", email: "driver@goti.site", phone: "+966522222221", gender: "MALE" as const, city: "Riyadh",
-      car: { carMake: "Toyota", carModel: "Camry", carYear: 2022, carColor: "White", plateNumber: "ABJ 4821", categoryId: catIds.premium, seats: 4, hasAC: true, services: JSON.stringify(["luggage", "water", "wifi"]) },
+      car: { carMake: "Toyota", carModel: "Camry", carYear: 2022, carColor: "White", plateNumber: "ABJ 4821", categoryId: catIds.business, seats: 4, hasAC: true, services: JSON.stringify(["luggage", "water", "wifi"]) },
       verification: "APPROVED" as const, current: "Olaya", online: true, stars: [5, 5, 4, 5, 5, 4, 5, 5],
       routes: [{ points: ["Olaya", "Al Wurud", "King Abdullah Financial District (KAFD)"], days: "[0,1,2,3,4,5,6]", start: "05:00", end: "23:59" }],
     },
     {
       name: "Noura Al-Shehri", email: "noura@goti.site", phone: "+966522222222", gender: "FEMALE" as const, city: "Riyadh",
-      car: { carMake: "Hyundai", carModel: "Palisade", carYear: 2023, carColor: "Silver", plateNumber: "RKD 1190", categoryId: catIds.suv, seats: 6, hasAC: true, services: JSON.stringify(["women_only", "child_seat", "luggage"]) },
+      car: { carMake: "GMC", carModel: "Yukon", carYear: 2023, carColor: "Black", plateNumber: "RKD 1190", categoryId: catIds.suv, seats: 7, hasAC: true, services: JSON.stringify(["women_only", "child_seat", "luggage"]) },
       verification: "APPROVED" as const, current: "Al Malaz", online: true, stars: [5, 5, 5, 5, 4, 5, 5, 5, 5],
       routes: [{ points: ["King Khalid International Airport", "Granada Mall", "Al Malaz"], days: "[0,1,2,3,4,5,6]", start: "00:00", end: "23:59" }],
     },

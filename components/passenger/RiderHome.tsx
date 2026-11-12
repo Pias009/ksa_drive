@@ -33,7 +33,7 @@ export function RiderHome({
   minLeadMin: number;
   intercityMinLeadMin: number;
   riyadhMinLeadMin: number;
-  hourly: { minHours: number; maxHours: number };
+  hourly: { minHours: number; maxHours: number; leadMin: number };
 }) {
   const [hello] = useState(greeting);
   const busy = Boolean(active);
@@ -122,8 +122,8 @@ export function RiderHome({
         <section aria-labelledby="svc">
           <h2 id="svc" className="mb-3 text-lg font-semibold">Ride options</h2>
           <div className="grid grid-cols-3 gap-2.5">
-            <ServiceTile href="/ride/book/district" icon="car" title="Riyadh" sub={`From ${leadLabel(riyadhMinLeadMin)}`} disabled={busy} />
-            <ServiceTile href="/ride/book/hourly" icon="clock" title="Hourly" sub={`${hourly.minHours}–${hourly.maxHours} hours`} disabled={busy} />
+            <ServiceTile href="/ride/book/district" icon="car" title="Riyadh" sub={`${leadLabel(riyadhMinLeadMin)}+ ahead`} disabled={busy} />
+            <ServiceTile href="/ride/book/hourly" icon="clock" title="Hourly" sub={`${leadLabel(hourly.leadMin)}+ ahead`} disabled={busy} />
             <ServiceTile href="/ride/book" icon="route" title="City to city" sub={`${leadLabel(intercityMinLeadMin)}+ ahead`} disabled={busy} />
           </div>
         </section>
@@ -138,7 +138,7 @@ export function RiderHome({
                     <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-stone-100 text-black/70"><Icon name="history" size={18} /></span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[15px] font-medium">{p.nameEn}</span>
-                      {p.cityName && <span className="block truncate text-xs text-black/45">{p.kind === "district" ? "District" : "Place"} · {p.cityName}</span>}
+                      {p.cityName && <span className="block truncate text-xs text-black/45">{p.cityName}</span>}
                     </span>
                     <Icon name="chevronRight" size={18} className="text-black/30" />
                   </Link>

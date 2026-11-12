@@ -19,11 +19,13 @@ export type PinResult = { lat: number; lng: number; place: PlaceValue; distanceK
 /**
  * Full-screen "set pickup pin": drag the map so the pin sits on the exact spot.
  * The nearest saved place becomes the pickup place; the exact point goes to the driver.
- * `kind`/`cityId` restrict the snap (e.g. Riyadh districts only).
+ * `kind`/`exclude`/`cityId` restrict the snap (e.g. Riyadh places, no district names).
  */
 export function PinPicker({
   start,
   kind,
+  exclude,
+  area,
   cityId,
   maxKm = 25,
   onConfirm,
@@ -31,6 +33,9 @@ export function PinPicker({
 }: {
   start: { lat: number; lng: number } | null;
   kind?: string;
+  exclude?: string;
+  /** city name for the "outside" message, e.g. "Riyadh" */
+  area?: string;
   cityId?: string | null;
   maxKm?: number;
   onConfirm: (r: PinResult) => void;
@@ -50,6 +55,7 @@ export function PinPicker({
       try {
         const qs = new URLSearchParams({ lat: String(center.lat), lng: String(center.lng) });
         if (kind) qs.set("kind", kind);
+        if (exclude) qs.set("exclude", exclude);
         if (cityId) qs.set("city", cityId);
         const res = await fetch(`/api/places?${qs}`);
         const data = await res.json();
@@ -61,7 +67,7 @@ export function PinPicker({
       }
     }, 250);
     return () => clearTimeout(t);
-  }, [center, moving, kind, cityId]);
+  }, [center, moving, kind, exclude, cityId]);
 
   // Esc closes, like the other sheets.
   useEffect(() => {
@@ -115,7 +121,7 @@ export function PinPicker({
             {moving || loading ? (
               <p className="text-sm text-black/50">Finding the nearest area…</p>
             ) : tooFar || !near ? (
-              <p className="text-sm text-rose-700">{kind === "district" ? "This spot is outside Riyadh districts. Move the pin into Riyadh." : "We don't serve this spot yet. Move the pin closer to a city."}</p>
+              <p className="text-sm text-rose-700">{area ? `This spot is outside ${area}. Move the pin into ${area}.` : "We don't serve this spot yet. Move the pin closer to a city."}</p>
             ) : (
               <>
                 <p className="truncate font-semibold">Near {near.place.nameEn}</p>

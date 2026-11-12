@@ -1,5 +1,6 @@
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Card, Field, inputCls, PageTitle } from "@/components/ui";
+import { leadLabel } from "@/lib/utils";
 import { saveDispatch } from "@/lib/actions/admin";
 import { requireAdmin } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
@@ -11,16 +12,17 @@ const GROUPS = [
     title: "Booking time",
     desc: "How far ahead passengers must book.",
     fields: [
-      ["riyadhMinLeadMin", "Instant ride (Riyadh district to district): minimum minutes", "Passengers get quick options 10 / 20 / 30 min (only those ≥ this)"],
-      ["minLeadMin", "Book ahead inside one city: minimum minutes", "60 = book at least 1 hour ahead"],
-      ["intercityMinLeadMin", "Book ahead between cities: minimum minutes", "1440 = book at least 1 day ahead"],
+      ["riyadhMinLeadMin", "Inside Riyadh: minimum minutes", "120 = book at least 2 hours ahead"],
+      ["hourlyMinLeadMin", "Hourly booking: minimum minutes", "120 = book at least 2 hours ahead"],
+      ["minLeadMin", "Other trips inside one city: minimum minutes", "120 = book at least 2 hours ahead"],
+      ["intercityMinLeadMin", "City to city: minimum minutes", "1440 = book at least 1 day ahead"],
     ],
   },
   {
     title: "Hourly chauffeur",
     desc: "Passengers book a car and chauffeur by the hour from one pickup place.",
     fields: [
-      ["hourlyRate", "Rate per hour (SAR, before VAT)", "Multiplied by the car type (Economy / SUV / Premium); VAT and the fare range apply as for trips"],
+      ["hourlyRate", "Rate per hour (SAR, before VAT)", "Multiplied by the car type (Economy / Business / SUV); VAT and the fare range apply as for trips"],
       ["hourlyMinHours", "Shortest booking (hours)", "Passengers choose from this many hours"],
       ["hourlyMaxHours", "Longest booking (hours)", "Up to this many hours"],
     ],
@@ -66,8 +68,8 @@ export default async function DispatchPage() {
           </Card>
         ))}
         <Card className="bg-brand-50 p-4 text-sm text-brand-900 ring-brand-100">
-          <b>How it works:</b> passengers book instant rides (Riyadh district to district) at least {s.riyadhMinLeadMin} min ahead, other trips inside a city {s.minLeadMin} min ahead,
-          and trips between cities {s.intercityMinLeadMin} min ahead. The booking appears under
+          <b>How it works:</b> passengers book rides inside Riyadh at least {leadLabel(s.riyadhMinLeadMin)} ahead, hourly bookings {leadLabel(s.hourlyMinLeadMin)} ahead,
+          other trips inside a city {leadLabel(s.minLeadMin)} ahead, and city to city trips {leadLabel(s.intercityMinLeadMin)} ahead. The booking appears under
           “Bookings”. The admin assigns a chauffeur (active chauffeurs first, best rating first). The chauffeur has {s.driverAcceptMin} min to accept; if not, the booking returns to the queue.
           After the ride the passenger must rate it before booking again.
         </Card>

@@ -33,7 +33,7 @@ export default function JoinDriver() {
           <p className="mb-3 inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-xs font-medium text-brand-700 ring-1 ring-line">
             <Icon name="wheel" size={14} /> Chauffeur sign-up · step 1 of 5
           </p>
-          <h1 className="text-3xl font-semibold leading-tight tracking-tight text-ink sm:text-4xl">Drive with Riyad Chauffeur</h1>
+          <h1 className="text-3xl font-semibold leading-tight tracking-tight text-ink sm:text-4xl">Drive with Riyadh Chauffeur</h1>
           <p className="mt-3 text-base text-muted">
             We take bookings across Saudi Arabia: inside Riyadh and between Riyadh, Dammam, Al Qassim, Makkah, Madinah and Jeddah. You don&apos;t pick a city: our
             team assigns rides on the routes you drive.

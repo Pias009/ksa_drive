@@ -24,6 +24,9 @@ export function PlaceInput({
   dot,
   autoFocus,
   ariaLabel,
+  exclude,
+  near,
+  emptyHint,
 }: {
   value: PlaceValue | null;
   onChange: (p: PlaceValue | null) => void;
@@ -33,6 +36,12 @@ export function PlaceInput({
   dot?: "pickup" | "stop" | "drop";
   autoFocus?: boolean;
   ariaLabel?: string;
+  /** hide this place kind from results (e.g. "district") */
+  exclude?: string;
+  /** list places closest to this point first */
+  near?: { lat: number; lng: number } | null;
+  /** shown under the results when nothing fits, e.g. "drop a pin" */
+  emptyHint?: string;
 }) {
   const [q, setQ] = useState(value?.nameEn ?? "");
   const [open, setOpen] = useState(false);
@@ -50,13 +59,18 @@ export function PlaceInput({
     setQ(value?.nameEn ?? "");
   }, [value?.id, value?.nameEn]);
 
+  const nearKey = near ? `${near.lat},${near.lng}` : "";
   useEffect(() => {
     if (!open) return;
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
       setLoading(true);
       try {
-        const res = await fetch(`/api/places?q=${encodeURIComponent(q)}${cityId ? `&city=${cityId}` : ""}`, { signal: ctrl.signal });
+        const qs = new URLSearchParams({ q });
+        if (cityId) qs.set("city", cityId);
+        if (exclude) qs.set("exclude", exclude);
+        if (nearKey) qs.set("near", nearKey);
+        const res = await fetch(`/api/places?${qs}`, { signal: ctrl.signal });
         const data = await res.json();
         setResults(data.results ?? []);
         setActive(0);
@@ -67,7 +81,7 @@ export function PlaceInput({
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [q, open, cityId]);
+  }, [q, open, cityId, exclude, nearKey]);
 
   useEffect(() => {
     function onDoc(e: MouseEvent) {
@@ -181,6 +195,8 @@ export function PlaceInput({
             </button>
           ))}
           {!loading && results.length === 0 && q.trim().length < 3 && <p className="px-3 py-2 text-sm text-muted">Type at least 3 letters…</p>}
+          {!loading && results.length === 0 && q.trim().length >= 3 && !allowCreate && <p className="px-3 py-2 text-sm text-muted">No place matches “{q.trim()}”.</p>}
+          {emptyHint && !loading && <p className="px-3 py-2 text-xs text-muted">{emptyHint}</p>}
           {showCreate && !creating && (
             <button type="button" onClick={() => setCreating(true)} className="mt-1 flex w-full items-center gap-2 rounded-lg border border-dashed border-brand-200 px-3 py-2 text-left text-sm text-brand-700 hover:bg-brand-50">
               <span className="text-lg leading-none">+</span> Add “{q.trim()}” as a new place

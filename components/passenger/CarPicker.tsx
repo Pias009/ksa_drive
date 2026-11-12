@@ -4,28 +4,33 @@ import { useEffect, useRef } from "react";
 import { play } from "@/components/feedback/sound";
 import { cn, sar } from "@/lib/utils";
 
-export type CarOption = { id: string; key: string; name: string; seats: number; multiplier: number };
+export type CarOption = { id: string; key: string; name: string; seats: number; multiplier: number; photo?: string | null };
 
 const BLURB: Record<string, string> = {
   economy: "Everyday rides, best price",
-  suv: "More room for family & bags",
+  business: "Executive sedans, top-rated chauffeurs",
+  suv: "GMC, vans · 7+ seats, room for bags",
   premium: "Top cars, top-rated chauffeurs",
 };
 
 /**
  * Swipeable car-type cards (scroll-snap, left ↔ right). Tapping a card selects it.
  * `price` gives an approximate fare per card; null while the quote loads.
+ * `free` gives how many cars of that type are free at the pickup time (null = not known yet);
+ * a type with none free shows "Busy / Unavailable" and can't be selected.
  */
 export function CarPicker({
   options,
   value,
   onChange,
   price,
+  free,
 }: {
   options: CarOption[];
   value: string | null;
   onChange: (id: string) => void;
   price: (c: CarOption) => number | null;
+  free?: (c: CarOption) => number | null;
 }) {
   const track = useRef<HTMLDivElement>(null);
 
@@ -46,6 +51,8 @@ export function CarPicker({
       {options.map((c) => {
         const on = c.id === value;
         const p = price(c);
+        const n = free?.(c) ?? null;
+        const busy = n === 0;
         return (
           <button
             key={c.id}
@@ -53,15 +60,23 @@ export function CarPicker({
             type="button"
             role="radio"
             aria-checked={on}
+            aria-disabled={busy}
+            disabled={busy}
             onClick={() => {
+              if (busy) return;
               if (!on) play("tap");
               onChange(c.id);
             }}
             className={cn(
               "press relative w-[68%] max-w-64 shrink-0 snap-center overflow-hidden rounded-3xl p-3 text-left ring-2 transition-colors sm:w-56",
-              on ? "bg-stone-200 ring-black" : "bg-stone-100 ring-transparent",
+              busy ? "cursor-not-allowed bg-stone-100 opacity-55 ring-transparent grayscale" : on ? "bg-stone-200 ring-black" : "bg-stone-100 ring-transparent",
             )}
           >
+            {busy ? (
+              <span className="absolute left-3 top-3 z-10 rounded-full bg-rose-600 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-white">Busy / Unavailable</span>
+            ) : n != null ? (
+              <span className="absolute left-3 top-3 z-10 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white">{n} available</span>
+            ) : null}
             <span
               aria-hidden="true"
               className={cn(
@@ -71,12 +86,17 @@ export function CarPicker({
             >
               ✓
             </span>
-            <div className="flex h-24 items-end justify-center rounded-2xl bg-[radial-gradient(ellipse_at_50%_80%,#e7e5e4,transparent_70%)]">
-              <CarArt kind={c.key} className="h-full w-auto" />
-            </div>
+            {c.photo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={c.photo} alt={`${c.name} car`} loading="lazy" className="h-28 w-full rounded-2xl bg-stone-200 object-cover" />
+            ) : (
+              <div className="flex h-28 items-end justify-center rounded-2xl bg-[radial-gradient(ellipse_at_50%_80%,#e7e5e4,transparent_70%)]">
+                <CarArt kind={c.key} className="h-full w-auto" />
+              </div>
+            )}
             <div className="mt-2 flex items-baseline justify-between gap-2">
               <span className="text-base font-semibold">{c.name}</span>
-              <span className="text-sm font-semibold tabular-nums">{p == null ? "…" : `≈ ${sar(p)}`}</span>
+              <span className="text-sm font-semibold tabular-nums">{busy ? "—" : p == null ? "…" : `≈ ${sar(p)}`}</span>
             </div>
             <p className="mt-0.5 text-xs text-black/60">{BLURB[c.key] ?? "Comfortable ride"}</p>
           </button>
@@ -96,7 +116,7 @@ function Wheel({ x, y, r }: { x: number; y: number; r: number }) {
   );
 }
 
-/** Flat side-view illustrations, one per category (falls back to economy). */
+/** Flat side-view illustrations, used only until a real photo is in public/cars/<key>.jpg (falls back to economy). */
 export function CarArt({ kind, className }: { kind: string; className?: string }) {
   const glass = "#7dd3fc";
   if (kind === "suv") {
@@ -114,7 +134,7 @@ export function CarArt({ kind, className }: { kind: string; className?: string }
       </svg>
     );
   }
-  if (kind === "premium") {
+  if (kind === "premium" || kind === "business") {
     return (
       <svg viewBox="0 0 240 108" className={className} aria-hidden="true">
         <ellipse cx="122" cy="100" rx="110" ry="5" fill="#000" opacity="0.18" />

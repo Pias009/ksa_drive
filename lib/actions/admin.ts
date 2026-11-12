@@ -426,8 +426,7 @@ export async function saveDispatch(_: ActionState, fd: FormData): Promise<Action
       values[key] = v;
     }
     if (values.maxDestinations < 1 || values.maxDestinations > 10) throw new Error("Max destinations must be 1–10.");
-    if (values.riyadhMinLeadMin > values.minLeadMin) throw new Error("Instant ride minimum should not be longer than the in-city minimum.");
-    if (values.minLeadMin > values.intercityMinLeadMin) throw new Error("In-city minimum should not be longer than the intercity minimum.");
+    if (Math.max(values.riyadhMinLeadMin, values.hourlyMinLeadMin, values.minLeadMin) > values.intercityMinLeadMin) throw new Error("Inside-city and hourly minimums should not be longer than the city to city minimum.");
     if (values.hourlyRate <= 0) throw new Error("Hourly rate must be more than 0.");
     if (values.hourlyMinHours < 1 || values.hourlyMaxHours > 24 || values.hourlyMinHours > values.hourlyMaxHours) throw new Error("Hourly bookings: shortest 1+ hours, longest up to 24, shortest ≤ longest.");
     await saveSettings(values);

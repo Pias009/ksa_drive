@@ -4,9 +4,10 @@ import { ksaClock, inTimeWindow } from "@/lib/geo";
 import type { FareRates } from "@/lib/fare";
 
 export const DEFAULT_SETTINGS = {
-  minLeadMin: 60, // book-ahead trips inside one city: at least this many minutes before pickup
-  intercityMinLeadMin: 1440, // trips between cities: at least 1 day before pickup
-  riyadhMinLeadMin: 10, // instant rides (Riyadh district to district): shorter minimum
+  minLeadMin: 120, // other trips inside one city: at least this many minutes before pickup
+  intercityMinLeadMin: 1440, // city to city: at least 1 day before pickup
+  riyadhMinLeadMin: 120, // inside Riyadh: at least 2 hours before pickup
+  hourlyMinLeadMin: 120, // hourly chauffeur: at least 2 hours before pickup
   hourlyRate: 80, // hourly chauffeur: SAR per hour before VAT and car type (admin sets the real rate)
   hourlyMinHours: 2, // hourly chauffeur: shortest booking
   hourlyMaxHours: 12, // hourly chauffeur: longest booking

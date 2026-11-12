@@ -5,11 +5,11 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { authUser } from "@/lib/auth";
-import { notifyAdmins } from "@/lib/dispatch";
+import { categoryAvailability, notifyAdmins } from "@/lib/dispatch";
 import { splitFare } from "@/lib/fare";
 import { notify } from "@/lib/notify";
 import { quoteTrip } from "@/lib/quote";
-import { allRiyadhDistricts } from "@/lib/riyadh";
+import { allInRiyadh } from "@/lib/riyadh";
 import { unratedRide } from "@/lib/ride-rules";
 import { getFareConfig, getSettings } from "@/lib/settings";
 import { fmtDateTime, leadLabel, sar } from "@/lib/utils";
@@ -67,10 +67,10 @@ export async function createRide(input: CreateRideInput): Promise<ActionState> {
     if (d.womenOnly && user.gender !== "FEMALE") throw new Error("Women-only rides are for female passengers.");
 
     const isDistrict = d.tripType === "RIYADH_DISTRICT";
-    if (isDistrict && !(await allRiyadhDistricts(d.placeIds))) throw new Error("Riyadh district trips must use Riyadh district names for every stop.");
+    if (isDistrict && !(await allInRiyadh(d.placeIds))) throw new Error("For a ride inside Riyadh, every stop must be a place in Riyadh.");
     const cities = await db.place.findMany({ where: { id: { in: d.placeIds } }, select: { cityId: true }, distinct: ["cityId"] });
     const intercity = !isDistrict && cities.length > 1;
-    const minLead = isDistrict ? s.riyadhMinLeadMin : intercity ? s.intercityMinLeadMin : s.minLeadMin;
+    const minLead = isDistrict ? s.riyadhMinLeadMin : isHourly ? s.hourlyMinLeadMin : intercity ? s.intercityMinLeadMin : s.minLeadMin;
 
     const now = Date.now();
     const scheduledAt = "inMinutes" in d.when ? new Date(now + d.when.inMinutes * 60_000) : new Date(d.when.at);
@@ -79,10 +79,12 @@ export async function createRide(input: CreateRideInput): Promise<ActionState> {
     if (leadMin < minLead - 1) {
       throw new Error(
         isDistrict
-          ? `Instant rides must be booked at least ${leadLabel(minLead)} before pickup.`
-          : intercity
-            ? `Trips between cities must be booked at least ${leadLabel(minLead)} before pickup.`
-            : `Trips must be booked at least ${leadLabel(minLead)} before pickup. For a quicker ride inside Riyadh, choose "Instant ride".`,
+          ? `Rides inside Riyadh must be booked at least ${leadLabel(minLead)} before pickup.`
+          : isHourly
+            ? `Hourly bookings must be made at least ${leadLabel(minLead)} before pickup.`
+            : intercity
+              ? `City to city trips must be booked at least ${leadLabel(minLead)} before pickup.`
+              : `Trips must be booked at least ${leadLabel(minLead)} before pickup.`,
       );
     }
     if (leadMin > 7 * 24 * 60) throw new Error("You can book up to 7 days ahead.");
@@ -98,6 +100,11 @@ export async function createRide(input: CreateRideInput): Promise<ActionState> {
     const q = await quoteTrip({ placeIds: d.placeIds, breaks: d.breaks, categoryId: d.categoryId, at: scheduledAt, pickupPoint: d.pickupPoint ?? null, hours: isHourly ? d.hours : null });
     const fare = Math.round(d.offeredFare);
     if (fare < q.min || fare > q.max) throw new Error(`Your fare must be between ${sar(q.min)} and ${sar(q.max)}.`);
+    // only car types with a free chauffeur at that time can be booked
+    if (d.categoryId) {
+      const free = (await categoryAvailability(q.cityId, scheduledAt, q.minutes))[d.categoryId]?.free ?? 0;
+      if (free === 0) throw new Error("All cars of that type are busy at that time. Choose another car type or time.");
+    }
     const last = d.placeIds.length - 1;
 
     const ride = await db.ride.create({

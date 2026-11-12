@@ -1,7 +1,7 @@
 export const BRAND = {
   name: "goti",
   tagline: "Ride together across the Kingdom",
-  supportEmail: "support@goti.site",
+  supportEmail: "info@goti.site",
   supportPhone: "+966 9200 00000",
 };
 
@@ -84,7 +84,7 @@ export const REPORT_CATEGORIES = [
 export const ACTIVE_RIDE_STATUSES = ["OPEN", "ASSIGNED", "ACCEPTED", "DRIVER_ARRIVED", "STARTED"] as const;
 
 /** Quick pickup options for Riyadh district-to-district trips (minutes from now). */
-export const RIYADH_QUICK_MINUTES = [10, 20, 30];
+export const RIYADH_QUICK_MINUTES = [120, 180, 240]; // "in 2 / 3 / 4 hours" (only those ≥ the minimum)
 
 /** Languages a chauffeur can say they speak at sign-up. */
 export const DRIVER_LANGUAGES = ["Arabic", "English", "Urdu", "Hindi", "Bengali", "Filipino", "Indonesian", "Other"] as const;
@@ -100,7 +100,7 @@ export const DRIVER_EXPERIENCE = [
 
 /** Short label for the special trip types ("Riyadh district trip", "Hourly · 4 h"); null for a normal trip. */
 export function tripLabel(tripType: string, minutes?: number | null): string | null {
-  if (tripType === "RIYADH_DISTRICT") return "Riyadh district trip";
+  if (tripType === "RIYADH_DISTRICT") return "Inside Riyadh";
   if (tripType === "HOURLY") return `Hourly · ${Math.round((minutes ?? 0) / 60)} h`;
   return null;
 }

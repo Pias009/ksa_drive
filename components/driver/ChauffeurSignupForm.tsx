@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { GenderField, PasswordField } from "@/components/AccountForm";
+import { PasswordField } from "@/components/AccountForm";
 import { FloatField, FloatSelect } from "@/components/auth/FloatField";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { Icon } from "@/components/icons";
@@ -29,7 +29,6 @@ export function ChauffeurSignupForm() {
         <FloatField name="email" label="Email" icon="mail" type="email" required autoComplete="email" />
         <FloatField name="phone" label="Saudi mobile number" lead="+966" type="tel" inputMode="tel" required autoComplete="tel-national" />
         <FloatField name="birthDate" label="Date of birth" icon="clock" type="date" required min={yearsAgo(80)} max={yearsAgo(18)} />
-        <GenderField />
       </Section>
 
       <Section n={2} title="Identity" hint="Saudi citizens use their National ID, residents their Iqama.">

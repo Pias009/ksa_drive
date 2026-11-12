@@ -18,26 +18,6 @@ function strength(pw: string) {
 }
 const STRENGTH_TONE = ["bg-line", "bg-rose-500", "bg-amber-500", "bg-brand-400", "bg-emerald-500"];
 
-/** Male / Female, as two big toggle buttons. */
-export function GenderField() {
-  return (
-    <fieldset className="grid grid-cols-2 gap-2">
-      <legend className="sr-only">Gender</legend>
-      {[
-        { value: "MALE", label: "Male" },
-        { value: "FEMALE", label: "Female" },
-      ].map((g) => (
-        <label key={g.value} className="relative cursor-pointer">
-          <input type="radio" name="gender" value={g.value} required className="peer absolute inset-0 opacity-0" />
-          <span className="flex h-12 items-center justify-center gap-2 rounded-2xl border border-line bg-white/90 text-[15px] font-medium text-muted transition-all peer-checked:border-brand-600 peer-checked:bg-brand-600 peer-checked:text-white peer-checked:shadow-md peer-checked:shadow-brand-900/20 peer-focus-visible:ring-4 peer-focus-visible:ring-brand-100 hover:border-brand-300 active:scale-[0.98]">
-            {g.label}
-          </span>
-        </label>
-      ))}
-    </fieldset>
-  );
-}
-
 /** Password with show/hide and a strength meter. */
 export function PasswordField() {
   const [show, setShow] = useState(false);
@@ -123,7 +103,6 @@ export function AccountForm({
         ))}
       </FloatSelect>
 
-      <GenderField />
       <PasswordField />
 
       <SubmitButton size="lg" className="group mt-2 w-full rounded-2xl" pendingText="Creating account…">

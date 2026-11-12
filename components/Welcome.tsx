@@ -4,11 +4,12 @@ import { Skyline } from "@/components/Skyline";
 import { getUser } from "@/lib/auth";
 import { homeFor, type Role } from "@/lib/session";
 import { getSettings } from "@/lib/settings";
+import { leadLabel } from "@/lib/utils";
 import { Icon } from "@/components/icons";
 
 export async function Welcome() {
   const [user, settings] = await Promise.all([getUser(), getSettings()]);
-  // Instant Riyadh ride: passengers (and admins) go straight to the district booking; visitors log in first and land there.
+  // Ride inside Riyadh: passengers (and admins) go straight to that booking page; visitors log in first and land there.
   const districtHref = "/ride/book/district";
   const showInstant = !user || user.role !== "DRIVER";
   const instantHref = user ? districtHref : `/login?next=${encodeURIComponent(districtHref)}`;
@@ -35,7 +36,7 @@ export async function Welcome() {
           <p className="mb-3 inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-xs font-medium text-brand-700 ring-1 ring-line">
             <span className="size-1.5 rounded-full bg-emerald-500" /> Ride sharing across Saudi Arabia
           </p>
-          <h1 className="text-4xl font-semibold leading-[1.08] tracking-tight text-ink sm:text-5xl">Riyad Chauffeur.</h1>
+          <h1 className="text-4xl font-semibold leading-[1.08] tracking-tight text-ink sm:text-5xl">Riyadh Chauffeur.</h1>
 
           {showInstant && (
             <Link
@@ -50,8 +51,8 @@ export async function Welcome() {
                 </span>
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-base font-semibold leading-tight">Instant ride in Riyadh</span>
-                <span className="mt-0.5 block text-sm text-white/70">District to district · book from {settings.riyadhMinLeadMin} min ahead</span>
+                <span className="block text-base font-semibold leading-tight">Ride inside Riyadh</span>
+                <span className="mt-0.5 block text-sm text-white/70">Malls, centres & places · book {leadLabel(settings.riyadhMinLeadMin)} ahead</span>
               </span>
               <span aria-hidden className="text-xl text-sand transition group-hover:translate-x-1">→</span>
             </Link>
@@ -62,7 +63,12 @@ export async function Welcome() {
           <JoinCard
             href="/login?as=customer"
             title="Join as a Customer"
-            points={["Riyadh district to district from 10 min ahead", "Set your fare within a fair range, up to 5 stops", "Best-rated verified chauffeur, pickup code safety"]}
+            points={[
+              `Inside Riyadh & hourly: book ${leadLabel(Math.max(settings.riyadhMinLeadMin, settings.hourlyMinLeadMin))} ahead`,
+              `City to city: book ${leadLabel(settings.intercityMinLeadMin)} ahead`,
+              "Set your fare within a fair range, up to 5 stops",
+              "Best-rated verified chauffeur, pickup code safety",
+            ]}
             icon={<PersonIcon />}
             primary
           />

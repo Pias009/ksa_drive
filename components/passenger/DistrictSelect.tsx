@@ -90,7 +90,7 @@ export function DistrictSelect({
         }}
         className={cn(inputCls, "pl-9 pr-16", value && !open && "border-brand-300 bg-brand-50/40 font-medium")}
       />
-      <span className="pointer-events-none absolute right-3 top-[22px] -translate-y-1/2 text-xs text-muted">{open ? `${list.length}` : "▾"}</span>
+      <span className="pointer-events-none absolute right-3 top-[22px] -translate-y-1/2 text-xs text-muted" aria-hidden="true">▾</span>
       {open && (
         <div id={listId} role="listbox" className="absolute z-30 mt-1.5 max-h-72 w-full overflow-auto rounded-xl bg-white p-1.5 shadow-xl ring-1 ring-line">
           {list.length === 0 && <p className="px-3 py-2 text-sm text-muted">No district matches “{q}”.</p>}

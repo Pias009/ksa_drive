@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { normalizePlaceName } from "@/lib/geo";
+import { haversineKm, normalizePlaceName } from "@/lib/geo";
 
 export type PlaceOption = {
   id: string;
@@ -14,12 +14,22 @@ export type PlaceOption = {
   lng: number;
 };
 
-export async function searchPlaces(q: string, cityId?: string | null, limit = 8): Promise<PlaceOption[]> {
+/**
+ * `exclude` drops a kind (e.g. "district" for the inside-Riyadh search, which lists only real places).
+ * `near` sorts by distance to that point instead of popularity (places around the pickup / pin).
+ */
+export async function searchPlaces(
+  q: string,
+  cityId?: string | null,
+  limit = 8,
+  opts: { exclude?: string | null; near?: { lat: number; lng: number } | null } = {},
+): Promise<PlaceOption[]> {
   const term = q.trim();
   const norm = normalizePlaceName(term);
-  const places = await db.place.findMany({
+  const found = await db.place.findMany({
     where: {
       ...(cityId ? { cityId } : {}),
+      ...(opts.exclude ? { kind: { not: opts.exclude } } : {}),
       ...(term
         ? {
             OR: [
@@ -32,8 +42,10 @@ export async function searchPlaces(q: string, cityId?: string | null, limit = 8)
     },
     include: { city: true },
     orderBy: [{ usageCount: "desc" }, { nameEn: "asc" }],
-    take: limit,
+    take: opts.near ? 300 : limit,
   });
+  const near = opts.near;
+  const places = near ? found.sort((a, b) => haversineKm(near, a) - haversineKm(near, b)).slice(0, limit) : found;
   return places.map((p) => ({
     id: p.id,
     nameEn: p.nameEn,

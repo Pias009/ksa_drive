@@ -8,20 +8,19 @@ import { play } from "@/components/feedback/sound";
 import { Icon } from "@/components/icons";
 import { MapView, type MapPoint } from "@/components/map/MapView";
 import { PlaceInput, type PlaceValue } from "@/components/PlaceInput";
-import { DistrictSelect, type District } from "@/components/passenger/DistrictSelect";
+import type { District } from "@/components/passenger/DistrictSelect";
 import { CarPicker } from "@/components/passenger/CarPicker";
-import { ArrivalForm, type ArrivalValue } from "@/components/passenger/ArrivalForm";
 import { PinPicker } from "@/components/passenger/PinPicker";
 import { Spinner } from "@/components/forms";
 import { createRide } from "@/lib/actions/ride";
-import { arrivalMode, BREAK_OPTIONS, RIYADH_QUICK_MINUTES } from "@/lib/constants";
+import { BREAK_OPTIONS } from "@/lib/constants";
 import type { FareQuote } from "@/lib/fare";
 import { cn, leadLabel, sar } from "@/lib/utils";
 
 export type TripType = "RIYADH_DISTRICT" | "STANDARD" | "HOURLY";
 type Quote = FareQuote & { km: number; minutes: number; breakMinutes: number; destinations: number; cityId: string };
 type Dest = { key: number; place: PlaceValue | null; breakMin: number };
-type When = { kind: "in"; minutes: number } | { kind: "at"; value: string };
+type Availability = Record<string, { total: number; free: number }>;
 
 export type BookingInit = {
   tripType?: TripType;
@@ -47,9 +46,10 @@ export type BookingConfig = {
   minLeadMin: number;
   intercityMinLeadMin: number;
   riyadhMinLeadMin: number;
+  hourlyMinLeadMin: number;
   hourly: { minHours: number; maxHours: number; ratePerHour: number };
   districts: District[];
-  categories: { id: string; key: string; name: string; seats: number; multiplier: number }[];
+  categories: { id: string; key: string; name: string; seats: number; multiplier: number; photo: string | null }[];
   services: { key: string; label: string }[];
   recent: PlaceValue[];
 };
@@ -60,6 +60,8 @@ const localInput = (ms: number) => {
   const z = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`;
 };
+/** Earliest allowed pickup: now + lead time, rounded up to the next 5 minutes. */
+const earliestMs = (leadMin: number) => Math.ceil((Date.now() + leadMin * 60_000) / 300_000) * 300_000;
 
 const FROM_HOME = "otg:fromHome";
 /** Called by links on the home screen so "close" can go back instead of stacking history. */
@@ -71,7 +73,7 @@ export function markFromHome() {
 
 /**
  * Full-screen booking page: step 1 "Where", step 2 "Review" (map + time + fare).
- * /ride/book = book-ahead trips, /ride/book/district = Riyadh district to district (fixed per page).
+ * /ride/book = city to city, /ride/book/district = inside Riyadh, /ride/book/hourly = hourly (fixed per page).
  * Pickup comes from the place list or a pin the passenger drags on the map; no live location is read.
  */
 export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingInit }) {
@@ -111,15 +113,16 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
     setPickupState(p);
     setPin(null);
   };
-  const [arrival, setArrivalState] = useState<ArrivalValue | null>(null);
+  // optional flight number: the chauffeur meets the passenger at arrivals
+  const [flightNo, setFlightNo] = useState("");
   const [dests, setDests] = useState<Dest[]>(
     init.places && init.places.length > 1
       ? init.places.slice(1).map((p, i) => ({ key: keySeq++, place: p, breakMin: init.breaks?.[i + 1] ?? 0 }))
       : [{ key: keySeq++, place: init.destination ?? null, breakMin: 0 }],
   );
-  // Passengers don't pick seats; the car type (Economy / SUV / Premium) sets the size.
+  // Passengers don't pick seats; the car type (Economy / Business / SUV) sets the size.
   const seats = 1;
-  // Only Economy / SUV / Premium are offered; default to the first (Economy).
+  // Economy / Business / SUV are offered; default to the first (Economy).
   const [categoryId, setCategoryId] = useState<string | null>(
     cfg.categories.some((c) => c.id === init.categoryId) ? init.categoryId! : cfg.categories[0]?.id ?? null,
   );
@@ -136,11 +139,13 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
     return [minHours, 2, 3, 4, 5, 6, 8, 10, 12, maxHours].filter((h, i, a) => h >= minHours && h <= maxHours && a.indexOf(h) === i).sort((a, b) => a - b);
   }, [cfg.hourly]);
   const [hours, setHours] = useState(() => (init.hours && init.hours >= cfg.hourly.minHours && init.hours <= cfg.hourly.maxHours ? init.hours : cfg.hourly.minHours));
-  const quick = useMemo(() => RIYADH_QUICK_MINUTES.filter((m) => m >= cfg.riyadhMinLeadMin), [cfg.riyadhMinLeadMin]);
   const cityIds = new Set([pickup?.cityId, ...dests.map((d) => d.place?.cityId)].filter(Boolean));
   const intercity = !isDistrict && !isHourly && cityIds.size > 1;
-  const minLead = isDistrict ? cfg.riyadhMinLeadMin : intercity ? cfg.intercityMinLeadMin : cfg.minLeadMin;
-  const [when, setWhen] = useState<When>({ kind: "in", minutes: isDistrict ? quick[0] ?? cfg.riyadhMinLeadMin : cfg.minLeadMin });
+  const minLead = isDistrict ? cfg.riyadhMinLeadMin : isHourly ? cfg.hourlyMinLeadMin : intercity ? cfg.intercityMinLeadMin : cfg.minLeadMin;
+  // pickup date and time, chosen on the first screen (defaults to the earliest allowed time)
+  const [date, setDate] = useState(() => localInput(earliestMs(minLead)).slice(0, 10));
+  const [time, setTime] = useState(() => localInput(earliestMs(minLead)).slice(11, 16));
+  const [avail, setAvail] = useState<Availability | null>(null);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteErr, setQuoteErr] = useState("");
   const [fare, setFare] = useState<number | null>(null);
@@ -148,7 +153,8 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
   const [pending, start] = useTransition();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 30_000);
+    // ticks the clock and re-checks prices + car availability on the review screen
+    const t = setInterval(() => setNow(Date.now()), 15_000);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
@@ -161,9 +167,9 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
   const placeIds = useMemo(() => (isHourly ? [pickup?.id] : [pickup?.id, ...dests.map((d) => d.place?.id)]).filter(Boolean) as string[], [pickup, dests, isHourly]);
   const breaks = useMemo(() => (isHourly ? [0] : [0, ...dests.map((d, i) => (i === dests.length - 1 ? 0 : d.breakMin))]), [dests, isHourly]);
   const pickupIso = useMemo(() => {
-    if (when.kind === "at") return when.value ? new Date(when.value).toISOString() : null;
-    return new Date(Math.ceil((now + when.minutes * 60_000) / 60_000) * 60_000).toISOString();
-  }, [when, now]);
+    const d = new Date(`${date}T${time}`);
+    return date && time && !Number.isNaN(d.getTime()) ? d.toISOString() : null;
+  }, [date, time]);
 
   useEffect(() => {
     if (step !== "review" || !allSet) return;
@@ -184,6 +190,16 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
           setQuoteErr("");
           setQuote(data.quote);
           setFare((f) => (f == null || f < data.quote.min || f > data.quote.max ? data.quote.recommended : f));
+          const av: Availability = data.availability ?? {};
+          setAvail(av);
+          // the chosen car type just got fully booked: move to the first type that still has a free car
+          if (categoryId && (av[categoryId]?.free ?? 0) === 0) {
+            const alt = cfg.categories.find((c) => (av[c.id]?.free ?? 0) > 0);
+            if (alt) {
+              setCategoryId(alt.id);
+              setFare(null);
+            }
+          }
         }
       } catch {}
     }, 200);
@@ -191,18 +207,8 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [step, allSet, placeIds, breaks, categoryId, pickupIso, pin, isHourly, hours]);
+  }, [step, allSet, placeIds, breaks, categoryId, pickupIso, pin, isHourly, hours, now, cfg.categories]);
 
-  /** Arrival details change; a new arrival time moves pickup to arrival + buffer when that's allowed. */
-  function setArrival(v: ArrivalValue | null) {
-    const prevAt = arrival?.at;
-    setArrivalState(v);
-    if (!v?.at || v.at === prevAt) return;
-    const at = new Date(v.at).getTime();
-    if (Number.isNaN(at)) return;
-    const pickupMs = Math.ceil((at + (arrivalMode(v.mode)?.bufferMin ?? 15) * 60_000) / 300_000) * 300_000;
-    if (pickupMs >= Date.now() + minLead * 60_000) setWhen({ kind: "at", value: localInput(pickupMs) });
-  }
   const setDest = (i: number, patch: Partial<Dest>) => setDests((ds) => ds.map((d, j) => (j === i ? { ...d, ...patch } : d)));
 
   function chooseRecent(p: PlaceValue) {
@@ -231,14 +237,12 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
 
   async function book() {
     setError("");
-    if (!quote || fare == null) return;
-    if (when.kind === "at") {
-      if (!when.value) return fail("Choose a pickup time.");
-      if ((new Date(when.value).getTime() - Date.now()) / 60_000 < minLead - 1) return fail(`Pickup must be at least ${leadLabel(minLead)} from now.`);
-    }
-    if (arrival && !arrival.ref.trim()) return fail(`Add your ${arrivalMode(arrival.mode)?.refLabel.toLowerCase()} so the chauffeur can find you.`);
-    if (arrival?.at && pickupIso && new Date(arrival.at).getTime() > new Date(pickupIso).getTime()) return fail("Pickup time must be after your arrival time.");
-    const whenText = when.kind === "in" ? `in ${when.minutes >= 60 ? `${when.minutes / 60} hr` : `${when.minutes} min`}` : new Date(when.value).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+    if (!quote || fare == null || !pickupIso) return;
+    const timeErr = pickupTimeError();
+    if (timeErr) return fail(timeErr);
+    if (selectedBusy) return fail("That car type is busy at this time. Choose another car or time.");
+    const flight = flightNo.trim().toUpperCase();
+    const whenText = new Date(pickupIso).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
     const ok = await confirmSheet({
       title: `Book this ride for ${sar(fare)}?`,
       icon: "car",
@@ -246,11 +250,11 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
         <span className="block space-y-0.5">
           <span className="block truncate">{isHourly ? `${pickup?.nameEn} · ${hours} hours with your chauffeur` : `${pickup?.nameEn} → ${dests[dests.length - 1]?.place?.nameEn}`}</span>
           <span className="block">Pickup {whenText} · {cfg.categories.find((c) => c.id === categoryId)?.name ?? "Any car"} · cash</span>
-          {arrival && <span className="block">Arriving by {arrivalMode(arrival.mode)?.label.toLowerCase()} {arrival.ref}{arrival.info ? ` · ${arrival.info}` : ""}</span>}
+          {flight && <span className="block">Flight {flight} · your chauffeur meets you at arrivals</span>}
           <span className="block pt-1 text-xs opacity-80">Our team will assign the best-rated chauffeur and notify you.</span>
         </span>
       ),
-      confirmLabel: "Book now",
+      confirmLabel: "Confirm Ride",
       cancelLabel: "Edit",
     });
     if (!ok) return;
@@ -267,11 +271,9 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
         womenOnly,
         services: svc,
         note,
-        when: when.kind === "in" ? { inMinutes: when.minutes } : { at: new Date(when.value).toISOString() },
+        when: { at: pickupIso },
         pickupPoint: pin,
-        arrival: arrival
-          ? { mode: arrival.mode, ref: arrival.ref.trim(), at: arrival.at ? new Date(arrival.at).toISOString() : null, info: arrival.info.trim() }
-          : null,
+        arrival: flight ? { mode: "FLIGHT", ref: flight, at: null, info: "" } : null,
       });
       if (res?.error) fail(res.error);
       else if (res?.data?.rideId) {
@@ -281,18 +283,30 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
     });
   }
 
-  const districtIds = useMemo(() => new Set(cfg.districts.map((d) => d.id)), [cfg.districts]);
-  const recent = cfg.recent.filter((p) => (isDistrict ? districtIds.has(p.id) : true)).slice(0, 6);
-  const timeOptions = (
-    isDistrict ? quick : intercity ? [minLead, minLead + 1440] : [minLead, Math.max(120, minLead), Math.max(180, minLead)]
-  )
-    .filter((m, i, a) => a.indexOf(m) === i)
-    .map((m) => ({ label: leadLabel(m), minutes: m }));
-  /** Where → Review. The route decides the minimum (in city vs city to city), so drop a quick time that's now too soon. */
+  // inside Riyadh: real places only (malls, centres, landmarks…), never district names
+  const recent = cfg.recent.filter((p) => (isDistrict ? p.cityId === cfg.riyadhCityId && p.kind !== "district" : true)).slice(0, 6);
+  const nearPt = pin ?? (pickup?.lat != null && pickup.lng != null ? { lat: pickup.lat, lng: pickup.lng } : null);
+  /** The route decides the minimum lead time (in city vs city to city), so check it when leaving each screen. */
+  function pickupTimeError() {
+    if (!pickupIso) return "Choose a pickup date and time.";
+    if ((new Date(pickupIso).getTime() - Date.now()) / 60_000 < minLead - 1) return `Pickup must be at least ${leadLabel(minLead)} from now.`;
+    return null;
+  }
+  /** Where → Review (car types, availability and price). */
   const next = () => {
-    if (when.kind === "in" && !timeOptions.some((o) => o.minutes === when.minutes)) setWhen({ kind: "in", minutes: timeOptions[0].minutes });
+    const err = pickupTimeError();
+    if (err) {
+      // too soon for this kind of trip (e.g. city to city needs a day): offer the earliest allowed time
+      const e = localInput(earliestMs(minLead));
+      setDate(e.slice(0, 10));
+      setTime(e.slice(11, 16));
+      return fail(`${err} We set the earliest time; tap Next again to continue.`);
+    }
+    setError("");
     goReview();
   };
+  const selectedBusy = Boolean(avail && categoryId && (avail[categoryId]?.free ?? 0) === 0);
+  const noneFree = Boolean(avail && cfg.categories.every((c) => (avail[c.id]?.free ?? 0) === 0));
   const step5 = quote ? Math.max(1, Math.round((quote.max - quote.min) / 20)) : 1;
 
   return (
@@ -313,11 +327,11 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
 
       {step === "where" ? (
         <div key="where" className="otg-step no-scrollbar mx-auto flex w-full max-w-xl flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-32">
-          <ModeTabs active={tripType} riyadhLead={cfg.riyadhMinLeadMin} />
+          <ModeTabs active={tripType} leads={{ RIYADH_DISTRICT: cfg.riyadhMinLeadMin, HOURLY: cfg.hourlyMinLeadMin, STANDARD: cfg.intercityMinLeadMin }} />
 
           <div className="space-y-2.5">
             {isDistrict ? (
-              <DistrictSelect districts={cfg.districts} value={pickup} onChange={setPickup} dot="pickup" placeholder="Pickup district" ariaLabel="Pickup" />
+              <PlaceInput value={pickup} onChange={setPickup} cityId={cfg.riyadhCityId} exclude="district" near={pin} allowCreate={false} dot="pickup" placeholder="Pickup: mall, centre, place…" ariaLabel="Pickup" emptyHint="Can't find it? Drop a pin on the map below." />
             ) : (
               <PlaceInput value={pickup} onChange={setPickup} cityId={cfg.cityId} dot="pickup" placeholder="Pickup" ariaLabel="Pickup" />
             )}
@@ -360,7 +374,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
                   <div className="flex items-center gap-2">
                     <div className="flex-1">
                       {isDistrict ? (
-                        <DistrictSelect districts={cfg.districts} value={d.place} onChange={(p) => setDest(i, { place: p })} dot={last ? "drop" : "stop"} placeholder={last ? "Where to?" : `Stop ${i + 1}`} ariaLabel={label} exclude={i === 0 ? pickup?.id : dests[i - 1].place?.id} />
+                        <PlaceInput value={d.place} onChange={(p) => setDest(i, { place: p })} cityId={cfg.riyadhCityId} exclude="district" near={nearPt} allowCreate={false} dot={last ? "drop" : "stop"} placeholder={last ? "Where to? Mall, centre, place…" : `Stop ${i + 1}`} ariaLabel={label} />
                       ) : (
                         <PlaceInput value={d.place} onChange={(p) => setDest(i, { place: p })} dot={last ? "drop" : "stop"} placeholder={last ? "Where to?" : `Stop ${i + 1}`} ariaLabel={label} autoFocus={i === 0 && Boolean(init.pin) && !d.place} />
                       )}
@@ -389,6 +403,25 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
               </button>
             )}
           </div>
+
+          <fieldset className="mt-5 space-y-2.5">
+            <legend className="mb-2 flex items-center gap-2 text-sm text-black/60"><Icon name="clock" size={16} /> Pickup date &amp; time</legend>
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="block">
+                <span className="mb-1 block px-1 text-xs font-medium text-black/55">Date</span>
+                <input type="date" value={date} min={localInput(now).slice(0, 10)} onChange={(e) => setDate(e.target.value)} required className="h-12 w-full rounded-2xl bg-stone-100 px-4 text-black outline-none focus-visible:ring-2 focus-visible:ring-[#12807F]" />
+              </label>
+              <label className="block">
+                <span className="mb-1 block px-1 text-xs font-medium text-black/55">Time</span>
+                <input type="time" value={time} step={300} onChange={(e) => setTime(e.target.value)} required className="h-12 w-full rounded-2xl bg-stone-100 px-4 text-black outline-none focus-visible:ring-2 focus-visible:ring-[#12807F]" />
+              </label>
+            </div>
+            <p className="px-1 text-xs text-black/45">Earliest pickup: {leadLabel(minLead)} from now.</p>
+            <label className="block">
+              <span className="mb-1 block px-1 text-xs font-medium text-black/55">Flight number <span className="font-normal text-black/40">(optional)</span></span>
+              <input value={flightNo} onChange={(e) => setFlightNo(e.target.value)} maxLength={12} autoCapitalize="characters" autoComplete="off" placeholder="e.g. SV 1022" className="h-12 w-full rounded-2xl bg-stone-100 px-4 uppercase text-black outline-none placeholder:normal-case placeholder:text-black/35 focus-visible:ring-2 focus-visible:ring-[#12807F]" />
+            </label>
+          </fieldset>
 
           {recent.length > 0 && (
             <>
@@ -423,13 +456,20 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
                 {d.breakMin > 0 && i < dests.length - 1 && <span className="text-xs text-amber-700">☕ {d.breakMin}m</span>}
               </p>
             ))}
+            {pickupIso && (
+              <p className="flex items-center gap-3 border-t border-black/5 pt-1.5 text-black/70">
+                <Icon name="clock" size={14} className="text-black/60" />
+                <span>{new Date(pickupIso).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}{flightNo.trim() ? ` · Flight ${flightNo.trim().toUpperCase()}` : ""}</span>
+                <button onClick={goWhere} className="ml-auto text-xs font-medium text-[#0b6466] underline-offset-2 hover:underline">Change</button>
+              </p>
+            )}
           </div>
 
           {cfg.categories.length > 0 && (
             <>
               <p className="mb-2 mt-5 flex items-center justify-between text-sm text-black/60">
-                <span className="flex items-center gap-2"><Icon name="settings" size={16} /> Choose your car</span>
-                <span className="text-xs text-black/40">Swipe →</span>
+                <span className="flex items-center gap-2"><Icon name="car" size={16} /> Choose your car</span>
+                <span className="text-xs text-black/40">{avail ? "Live availability" : "Checking cars…"} · Swipe →</span>
               </p>
               <CarPicker
                 options={cfg.categories}
@@ -440,27 +480,14 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
                   setFare(null);
                 }}
                 price={(c) => (quote ? (c.id === categoryId ? quote.recommended : Math.round((quote.recommended / (quote.categoryMult || 1)) * c.multiplier)) : null)}
+                free={(c) => (avail ? avail[c.id]?.free ?? 0 : null)}
               />
+              {noneFree && (
+                <p className="mt-2 rounded-xl bg-rose-500/10 px-4 py-3 text-sm text-rose-700">
+                  All cars are busy at this time. <button onClick={goWhere} className="font-semibold underline underline-offset-2">Pick another time</button>
+                </p>
+              )}
             </>
-          )}
-
-          <div className="mt-5">
-            <ArrivalForm value={arrival} onChange={setArrival} minAt={localInput(now - 24 * 3600_000)} />
-          </div>
-
-          <p className="mb-2 mt-5 flex items-center gap-2 text-sm text-black/60"><Icon name="clock" size={16} /> Pickup</p>
-          <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-            {timeOptions.map((o) => (
-              <button key={o.minutes} onClick={() => setWhen({ kind: "in", minutes: o.minutes })} className={cn("press h-11 shrink-0 rounded-full px-4 text-sm font-medium", when.kind === "in" && when.minutes === o.minutes ? "bg-black text-white" : "bg-stone-200 text-black")}>
-                In {o.label}
-              </button>
-            ))}
-            <button onClick={() => setWhen({ kind: "at", value: localInput(Date.now() + (minLead + 5) * 60_000) })} className={cn("press h-11 shrink-0 rounded-full px-4 text-sm font-medium", when.kind === "at" ? "bg-black text-white" : "bg-stone-200 text-black")}>
-              Pick time
-            </button>
-          </div>
-          {when.kind === "at" && (
-            <input type="datetime-local" value={when.value} min={localInput(now + minLead * 60_000)} onChange={(e) => setWhen({ kind: "at", value: e.target.value })} className="mt-2 h-12 w-full rounded-2xl bg-stone-100 px-4 text-black outline-none" aria-label="Pickup time" />
           )}
 
           <button onClick={() => setShowOptions(!showOptions)} aria-expanded={showOptions} className="mt-5 flex min-h-12 items-center justify-between gap-3 rounded-2xl bg-stone-100 px-4 py-3 text-left text-sm">
@@ -504,9 +531,10 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
       {pinOpen && (
         <PinPicker
           start={pin ?? (pickup?.lat != null ? { lat: pickup.lat, lng: pickup.lng! } : null)}
-          kind={isDistrict ? "district" : undefined}
+          exclude={isDistrict ? "district" : undefined}
+          area={isDistrict ? "Riyadh" : undefined}
           cityId={isDistrict ? cfg.riyadhCityId : null}
-          maxKm={isDistrict ? 6 : 25}
+          maxKm={isDistrict ? 15 : 25}
           onClose={() => setPinOpen(false)}
           onConfirm={(r) => {
             setPickupState(r.place);
@@ -523,8 +551,8 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
               Next
             </button>
           ) : (
-            <button disabled={!quote || pending} onClick={book} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-black text-base font-semibold text-white transition active:scale-[0.98] disabled:bg-stone-200 disabled:text-black/40">
-              {pending ? <Spinner /> : null} Book{fare != null && quote ? ` · ${sar(fare)}` : ""}
+            <button disabled={!quote || pending || selectedBusy} onClick={book} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-black text-base font-semibold text-white transition active:scale-[0.98] disabled:bg-stone-200 disabled:text-black/40">
+              {pending ? <Spinner /> : null} {selectedBusy ? "Busy / Unavailable" : `Confirm Ride${fare != null && quote ? ` · ${sar(fare)}` : ""}`}
             </button>
           )}
         </div>
@@ -548,7 +576,10 @@ const MODES: { type: TripType; href: string; label: string; icon: "car" | "clock
 ];
 
 /** The three ways to book: a ride inside Riyadh, a chauffeur by the hour, or a trip between cities. */
-function ModeTabs({ active, riyadhLead }: { active: TripType; riyadhLead: number }) {
+/** 120 → "2h", 1440 → "1d", 30 → "30m" for the small badge on each tab. */
+const shortLead = (m: number) => (m >= 1440 && m % 1440 === 0 ? `${m / 1440}d` : m >= 60 && m % 60 === 0 ? `${m / 60}h` : `${m}m`);
+
+function ModeTabs({ active, leads }: { active: TripType; leads: Record<TripType, number> }) {
   return (
     <nav aria-label="Ride type" className="mb-4 grid grid-cols-3 gap-1 rounded-2xl bg-stone-100 p-1">
       {MODES.map((m) => {
@@ -566,9 +597,12 @@ function ModeTabs({ active, riyadhLead }: { active: TripType; riyadhLead: number
           >
             <Icon name={m.icon} size={19} strokeWidth={on ? 2.1 : 1.8} />
             {m.label}
-            {m.type === "RIYADH_DISTRICT" && (
-              <span className={cn("absolute right-1.5 top-1.5 rounded-full px-1.5 text-[10px] font-bold leading-4", on ? "bg-emerald-400 text-black" : "bg-emerald-100 text-emerald-800")}>{riyadhLead}m</span>
-            )}
+            <span
+              className={cn("absolute right-1.5 top-1.5 rounded-full px-1.5 text-[10px] font-bold leading-4", on ? "bg-emerald-400 text-black" : "bg-emerald-100 text-emerald-800")}
+              title={`Book at least ${leadLabel(leads[m.type])} ahead`}
+            >
+              {shortLead(leads[m.type])}
+            </span>
           </Link>
         );
       })}

@@ -252,3 +252,42 @@ export async function activeDriverCounts(cityId: string, pickupId?: string | nul
   }
   return { city: drivers.length, onRoute, near };
 }
+
+export type CategoryAvailability = Record<string, { total: number; free: number }>;
+
+/**
+ * Live availability per car category for a trip at `pickupAt` lasting `minutes`:
+ * approved, active chauffeurs of that category who serve the city (or all of Saudi Arabia) and
+ * have no assigned/accepted/ongoing ride overlapping that time (same rule as the admin suggestions).
+ * Pickups within the next hour also need the chauffeur to be online now.
+ */
+export async function categoryAvailability(cityId: string, pickupAt: Date, minutes: number): Promise<CategoryAvailability> {
+  await sweepStale();
+  const drivers = await db.driverProfile.findMany({
+    where: { verification: "APPROVED", categoryId: { not: null }, user: { OR: [{ cityId }, { cityId: null }], status: "ACTIVE" } },
+    select: { userId: true, categoryId: true, availability: true },
+  });
+  const at = pickupAt.getTime();
+  const windowMs = (minutes + 60) * 60_000;
+  const soon = at - Date.now() < 60 * 60_000;
+  const busy = await db.ride.findMany({
+    where: { driverId: { in: drivers.map((d) => d.userId) }, status: { in: [...BUSY_STATUSES] } },
+    select: { driverId: true, scheduledAt: true, minutes: true, status: true },
+  });
+  const busyIds = new Set(
+    busy
+      .filter((b) => {
+        if (b.status === "DRIVER_ARRIVED" || b.status === "STARTED") return at - Date.now() < windowMs;
+        const t = (b.scheduledAt ?? new Date()).getTime();
+        return Math.abs(t - at) < Math.max(windowMs, (b.minutes + 60) * 60_000);
+      })
+      .map((b) => b.driverId),
+  );
+  const out: CategoryAvailability = {};
+  for (const d of drivers) {
+    const slot = (out[d.categoryId!] ??= { total: 0, free: 0 });
+    slot.total++;
+    if (!busyIds.has(d.userId) && (!soon || d.availability === "ONLINE")) slot.free++;
+  }
+  return out;
+}

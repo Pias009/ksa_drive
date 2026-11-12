@@ -173,8 +173,8 @@ export const CITIES: { en: string; ar: string; lat: number; lng: number; places:
 
 export const CATEGORIES = [
   { key: "economy", name: "Economy", minSeats: 4, multiplier: 1, sort: 1 },
-  { key: "suv", name: "SUV", minSeats: 5, multiplier: 1.35, sort: 2 },
-  { key: "premium", name: "Premium", minSeats: 4, multiplier: 1.8, sort: 3 },
+  { key: "business", name: "Business", minSeats: 4, multiplier: 1.8, sort: 2 },
+  { key: "suv", name: "SUV", minSeats: 7, multiplier: 1.35, sort: 3 }, // large: GMC, vans
 ];
 
 export const SERVICES = [
