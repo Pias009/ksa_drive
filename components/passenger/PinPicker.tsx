@@ -16,10 +16,14 @@ const RIYADH = { lat: 24.7136, lng: 46.6753 };
 
 export type PinResult = { lat: number; lng: number; place: PlaceValue; distanceKm: number };
 
+type Road = { name: string | null; lat: number; lng: number; distanceM: number };
+
 /**
- * Full-screen "set pickup pin": drag the map so the pin sits on the exact spot.
- * The nearest saved place becomes the pickup place; the exact point goes to the driver.
- * `kind`/`exclude`/`cityId` restrict the snap (e.g. Riyadh places, no district names).
+ * Full-screen "set pickup pin": drag the map so the pin sits on the exact spot. Any spot can be pinned.
+ * The nearest saved place labels the pickup (and sets its city); the exact point goes to the chauffeur.
+ * The nearest road is shown too: off the road (inside a building, a compound…) a dotted line links
+ * the pin to the road point where the chauffeur stops.
+ * `kind`/`exclude`/`cityId` restrict which saved places can label it (e.g. Riyadh places, no district names).
  */
 export function PinPicker({
   start,
@@ -27,23 +31,22 @@ export function PinPicker({
   exclude,
   area,
   cityId,
-  maxKm = 25,
   onConfirm,
   onClose,
 }: {
   start: { lat: number; lng: number } | null;
   kind?: string;
   exclude?: string;
-  /** city name for the "outside" message, e.g. "Riyadh" */
+  /** city name used in messages, e.g. "Riyadh" */
   area?: string;
   cityId?: string | null;
-  maxKm?: number;
   onConfirm: (r: PinResult) => void;
   onClose: () => void;
 }) {
   const [center, setCenter] = useState(start ?? RIYADH);
   const [moving, setMoving] = useState(false);
   const [near, setNear] = useState<{ place: PlaceValue; distanceKm: number } | null>(null);
+  const [road, setRoad] = useState<Road | null>(null);
   const [loading, setLoading] = useState(true);
   const reqId = useRef(0);
 
@@ -57,11 +60,21 @@ export function PinPicker({
         if (kind) qs.set("kind", kind);
         if (exclude) qs.set("exclude", exclude);
         if (cityId) qs.set("city", cityId);
-        const res = await fetch(`/api/places?${qs}`);
-        const data = await res.json();
-        if (id === reqId.current) setNear(data.place ? { place: data.place, distanceKm: data.distanceKm } : null);
+        // nearest saved place (label + city) and nearest road (where the chauffeur stops), together
+        const [data, r] = await Promise.all([
+          fetch(`/api/places?${qs}`).then((x) => x.json()),
+          fetch(`/api/route/nearest?lat=${center.lat}&lng=${center.lng}`)
+            .then((x) => x.json())
+            .catch(() => null),
+        ]);
+        if (id !== reqId.current) return;
+        setNear(data.place ? { place: data.place, distanceKm: data.distanceKm } : null);
+        setRoad(r && typeof r.lat === "number" ? { name: r.road, lat: r.lat, lng: r.lng, distanceM: r.distanceM } : null);
       } catch {
-        if (id === reqId.current) setNear(null);
+        if (id === reqId.current) {
+          setNear(null);
+          setRoad(null);
+        }
       } finally {
         if (id === reqId.current) setLoading(false);
       }
@@ -76,8 +89,9 @@ export function PinPicker({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const tooFar = near != null && near.distanceKm > maxKm;
-  const canConfirm = !moving && !loading && near != null && !tooFar;
+  // any spot can be pinned; it only needs a saved place nearby (any distance) to label it
+  const canConfirm = !moving && !loading && near != null;
+  const offRoad = !moving && !loading && road != null && road.distanceM > 15;
 
   return (
     <div className="otg-step fixed inset-0 z-[1100] bg-white text-black" role="dialog" aria-modal="true" aria-label="Set pickup pin">
@@ -89,6 +103,7 @@ export function PinPicker({
             setMoving(p.moving);
             if (!p.moving) setCenter({ lat: p.lat, lng: p.lng });
           }}
+          road={offRoad ? { from: center, to: road } : null}
           className="otg-pinmap h-full w-full"
         />
         {/* tall fixed pin: the tip of the stem marks the map centre; it lifts while dragging */}
@@ -119,13 +134,21 @@ export function PinPicker({
           <span className="grid size-10 shrink-0 place-items-center rounded-full bg-stone-100"><Icon name="pin" size={18} /></span>
           <div className="min-w-0 flex-1">
             {moving || loading ? (
-              <p className="text-sm text-black/50">Finding the nearest area…</p>
-            ) : tooFar || !near ? (
-              <p className="text-sm text-rose-700">{area ? `This spot is outside ${area}. Move the pin into ${area}.` : "We don't serve this spot yet. Move the pin closer to a city."}</p>
+              <p className="text-sm text-black/50">Finding the nearest road…</p>
+            ) : !near ? (
+              <p className="text-sm text-rose-700">Couldn&apos;t find a nearby area{area ? ` in ${area}` : ""}. Move the pin a little and try again.</p>
             ) : (
               <>
-                <p className="truncate font-semibold">Near {near.place.nameEn}</p>
-                <p className="text-xs text-black/55">{near.place.cityName}{near.distanceKm > 0.2 ? ` · ${near.distanceKm} km from area centre` : ""}</p>
+                <p className="truncate font-semibold">{road?.name ? road.name : `Near ${near.place.nameEn}`}</p>
+                <p className="truncate text-xs text-black/55">
+                  {road?.name ? `Near ${near.place.nameEn}, ` : ""}
+                  {near.place.cityName}
+                </p>
+                {offRoad && (
+                  <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-[#0b6466]">
+                    <span aria-hidden className="tracking-[0.2em]">•••</span> {road.distanceM < 1000 ? `${road.distanceM} m` : `${(road.distanceM / 1000).toFixed(1)} km`} to the road · your chauffeur stops at the dot
+                  </p>
+                )}
               </>
             )}
           </div>

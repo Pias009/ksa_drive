@@ -534,7 +534,6 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
           exclude={isDistrict ? "district" : undefined}
           area={isDistrict ? "Riyadh" : undefined}
           cityId={isDistrict ? cfg.riyadhCityId : null}
-          maxKm={isDistrict ? 15 : 25}
           onClose={() => setPinOpen(false)}
           onConfirm={(r) => {
             setPickupState(r.place);

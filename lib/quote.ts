@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { computeFare, computeHourly, type FareQuote } from "@/lib/fare";
-import { haversineKm, pathKm } from "@/lib/geo";
+import { pathKm } from "@/lib/geo";
 import { getFareConfig, getSettings, getTraffic, ratesOf } from "@/lib/settings";
 
 export type QuoteRequest = {
@@ -47,7 +47,8 @@ export async function quoteTrip(req: QuoteRequest): Promise<QuoteResult> {
   }
 
   const coords = ordered.map((p) => ({ lat: p.lat, lng: p.lng }));
-  if (req.pickupPoint && haversineKm(req.pickupPoint, coords[0]) <= 25) coords[0] = req.pickupPoint;
+  // an exact pin is priced from where it is, however far it is from the place that labels it
+  if (req.pickupPoint) coords[0] = req.pickupPoint;
   const km = Math.round(pathKm(coords) * cfg.roadFactor * 10) / 10;
   const breakMinutes = req.breaks.slice(1, -1).reduce((a, b) => a + (b || 0), 0);
   const destinations = ordered.length - 1;

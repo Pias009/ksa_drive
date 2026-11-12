@@ -4,7 +4,6 @@ import path from "node:path";
 import type { BookingConfig, BookingInit } from "@/components/passenger/BookingFlow";
 import type { PlaceValue } from "@/components/PlaceInput";
 import { db } from "@/lib/db";
-import { haversineKm } from "@/lib/geo";
 import type { RideStatus } from "@/lib/generated/prisma/enums";
 import { getRiyadh, getRiyadhDistricts } from "@/lib/riyadh";
 import { getSettings } from "@/lib/settings";
@@ -108,7 +107,7 @@ export async function getPinInit(placeId: string, pin: string): Promise<BookingI
   const [lat, lng] = pin.split(",").map(Number);
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < 16 || lat > 33 || lng < 34 || lng > 56) return null;
   const p = await db.place.findUnique({ where: { id: placeId }, include: { city: true } });
-  if (!p || haversineKm({ lat, lng }, p) > 25) return null;
+  if (!p) return null;
   return { places: [toPlaceValue(p)], pin: { lat, lng } };
 }
 
