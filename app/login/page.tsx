@@ -78,16 +78,10 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
 
       {process.env.NODE_ENV !== "production" && (
         <div className="mt-6 rounded-xl bg-sand-light p-4 text-xs text-brand-800 ring-1 ring-sand">
-          <p className="mb-1 font-semibold">{isAdminLogin ? "Admin Demo Credentials" : "Demo accounts"}</p>
-          {isAdminLogin ? (
-            <p className="font-mono">admin@goti.site / admin12345</p>
-          ) : (
-            <>
-              <p>Passenger: passenger@goti.site / password123</p>
-              <p>Chauffeur: driver@goti.site / password123</p>
-              <p>Admin: admin@goti.site / admin12345</p>
-            </>
-          )}
+          <p className="mb-1 font-semibold">{isAdminLogin ? "Admin demo account" : "Demo account"}</p>
+          <p className="font-mono">
+            {isAdminLogin ? "admin@onthego.sa / admin12345" : as === "chauffeur" ? "chauffeur@goti.site / password123" : "customer@goti.site / password123"}
+          </p>
         </div>
       )}
     </AuthShell>

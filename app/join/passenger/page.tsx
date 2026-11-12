@@ -32,8 +32,7 @@ export default async function JoinPassenger() {
   return (
     <AuthShell
       title="Join as a Customer"
-      tabs="passenger"
-      step={<Link href="/login" className="flex min-h-11 items-center rounded-full px-4 text-sm font-semibold text-brand-700 transition-colors hover:bg-white/70">Log in</Link>}
+      step={<Link href="/login?as=customer" className="flex min-h-11 items-center rounded-full px-4 text-sm font-semibold text-brand-700 transition-colors hover:bg-white/70">Log in</Link>}
     >
       <AccountForm action={signupPassenger} cities={cities} countries={countryList()} submitLabel="Create account" />
     </AuthShell>

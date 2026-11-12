@@ -2,14 +2,10 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon } from "@/components/icons";
 import { Logo } from "@/components/Logo";
-import { cn } from "@/lib/utils";
-
-type Role = "passenger" | "driver";
 
 /**
  * The join / log-in frame: a drifting colour field and a road with a car driving along the bottom, the logo, and one
- * card that rises in. `tabs` adds the Passenger | Driver switch above the card (the switch names the page, so the
- * heading is kept for screen readers only).
+ * card that rises in. Each page is for one account type (customer or chauffeur), with no switch between them.
  */
 export function AuthShell({
   title,
@@ -17,14 +13,12 @@ export function AuthShell({
   children,
   footer,
   step,
-  tabs,
 }: {
   title: string;
   sub?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
   step?: ReactNode;
-  tabs?: Role;
 }) {
   return (
     <div className="relative isolate flex min-h-dvh flex-col overflow-hidden">
@@ -36,51 +30,14 @@ export function AuthShell({
         {step}
       </header>
       <main className="mx-auto w-full max-w-md flex-1 px-5 pb-36 pt-6">
-        {tabs && <RoleTabs active={tabs} />}
         <div className="animate-fade-up rounded-[28px] bg-white/80 p-5 shadow-2xl shadow-brand-900/10 ring-1 ring-white backdrop-blur-xl sm:p-7">
-          <h1 className={cn("text-2xl font-semibold tracking-tight text-ink", tabs && "sr-only")}>{title}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>
           {sub && <p className="mt-1 text-sm text-muted">{sub}</p>}
-          <div className={cn(!tabs && "mt-5")}>{children}</div>
+          <div className="mt-5">{children}</div>
         </div>
         {footer && <div className="mt-5 text-center text-sm text-muted">{footer}</div>}
       </main>
     </div>
-  );
-}
-
-/** Passenger | Driver, a segmented switch whose pill slides in from the side you came from. */
-function RoleTabs({ active }: { active: Role }) {
-  const items: { role: Role; href: string; label: string; icon: "user" | "wheel" }[] = [
-    { role: "passenger", href: "/join/passenger", label: "Passenger", icon: "user" },
-    { role: "driver", href: "/join/driver", label: "Chauffeur", icon: "wheel" },
-  ];
-  return (
-    <nav aria-label="Account type" className="animate-fade-up relative mb-4 grid grid-cols-2 rounded-2xl bg-white/70 p-1.5 shadow-sm ring-1 ring-line backdrop-blur">
-      <span
-        aria-hidden
-        className={cn(
-          "auth-tab-in absolute inset-y-1.5 w-[calc(50%-0.375rem)] rounded-xl bg-brand-600 shadow-md shadow-brand-900/20",
-          active === "passenger" ? "left-1.5 [--from:100%]" : "left-1/2 [--from:-100%]",
-        )}
-      />
-      {items.map((it) => {
-        const on = it.role === active;
-        return (
-          <Link
-            key={it.role}
-            href={it.href}
-            aria-current={on ? "page" : undefined}
-            className={cn(
-              "relative z-10 flex h-12 items-center justify-center gap-2 rounded-xl text-[15px] font-semibold transition-colors",
-              on ? "text-white" : "text-muted hover:text-ink",
-            )}
-          >
-            <Icon name={it.icon} size={19} strokeWidth={on ? 2.1 : 1.8} />
-            {it.label}
-          </Link>
-        );
-      })}
-    </nav>
   );
 }
 
