@@ -36,8 +36,8 @@ export function RateGate({ ride }: { ride: { id: string; route: string; fare: nu
           <StarPicker value={stars} onChange={setStars} />
           <p className="h-5 text-sm font-medium text-brand-700">{labels[stars]}</p>
         </div>
-        <textarea value={comment} onChange={(e) => setComment(e.target.value)} rows={3} maxLength={300} placeholder="Tell us about the shofer and the car (optional)" className={`${inputCls} h-auto py-2`} />
-        <p className="text-xs text-muted">Your rating appears on the shofer&apos;s profile. Best-rated shofers get priority for new bookings.</p>
+        <textarea value={comment} onChange={(e) => setComment(e.target.value)} rows={3} maxLength={300} placeholder="Tell us about the chauffeur and the car (optional)" className={`${inputCls} h-auto py-2`} />
+        <p className="text-xs text-muted">Your rating appears on the chauffeur&apos;s profile. Best-rated chauffeurs get priority for new bookings.</p>
         {error && <Alert>{error}</Alert>}
         <button
           disabled={!stars || pending}

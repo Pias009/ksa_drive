@@ -1,4 +1,4 @@
-// goti.site: ride-sharing data model
+// goti: ride-sharing data model
 
 generator client {
   provider = "prisma-client"
@@ -104,6 +104,7 @@ model User {
   googleId     String?    @unique
   cityId       String?
   city         City?      @relation(fields: [cityId], references: [id])
+  country      String? // ISO 3166 code (e.g. "SA", "BD"); the phone number uses this country's dial code
   gender       Gender?
   photo        String?
   status       UserStatus @default(ACTIVE)
@@ -141,6 +142,10 @@ model DriverProfile {
   hasAC           Boolean      @default(true)
   services        String       @default("[]") // JSON array of service keys
   nationalId      String?
+  idType          String? // CITIZEN (Saudi National ID) | RESIDENT (Iqama)
+  birthDate       DateTime?
+  experienceYears Int?
+  languages       String       @default("[]") // JSON array of language names
   licenseNo       String?
   licenseExpiry   DateTime?
   insuranceExpiry DateTime?

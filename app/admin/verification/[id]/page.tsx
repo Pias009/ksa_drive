@@ -12,7 +12,7 @@ import { db } from "@/lib/db";
 import { fileUrl } from "@/lib/uploads";
 import { cn, fmtDate, fmtDateTime, nowMs, parseJSON } from "@/lib/utils";
 
-export const metadata = { title: "Review shofer" };
+export const metadata = { title: "Review chauffeur" };
 
 export default async function ReviewDriver({ params }: PageProps<"/admin/verification/[id]">) {
   await requireAdmin();
@@ -42,7 +42,7 @@ export default async function ReviewDriver({ params }: PageProps<"/admin/verific
       <Link href="/admin/verification" className="text-sm text-muted hover:text-ink">← Verification queue</Link>
       <PageTitle
         title={d.user.name}
-        sub={<>Shofer · {d.user.city?.nameEn} · joined {fmtDate(d.user.createdAt)} · <Link href={`/admin/users/${d.userId}`} className="text-brand-700 underline">user profile</Link></>}
+        sub={<>Chauffeur · {d.user.city?.nameEn} · joined {fmtDate(d.user.createdAt)} · <Link href={`/admin/users/${d.userId}`} className="text-brand-700 underline">user profile</Link></>}
         action={<Badge className={cn("text-sm", tone)}>{d.verification}</Badge>}
       />
 
@@ -92,7 +92,10 @@ export default async function ReviewDriver({ params }: PageProps<"/admin/verific
               <Row k="Plate" v={<span className="rounded bg-ink px-1.5 font-mono text-white">{d.plateNumber ?? "—"}</span>} />
               <Row k="Category" v={`${d.category?.name ?? "—"} · ${d.seats} seats · ${d.hasAC ? "AC" : "Non-AC"}`} />
               <Row k="Services" v={svc.join(", ") || "—"} />
-              <Row k="National ID / Iqama" v={<span className="font-mono">{d.nationalId ?? "—"}</span>} />
+              <Row k={d.idType === "RESIDENT" ? "Iqama" : d.idType === "CITIZEN" ? "National ID" : "National ID / Iqama"} v={<span className="font-mono">{d.nationalId ?? "—"}</span>} />
+              <Row k="Date of birth" v={d.birthDate ? fmtDate(d.birthDate) : "—"} />
+              <Row k="Driving experience" v={d.experienceYears ? `${d.experienceYears}+ years` : "—"} />
+              <Row k="Languages" v={parseJSON<string[]>(d.languages, []).join(", ") || "—"} />
               <Row k="Licence" v={<span className={cn(expired(d.licenseExpiry) && "text-rose-600")}>{d.licenseNo ?? "—"} · exp {fmtDate(d.licenseExpiry)}</span>} />
               <Row k="Istimara" v={d.registrationNo ?? "—"} />
               <Row k="Insurance exp." v={<span className={cn(expired(d.insuranceExpiry) && "text-rose-600")}>{fmtDate(d.insuranceExpiry)}</span>} />
@@ -105,8 +108,8 @@ export default async function ReviewDriver({ params }: PageProps<"/admin/verific
             <p className="font-semibold">Decision</p>
             {d.rejectReason && d.verification === "REJECTED" && <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800">Last reason: {d.rejectReason}</p>}
             {d.verification !== "APPROVED" && (
-              <ActionButton action={approveDriver.bind(null, d.id)} variant="primary" size="md" confirm="Approve this shofer?" className="w-full">
-                ✓ Approve shofer
+              <ActionButton action={approveDriver.bind(null, d.id)} variant="primary" size="md" confirm="Approve this chauffeur?" className="w-full">
+                ✓ Approve chauffeur
               </ActionButton>
             )}
             <RejectForm profileId={d.id} label={d.verification === "APPROVED" ? "Suspend verification" : "Request changes / reject"} />

@@ -70,7 +70,7 @@ export function CarForm({ car, categories, services, next, submitLabel, warnRevi
             </label>
           ))}
         </div>
-        <p className="mt-1.5 text-xs text-muted">“Women-only rides” requests only go to female shofers.</p>
+        <p className="mt-1.5 text-xs text-muted">“Women-only rides” requests only go to female chauffeurs.</p>
       </fieldset>
       {warnReview && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">Changing car details sends your account back for admin review. You can&apos;t take rides until it&apos;s approved again.</p>}
       <SubmitButton size="lg" className="w-full">{submitLabel}</SubmitButton>

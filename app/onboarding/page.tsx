@@ -11,7 +11,7 @@ export default async function Onboarding() {
   const user = await requireUser(["PASSENGER", "DRIVER"]);
   const cities = await db.city.findMany({ where: { enabled: true }, orderBy: { nameEn: "asc" } });
   return (
-    <AuthShell title={`Welcome, ${user.name.split(" ")[0]}`} sub="One last step: your mobile number is required so your shofer or passenger can reach you.">
+    <AuthShell title={`Welcome, ${user.name.split(" ")[0]}`} sub="One last step: your mobile number is required so your chauffeur or passenger can reach you.">
       <ActionForm action={completeProfile} className="space-y-4">
         <Field label="Mobile number">
           <div className="flex">

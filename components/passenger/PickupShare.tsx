@@ -62,7 +62,7 @@ export function PickupShare({ rideId, current, onSaved }: { rideId: string; curr
         }
         className={`${btn("primary")} w-full`}
       >
-        Send pickup spot to shofer
+        Send pickup spot to chauffeur
       </button>
     </div>
   );

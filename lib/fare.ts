@@ -68,6 +68,32 @@ export function computeFare(rates: FareRates, input: FareInput): FareQuote {
   };
 }
 
+/** Hourly chauffeur: a rate per hour for the hours booked, then the same car type, VAT and allowed range as trips. */
+export function computeHourly(rates: FareRates, input: { hours: number; ratePerHour: number; categoryMult: number }): FareQuote {
+  const subtotal = input.hours * input.ratePerHour;
+  const beforeVat = Math.max(rates.minFare, subtotal * input.categoryMult);
+  const vat = rates.vatOn ? beforeVat * VAT_RATE : 0;
+  const recommended = Math.round(beforeVat + vat);
+  const floor = Math.round(rates.minFare * (rates.vatOn ? 1 + VAT_RATE : 1));
+  const min = Math.max(floor, Math.round(recommended * (1 - rates.minPct / 100)));
+  const max = Math.max(min, Math.round(recommended * (1 + rates.maxPct / 100)));
+  return {
+    base: 0,
+    kmCost: 0,
+    stopCost: 0,
+    breakCost: 0,
+    subtotal: r2(subtotal),
+    categoryMult: input.categoryMult,
+    trafficMult: 1,
+    trafficLabel: null,
+    beforeVat: r2(beforeVat),
+    vat: r2(vat),
+    recommended,
+    min,
+    max,
+  };
+}
+
 export function splitFare(total: number, vatOn: boolean, commissionPct: number) {
   const vat = vatOn ? r2(total - total / (1 + VAT_RATE)) : 0;
   const net = total - vat;

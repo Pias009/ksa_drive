@@ -20,10 +20,14 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const next = typeof sp.next === "string" ? sp.next : "";
   const isAdminLogin = next.startsWith("/admin") || sp.admin === "1" || sp.intent === "admin";
   const currentUser = await getUser();
+  // "Join as a Customer / Chauffeur" on the home page land here; "Create account" opens the matching sign-up
+  const as = sp.as === "chauffeur" ? "chauffeur" : sp.as === "customer" ? "customer" : null;
+  const signupHref = as === "chauffeur" ? "/join/driver" : "/join/passenger";
 
   return (
     <AuthShell
-      title={isAdminLogin ? "Admin Portal" : "Welcome back"}
+      title={isAdminLogin ? "Admin Panel" : as === "chauffeur" ? "Chauffeur log in" : as === "customer" ? "Customer log in" : "Welcome back"}
+      sub={!isAdminLogin && as ? "Log in, or create an account if you're new." : undefined}
       step={isAdminLogin ? <span className="rounded-full bg-brand-800 px-3 py-1 text-xs font-semibold text-white">Admin Only</span> : undefined}
       footer={
         isAdminLogin ? (
@@ -32,11 +36,11 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           </Link>
         ) : (
           <div className="grid grid-cols-2 gap-2">
-            <Link href="/join/passenger" className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-white/70 font-semibold text-brand-700 ring-1 ring-line backdrop-blur transition hover:-translate-y-0.5 hover:bg-white">
-              <Icon name="user" size={18} /> Join · Passenger
+            <Link href={`/forgot-password${as ? `?as=${as}` : ""}`} className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-white/70 font-semibold text-brand-700 ring-1 ring-line backdrop-blur transition hover:-translate-y-0.5 hover:bg-white">
+              <Icon name="lock" size={18} /> Forgot password?
             </Link>
-            <Link href="/join/driver" className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-white/70 font-semibold text-brand-700 ring-1 ring-line backdrop-blur transition hover:-translate-y-0.5 hover:bg-white">
-              <Icon name="wheel" size={18} /> Join · Shofer
+            <Link href={signupHref} className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-brand-600 font-semibold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-brand-700">
+              <Icon name={as === "chauffeur" ? "wheel" : "user"} size={18} /> Create account
             </Link>
           </div>
         )
@@ -70,14 +74,6 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           {isAdminLogin ? "Sign in to Admin Console" : "Log in"}
           <Icon name="arrowRight" size={19} className="transition-transform group-hover:translate-x-1" />
         </SubmitButton>
-        {!isAdminLogin && (
-          <>
-            <p className="flex justify-between px-1 text-xs">
-              <Link href="/support" className="font-medium text-muted hover:text-brand-700">Forgot password?</Link>
-              <Link href="/login?next=/admin" className="font-medium text-muted hover:text-brand-700">Admin</Link>
-            </p>
-          </>
-        )}
       </ActionForm>
 
       {process.env.NODE_ENV !== "production" && (
@@ -88,7 +84,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           ) : (
             <>
               <p>Passenger: passenger@goti.site / password123</p>
-              <p>Shofer: driver@goti.site / password123</p>
+              <p>Chauffeur: driver@goti.site / password123</p>
               <p>Admin: admin@goti.site / admin12345</p>
             </>
           )}

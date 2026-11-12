@@ -1,51 +1,81 @@
 import Link from "next/link";
-import { AccountForm } from "@/components/AccountForm";
-import { AuthShell } from "@/components/AuthShell";
-import { signupDriver } from "@/lib/actions/auth";
-import { db } from "@/lib/db";
+import { ChauffeurSignupForm } from "@/components/driver/ChauffeurSignupForm";
+import { Icon } from "@/components/icons";
+import { Logo } from "@/components/Logo";
+import { Skyline } from "@/components/Skyline";
 
-export const dynamic = "force-dynamic";
+export const metadata = { title: "Join as a Chauffeur" };
 
-export const metadata = { title: "Join as a Shofer" };
-
-const FALLBACK_CITIES = [
-  { id: "cmw67cwt900008ujfvxoh81xt", nameEn: "Riyadh", nameAr: "الرياض" },
-  { id: "cmw67cxwn00348ujftif903vf", nameEn: "Jeddah", nameAr: "جدة" },
-  { id: "cmw67cy39003p8ujflvdki83t", nameEn: "Makkah", nameAr: "مكة المكرمة" },
-  { id: "cmw67cy7s00438ujfb46dpn3u", nameEn: "Madinah", nameAr: "المدينة المنورة" },
-  { id: "cmw67cybj004f8ujfezz1yaf0", nameEn: "Dammam", nameAr: "الدمام" },
+const REQUIREMENTS = [
+  "A Saudi mobile number (+966)",
+  "Saudi National ID or a valid Iqama",
+  "A valid Saudi driving licence",
+  "A car registered in Saudi Arabia, with insurance",
 ];
 
-export default async function JoinDriver() {
-  let cities: { id: string; nameEn: string; nameAr: string }[] = [];
-  try {
-    cities = await db.city.findMany({ where: { enabled: true }, orderBy: { nameEn: "asc" } });
-  } catch (e) {
-    console.error("Failed to load cities:", e);
-  }
+const NEXT_STEPS = ["Your car", "Photos & documents", "Your usual routes", "Review & submit"];
 
-  if (cities.length === 0) {
-    cities = FALLBACK_CITIES;
-  }
-
+/** Chauffeur sign-up: its own page (not the shared customer card). Saudi Arabia only, no city. */
+export default function JoinDriver() {
   return (
-    <AuthShell
-      title="Join as a Shofer"
-      tabs="driver"
-      step={<Link href="/login" className="flex min-h-11 items-center rounded-full px-4 text-sm font-semibold text-brand-700 transition-colors hover:bg-white/70">Log in</Link>}
-    >
-      <div className="mb-4 flex items-center gap-3">
-        <span className="sr-only">Step 1 of 5</span>
-        <ol aria-hidden className="grid flex-1 grid-cols-5 gap-1.5">
-          {[0, 1, 2, 3, 4].map((i) => (
-            <li key={i} className={`relative h-1.5 overflow-hidden rounded-full ${i === 0 ? "bg-brand-600" : "bg-line"}`}>
-              {i === 0 && <span className="auth-shimmer absolute inset-0" />}
-            </li>
-          ))}
-        </ol>
-        <span aria-hidden className="text-xs font-semibold tabular-nums text-brand-700">1/5</span>
+    <div className="relative isolate flex min-h-dvh flex-col overflow-hidden bg-sand-light/40">
+      <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-5 pt-5">
+        <Link href="/welcome" aria-label="Home">
+          <Logo />
+        </Link>
+        <Link href="/login?as=chauffeur" className="flex min-h-11 items-center rounded-full px-4 text-sm font-semibold text-brand-700 transition-colors hover:bg-white/70">
+          Log in
+        </Link>
+      </header>
+
+      <main className="relative z-10 mx-auto grid w-full max-w-5xl flex-1 gap-8 px-5 pb-48 pt-8 lg:grid-cols-[1fr_1.15fr] lg:gap-12">
+        <aside className="animate-fade-up lg:sticky lg:top-8 lg:self-start">
+          <p className="mb-3 inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-xs font-medium text-brand-700 ring-1 ring-line">
+            <Icon name="wheel" size={14} /> Chauffeur sign-up · step 1 of 5
+          </p>
+          <h1 className="text-3xl font-semibold leading-tight tracking-tight text-ink sm:text-4xl">Drive with Riyad Chauffeur</h1>
+          <p className="mt-3 text-base text-muted">
+            We take bookings across Saudi Arabia: inside Riyadh and between Riyadh, Dammam, Al Qassim, Makkah, Madinah and Jeddah. You don&apos;t pick a city: our
+            team assigns rides on the routes you drive.
+          </p>
+
+          <div className="mt-6 rounded-3xl bg-brand-900 p-5 text-white">
+            <p className="flex items-center gap-2 font-semibold">
+              <Icon name="flag" size={18} className="text-sand" /> Saudi Arabia only
+            </p>
+            <ul className="mt-3 space-y-2 text-sm text-white/85">
+              {REQUIREMENTS.map((r) => (
+                <li key={r} className="flex gap-2">
+                  <span aria-hidden className="text-sand">✓</span> {r}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <ol className="mt-6 hidden space-y-2 text-sm text-muted lg:block">
+            <li className="font-semibold text-brand-700">1. Your details (this page)</li>
+            {NEXT_STEPS.map((s, i) => (
+              <li key={s}>
+                {i + 2}. {s}
+              </li>
+            ))}
+          </ol>
+        </aside>
+
+        <div>
+          <ChauffeurSignupForm />
+          <p className="mt-5 text-center text-sm text-muted">
+            Already a chauffeur?{" "}
+            <Link href="/login?as=chauffeur" className="font-semibold text-brand-700 hover:underline">
+              Log in
+            </Link>
+          </p>
+        </div>
+      </main>
+
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 sm:h-48">
+        <Skyline className="h-full w-full" />
       </div>
-      <AccountForm action={signupDriver} cities={cities} submitLabel="Continue" />
-    </AuthShell>
+    </div>
   );
 }

@@ -23,9 +23,9 @@ export function RiderHome({
   firstName,
   active,
   recent,
-  minLeadMin,
   intercityMinLeadMin,
   riyadhMinLeadMin,
+  hourly,
 }: {
   firstName: string;
   active: Active;
@@ -33,6 +33,7 @@ export function RiderHome({
   minLeadMin: number;
   intercityMinLeadMin: number;
   riyadhMinLeadMin: number;
+  hourly: { minHours: number; maxHours: number };
 }) {
   const [hello] = useState(greeting);
   const busy = Boolean(active);
@@ -120,9 +121,10 @@ export function RiderHome({
 
         <section aria-labelledby="svc">
           <h2 id="svc" className="mb-3 text-lg font-semibold">Ride options</h2>
-          <div className="grid grid-cols-2 gap-3">
-            <ServiceTile href="/ride/book/district" icon="car" title="Instant Ride" sub={`Riyadh district to district · from ${leadLabel(riyadhMinLeadMin)}`} disabled={busy} />
-            <ServiceTile href="/ride/book" icon="clock" title="Book Ahead" sub={`In city ${leadLabel(minLeadMin)}+ · city to city ${leadLabel(intercityMinLeadMin)}+ ahead`} disabled={busy} />
+          <div className="grid grid-cols-3 gap-2.5">
+            <ServiceTile href="/ride/book/district" icon="car" title="Riyadh" sub={`From ${leadLabel(riyadhMinLeadMin)}`} disabled={busy} />
+            <ServiceTile href="/ride/book/hourly" icon="clock" title="Hourly" sub={`${hourly.minHours}–${hourly.maxHours} hours`} disabled={busy} />
+            <ServiceTile href="/ride/book" icon="route" title="City to city" sub={`${leadLabel(intercityMinLeadMin)}+ ahead`} disabled={busy} />
           </div>
         </section>
 
@@ -160,7 +162,7 @@ function ServiceTile({ href, icon, title, sub, disabled }: { href: string; icon:
       </span>
     </>
   );
-  const cls = "flex h-full flex-col gap-3 rounded-2xl bg-stone-100 p-4 text-left";
+  const cls = "flex h-full flex-col gap-3 rounded-2xl bg-stone-100 p-3.5 text-left";
   if (disabled) return <div className={`${cls} opacity-50`} aria-disabled="true">{body}</div>;
   return (
     <Link href={href} onClick={markFromHome} className={`press ${cls} transition hover:bg-stone-200`}>

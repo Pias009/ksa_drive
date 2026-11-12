@@ -4,23 +4,58 @@ import bcrypt from "bcryptjs";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { notifyAdmins } from "@/lib/dispatch";
 import { authUser, endSession, startSession } from "@/lib/auth";
 import { homeFor, type Role } from "@/lib/session";
+import { normalizePhone, phoneFromIdentifier } from "@/lib/phone";
 import { normalizeSaudiPhone } from "@/lib/utils";
+import { DRIVER_LANGUAGES } from "@/lib/constants";
 import { safe, type ActionState } from "@/lib/action-state";
 
-const accountSchema = z.object({
+const baseAccount = {
   name: z.string().trim().min(3, "Enter your full name."),
   email: z.string().trim().toLowerCase().email("Enter a valid email address."),
-  phone: z.string().transform((v, ctx) => {
-    const p = normalizeSaudiPhone(v);
-    if (!p) ctx.addIssue({ code: "custom", message: "Enter a Saudi mobile number like 05X XXX XXXX." });
-    return p ?? "";
-  }),
   password: z.string().min(8, "Password must be at least 8 characters."),
-  cityId: z.string().min(1, "Choose your city."),
   gender: z.enum(["MALE", "FEMALE"], { message: "Choose gender." }),
-});
+};
+
+/** Customers: any country; the mobile number must be valid for the chosen country's dial code. */
+const customerSchema = z
+  .object({
+    ...baseAccount,
+    country: z.string().length(2, "Choose your country."),
+    phone: z.string(),
+    cityId: z.string().min(1, "Choose the city you'll ride in."),
+  })
+  .transform((d, ctx) => {
+    const phone = normalizePhone(d.phone, d.country);
+    if (!phone) ctx.addIssue({ code: "custom", message: d.country === "SA" ? "Enter a Saudi mobile number like 05X XXX XXXX." : "Enter a valid mobile number for the country you chose." });
+    return { ...d, phone: phone ?? "" };
+  });
+
+const age = (birth: Date) => (Date.now() - birth.getTime()) / (365.25 * 24 * 3600_000);
+
+/** Chauffeurs: Saudi Arabia only (Saudi mobile, National ID or Iqama), no city. */
+const chauffeurSchema = z
+  .object({
+    ...baseAccount,
+    phone: z.string().transform((v, ctx) => {
+      const p = normalizeSaudiPhone(v);
+      if (!p) ctx.addIssue({ code: "custom", message: "Enter a Saudi mobile number like 05X XXX XXXX." });
+      return p ?? "";
+    }),
+    idType: z.enum(["CITIZEN", "RESIDENT"], { message: "Choose Saudi citizen or resident (Iqama)." }),
+    nationalId: z.string().trim().regex(/^\d{10}$/, "National ID / Iqama number must be 10 digits."),
+    birthDate: z.coerce.date({ message: "Enter your date of birth." }),
+    experienceYears: z.coerce.number().int().min(1, "Choose your driving experience.").max(60),
+    languages: z.array(z.enum(DRIVER_LANGUAGES)).min(1, "Choose at least one language you speak."),
+  })
+  .superRefine((d, ctx) => {
+    if (d.idType === "CITIZEN" && !d.nationalId.startsWith("1")) ctx.addIssue({ code: "custom", message: "A Saudi National ID starts with 1." });
+    if (d.idType === "RESIDENT" && !d.nationalId.startsWith("2")) ctx.addIssue({ code: "custom", message: "An Iqama number starts with 2." });
+    const a = age(d.birthDate);
+    if (Number.isNaN(a) || a < 18 || a > 80) ctx.addIssue({ code: "custom", message: "Chauffeurs must be at least 18 years old." });
+  });
 
 function firstError(e: z.ZodError) {
   return e.issues[0]?.message ?? "Please check the form.";
@@ -34,13 +69,13 @@ async function ensureUnique(email: string, phone: string) {
 }
 
 export async function signupPassenger(_: ActionState, fd: FormData): Promise<ActionState> {
-  const parsed = accountSchema.safeParse(Object.fromEntries(fd));
+  const parsed = customerSchema.safeParse(Object.fromEntries(fd));
   if (!parsed.success) return { error: firstError(parsed.error) };
   const res = await safe(async () => {
     const d = parsed.data;
     await ensureUnique(d.email, d.phone);
     const user = await db.user.create({
-      data: { role: "PASSENGER", name: d.name, email: d.email, phone: d.phone, passwordHash: await bcrypt.hash(d.password, 10), cityId: d.cityId, gender: d.gender },
+      data: { role: "PASSENGER", name: d.name, email: d.email, phone: d.phone, passwordHash: await bcrypt.hash(d.password, 10), cityId: d.cityId, country: d.country, gender: d.gender },
     });
     await startSession({ id: user.id, role: "PASSENGER" });
   });
@@ -49,15 +84,18 @@ export async function signupPassenger(_: ActionState, fd: FormData): Promise<Act
 }
 
 export async function signupDriver(_: ActionState, fd: FormData): Promise<ActionState> {
-  const parsed = accountSchema.safeParse(Object.fromEntries(fd));
+  const parsed = chauffeurSchema.safeParse({ ...Object.fromEntries(fd), languages: fd.getAll("languages") });
   if (!parsed.success) return { error: firstError(parsed.error) };
   const res = await safe(async () => {
     const d = parsed.data;
     await ensureUnique(d.email, d.phone);
     const user = await db.user.create({
       data: {
-        role: "DRIVER", name: d.name, email: d.email, phone: d.phone, passwordHash: await bcrypt.hash(d.password, 10), cityId: d.cityId, gender: d.gender,
-        driver: { create: {} },
+        role: "DRIVER", name: d.name, email: d.email, phone: d.phone, passwordHash: await bcrypt.hash(d.password, 10), country: "SA", gender: d.gender,
+        // no city: chauffeurs serve all of Saudi Arabia
+        driver: {
+          create: { idType: d.idType, nationalId: d.nationalId, birthDate: d.birthDate, experienceYears: d.experienceYears, languages: JSON.stringify(d.languages) },
+        },
       },
     });
     await startSession({ id: user.id, role: "DRIVER" });
@@ -71,7 +109,7 @@ export async function login(_: ActionState, fd: FormData): Promise<ActionState> 
   const password = String(fd.get("password") ?? "");
   const next = String(fd.get("next") ?? "");
   if (!id || !password) return { error: "Enter your email/phone and password." };
-  const phone = normalizeSaudiPhone(id);
+  const phone = phoneFromIdentifier(id);
   const user = await db.user.findFirst({ where: { OR: [{ email: id }, ...(phone ? [{ phone }] : [])] } });
   if (!user || !user.passwordHash || !(await bcrypt.compare(password, user.passwordHash))) {
     return { error: "Wrong email/phone or password." };
@@ -97,11 +135,11 @@ export async function completeProfile(_: ActionState, fd: FormData): Promise<Act
   const cityId = String(fd.get("cityId") ?? "");
   const gender = String(fd.get("gender") ?? "");
   if (!phone) return { error: "Enter a Saudi mobile number like 05X XXX XXXX." };
-  if (!cityId) return { error: "Choose your city." };
+  if (!cityId && user.role !== "DRIVER") return { error: "Choose your city." };
   if (gender !== "MALE" && gender !== "FEMALE") return { error: "Choose gender." };
   const taken = await db.user.findFirst({ where: { phone, NOT: { id: user.id } } });
   if (taken) return { error: "This phone number is already registered." };
-  await db.user.update({ where: { id: user.id }, data: { phone, cityId, gender } });
+  await db.user.update({ where: { id: user.id }, data: { phone, cityId: cityId || null, gender } });
   redirect(user.role === "DRIVER" ? "/driver/onboarding" : "/ride");
 }
 
@@ -121,11 +159,42 @@ export async function updateProfile(_: ActionState, fd: FormData): Promise<Actio
   return safe(async () => {
     const user = await authUser();
     const name = String(fd.get("name") ?? "").trim();
-    const phone = normalizeSaudiPhone(String(fd.get("phone") ?? ""));
-    const cityId = String(fd.get("cityId") ?? "") || user.cityId;
+    const raw = String(fd.get("phone") ?? "");
+    // numbers already in +E.164 form are read as-is; otherwise use the account's country (Saudi by default)
+    const phone = raw.trim().startsWith("+") ? phoneFromIdentifier(raw) : normalizePhone(raw, user.role === "DRIVER" ? "SA" : user.country ?? "SA");
+    const cityId = user.role === "DRIVER" ? user.cityId : String(fd.get("cityId") ?? "") || user.cityId;
     if (name.length < 3) throw new Error("Enter your full name.");
-    if (!phone) throw new Error("Enter a valid Saudi mobile number.");
+    if (!phone) throw new Error(user.role === "DRIVER" || (user.country ?? "SA") === "SA" ? "Enter a valid Saudi mobile number." : "Enter a valid mobile number.");
+    if (user.role === "DRIVER" && !phone.startsWith("+966")) throw new Error("Chauffeurs need a Saudi mobile number.");
+    const taken = await db.user.findFirst({ where: { phone, NOT: { id: user.id } } });
+    if (taken) throw new Error("This phone number is already registered.");
     await db.user.update({ where: { id: user.id }, data: { name, phone, cityId } });
     return { ok: "Profile updated." };
+  });
+}
+
+/**
+ * "Forgot password?": no email/SMS is sent. The admins get a notification linking to the user,
+ * reset the password from the admin panel and share the temporary one by phone.
+ * Always answers the same way so it can't be used to check who has an account.
+ */
+export async function requestPasswordReset(_: ActionState, fd: FormData): Promise<ActionState> {
+  return safe(async () => {
+    const id = String(fd.get("identifier") ?? "").trim().toLowerCase();
+    if (!id) throw new Error("Enter your email or mobile number.");
+    const phone = phoneFromIdentifier(id);
+    const user = await db.user.findFirst({
+      where: { OR: [{ email: id }, ...(phone ? [{ phone }] : [])], role: { in: ["PASSENGER", "DRIVER"] } },
+    });
+    if (user) {
+      const url = `/admin/users/${user.id}`;
+      // one request per account every 15 minutes is enough
+      const recent = await db.notification.findFirst({ where: { type: "PASSWORD_RESET", url, createdAt: { gt: new Date(Date.now() - 15 * 60_000) } } });
+      if (!recent) {
+        const who = user.role === "DRIVER" ? "Chauffeur" : "Customer";
+        await notifyAdmins("Password reset request", `${who} ${user.name} (${user.phone ?? user.email}) forgot their password. Reset it and call them with the temporary password.`, url, undefined, "PASSWORD_RESET");
+      }
+    }
+    return { ok: "Request sent. If an account matches, our team will call your mobile number with a temporary password." };
   });
 }

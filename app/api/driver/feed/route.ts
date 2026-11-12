@@ -19,7 +19,7 @@ export async function GET() {
   const rides = await db.ride.findMany({
     where: { driverId: user.id, status: { in: ["ASSIGNED", "ACCEPTED", "DRIVER_ARRIVED", "STARTED"] } },
     include: {
-      stops: { include: { place: true }, orderBy: { order: "asc" } },
+      stops: { include: { place: { include: { city: { select: { nameEn: true } } } } }, orderBy: { order: "asc" } },
       passenger: { select: { name: true, avgRating: true, ratingCount: true } },
       category: true,
     },
@@ -33,9 +33,11 @@ export async function GET() {
     status: r.status,
     tripType: r.tripType,
     scheduledAt: r.scheduledAt,
+    assignedAt: r.assignedAt,
     acceptBy: r.assignedAt ? new Date(r.assignedAt.getTime() + s.driverAcceptMin * 60_000) : null,
     stops: r.stops.map((x, i) => ({
       name: x.place.nameEn,
+      sub: [x.place.nameAr, x.place.city?.nameEn].filter(Boolean).join(" · ") || null,
       type: x.type,
       breakMinutes: x.breakMinutes,
       lat: i === 0 && r.pickupLat != null ? r.pickupLat : x.place.lat,

@@ -41,6 +41,7 @@ export default async function RidePage({ searchParams }: PageProps<"/ride">) {
       minLeadMin={settings.minLeadMin}
       intercityMinLeadMin={settings.intercityMinLeadMin}
       riyadhMinLeadMin={settings.riyadhMinLeadMin}
+      hourly={{ minHours: settings.hourlyMinHours, maxHours: settings.hourlyMaxHours }}
       recent={recent.slice(0, 8)}
       active={
         active

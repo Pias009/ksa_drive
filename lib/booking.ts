@@ -60,6 +60,7 @@ export async function getBookingConfig(user: { id: string; cityId: string | null
     minLeadMin: settings.minLeadMin,
     intercityMinLeadMin: settings.intercityMinLeadMin,
     riyadhMinLeadMin: settings.riyadhMinLeadMin,
+    hourly: { minHours: settings.hourlyMinHours, maxHours: settings.hourlyMaxHours, ratePerHour: settings.hourlyRate },
     districts,
     categories: categories.map((c) => ({ id: c.id, key: c.key, name: c.name, seats: c.minSeats, multiplier: c.multiplier })),
     services: services.map((s) => ({ key: s.key, label: s.label })),
@@ -75,7 +76,8 @@ export async function getRebookInit(userId: string, rideId: string): Promise<Boo
   });
   if (!r) return null;
   return {
-    tripType: r.tripType === "RIYADH_DISTRICT" ? "RIYADH_DISTRICT" : "STANDARD",
+    tripType: r.tripType === "RIYADH_DISTRICT" || r.tripType === "HOURLY" ? r.tripType : "STANDARD",
+    hours: r.tripType === "HOURLY" ? Math.round(r.minutes / 60) : undefined,
     places: r.stops.map((s) => toPlaceValue(s.place)),
     breaks: r.stops.map((s) => s.breakMinutes),
     seats: r.seats,

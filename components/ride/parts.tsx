@@ -86,9 +86,9 @@ type Timeline = { createdAt: string; assignedAt?: string | null; acceptedAt: str
 export function TimelineList({ t, status }: { t: Timeline; status: string }) {
   const rows: [string, string | null][] = [
     ["Booked", t.createdAt],
-    ["Shofer assigned by team", t.assignedAt ?? (t.acceptedAt ? t.acceptedAt : null)],
-    ["Shofer accepted", t.acceptedAt],
-    ["Shofer arrived (code sent)", t.arrivedAt],
+    ["Chauffeur assigned by team", t.assignedAt ?? (t.acceptedAt ? t.acceptedAt : null)],
+    ["Chauffeur accepted", t.acceptedAt],
+    ["Chauffeur arrived (code sent)", t.arrivedAt],
     ["Passenger verified, trip started", t.startedAt],
     ["Completed", t.completedAt],
   ];

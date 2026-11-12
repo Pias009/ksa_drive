@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrivalCard } from "@/components/ride/ArrivalCard";
+import { OfferCard, type Offer } from "@/components/driver/OfferCard";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
@@ -8,34 +8,13 @@ import { confirmSheet, toast } from "@/components/feedback/feedback";
 import { play } from "@/components/feedback/sound";
 import { PlaceInput, type PlaceValue } from "@/components/PlaceInput";
 import { Spinner } from "@/components/forms";
-import { Countdown, RouteList } from "@/components/ride/parts";
-import { MapView } from "@/components/map/MapView";
 import { usePoll } from "@/components/usePoll";
-import { Alert, btn, Card, EmptyState, inputCls } from "@/components/ui";
+import { Alert, btn, Card, EmptyState } from "@/components/ui";
 import { goOffline, goOnline } from "@/lib/actions/driver";
 import { respondAssignment } from "@/lib/actions/ride";
-import { cn, fmtDateTime, sar } from "@/lib/utils";
+import { fmtDateTime, sar } from "@/lib/utils";
 
-type Item = {
-  id: string;
-  status: string;
-  tripType: string;
-  scheduledAt: string | null;
-  acceptBy: string | null;
-  stops: { name: string; type: string; breakMinutes: number; lat: number; lng: number }[];
-  km: number;
-  minutes: number;
-  breakMinutes: number;
-  fare: number;
-  seats: number;
-  acRequired: boolean;
-  womenOnly: boolean;
-  category: string | null;
-  services: string[];
-  note: string | null;
-  arrival?: { mode: string; ref: string | null; at: string | null; info: string | null } | null;
-  passenger: { name: string; rating: number; ratingCount: number };
-};
+type Item = Offer & { status: string };
 type Feed = { availability: "OFFLINE" | "ONLINE" | "ON_TRIP"; currentArea: string | null; assignments: Item[]; upcoming: Item[]; active: Item[] };
 
 export function DriverDashboard({ name, cityId, initialArea, routes, car }: { name: string; cityId: string | null; initialArea: PlaceValue | null; routes: string[]; car: string }) {
@@ -143,7 +122,7 @@ export function DriverDashboard({ name, cityId, initialArea, routes, car }: { na
           <div className="space-y-3 px-4 py-4 sm:px-5 sm:py-5">
             <div>
               <p className="font-semibold">{changing ? "Where are you now?" : `You're offline, ${name}`}</p>
-              <p className="text-sm text-muted">Go active so the team can assign you rides. Best-rated active shofers get priority.</p>
+              <p className="text-sm text-muted">Go active so the team can assign you rides. Best-rated active chauffeurs get priority.</p>
             </div>
             <PlaceInput value={area} onChange={setArea} cityId={cityId} allowCreate={false} placeholder="Your current area, e.g. Olaya" dot="pickup" />
             <div className="grid gap-2 sm:flex sm:flex-wrap">
@@ -172,7 +151,7 @@ export function DriverDashboard({ name, cityId, initialArea, routes, car }: { na
         </div>
         {!data ? null : data.assignments.length === 0 ? (
           <EmptyState title="No new assignments" icon={<span className="text-3xl">🛣</span>}>
-            The team assigns bookings to active shofers. Keep this page open. You&apos;ll hear a ring and get a popup when a ride is assigned (turn sound on with the speaker button).
+            The team assigns bookings to active chauffeurs. Keep this page open. You&apos;ll hear a ring and get a popup when a ride is assigned (turn sound on with the speaker button).
           </EmptyState>
         ) : (
           <ul className="space-y-3">
@@ -208,83 +187,25 @@ export function DriverDashboard({ name, cityId, initialArea, routes, car }: { na
 
 function AssignmentCard({ it, onDone }: { it: Item; onDone: () => void }) {
   const router = useRouter();
-  const [declining, setDeclining] = useState(false);
-  const [reason, setReason] = useState("");
-  const [msg, setMsg] = useState<{ ok?: string; error?: string } | null>(null);
   const [pending, start] = useTransition();
 
-  const respond = (accept: boolean) =>
-    start(async () => {
-      const r = await respondAssignment(it.id, accept, reason);
-      setMsg(r);
-      if (r?.error) toast.error(r.error);
-      else if (accept) toast({ title: "Ride accepted", body: "Head to the pickup on time.", tone: "success" });
-      else toast({ title: "Ride declined", tone: "info", sound: "tap" });
-      if (r?.ok && accept) router.push(`/driver/ride/${it.id}`);
-      else onDone();
-    });
+  const respond = (accept: boolean, reason = "") =>
+    new Promise<void>((resolve) =>
+      start(async () => {
+        const r = await respondAssignment(it.id, accept, reason);
+        if (r?.error) toast.error(r.error);
+        else if (accept) toast({ title: "Ride accepted", body: "Head to the pickup on time.", tone: "success" });
+        else toast({ title: "Ride declined", tone: "info", sound: "tap" });
+        if (r?.ok && accept) router.push(`/driver/ride/${it.id}`);
+        else onDone();
+        resolve();
+      }),
+    );
 
-  async function decline() {
-    const ok = await confirmSheet({ title: "Decline this ride?", body: reason ? `Reason: ${reason}` : "The team will assign it to another shofer.", confirmLabel: "Decline", tone: "danger" });
-    if (ok) respond(false);
+  async function decline(reason: string) {
+    const ok = await confirmSheet({ title: "Decline this ride?", body: reason ? `Reason: ${reason}` : "The team will assign it to another chauffeur.", confirmLabel: "Decline", tone: "danger" });
+    if (ok) respond(false, reason);
   }
 
-  return (
-    <li className="animate-fade-up">
-      <Card className="p-4 ring-2 ring-violet-300">
-        <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
-          <span className="rounded-full bg-violet-600 px-2.5 py-0.5 font-semibold text-white">Assigned to you</span>
-          <span className="rounded-full bg-brand-50 px-2.5 py-0.5 font-semibold text-brand-800">🕒 Pickup {fmtDateTime(it.scheduledAt)}</span>
-          {it.tripType === "RIYADH_DISTRICT" && <span className="rounded-full bg-sand-light px-2.5 py-0.5 font-semibold text-brand-800">Riyadh district trip</span>}
-          {it.womenOnly && <span className="rounded-full bg-pink-100 px-2.5 py-0.5 font-semibold text-pink-800">Women-only</span>}
-          {it.acceptBy && <span className="ml-auto font-medium text-rose-600"><Countdown to={it.acceptBy} prefix="Respond in" /></span>}
-        </div>
-        <div className="relative -mx-4 mb-4">
-          <MapView
-            points={it.stops.map((s, i) => ({ lat: s.lat, lng: s.lng, kind: i === 0 ? "pickup" : i === it.stops.length - 1 ? "drop" : "stop", label: s.name }))}
-            route
-            stats
-            theme="light"
-            className="h-56"
-          />
-          <span className="pointer-events-none absolute left-3 top-3 z-[500] rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-brand-800 shadow">{sar(it.fare)}</span>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
-          <div>
-            <RouteList stops={it.stops.map((s, i) => ({ ...s, order: i }))} compact />
-            <p className="mt-3 text-xs text-muted">
-              {it.km} km · ~{it.minutes} min{it.breakMinutes ? ` · ${it.breakMinutes} min breaks` : ""} · {it.seats} seat{it.seats > 1 ? "s" : ""}
-              {it.acRequired ? " · AC" : ""}
-              {it.category ? ` · ${it.category}` : ""}
-              {it.services.length ? ` · ${it.services.join(", ")}` : ""}
-            </p>
-            <ArrivalCard arrival={it.arrival} className="mt-2" />
-            {it.note && <p className="mt-1.5 rounded-lg bg-cream px-2.5 py-1.5 text-xs text-muted">“{it.note}”</p>}
-            <p className="mt-1.5 text-xs text-muted">{it.passenger.name} · {it.passenger.ratingCount ? `★ ${it.passenger.rating.toFixed(1)}` : "new passenger"}</p>
-          </div>
-          <div className="text-left sm:text-right">
-            <p className="text-xs text-muted">Fare (cash)</p>
-            <p className="text-3xl font-semibold text-brand-700">{sar(it.fare)}</p>
-          </div>
-        </div>
-        {msg?.error && <div className="mt-3"><Alert>{msg.error}</Alert></div>}
-        <div className="mt-4 border-t border-line pt-3">
-          {declining ? (
-            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-              <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (e.g. too far, car issue)" className={cn(inputCls, "col-span-2 sm:flex-1")} />
-              <button disabled={pending} onClick={decline} className={btn("danger")}>Decline</button>
-              <button onClick={() => setDeclining(false)} className={btn("ghost")}>Back</button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 gap-2">
-              <button disabled={pending} onClick={() => respond(true)} className={btn("primary", "lg")}>
-                {pending ? <Spinner /> : "✓"} Accept ride
-              </button>
-              <button onClick={() => setDeclining(true)} className={btn("secondary", "lg")}>Decline</button>
-            </div>
-          )}
-        </div>
-      </Card>
-    </li>
-  );
+  return <OfferCard it={it} pending={pending} onAccept={() => respond(true)} onDecline={decline} />;
 }

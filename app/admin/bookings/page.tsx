@@ -2,7 +2,7 @@ import Link from "next/link";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import { Card, EmptyState, PageTitle, StatusPill } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
-import { RIDE_STATUS_LABEL, RIDE_STATUS_TONE } from "@/lib/constants";
+import { RIDE_STATUS_LABEL, RIDE_STATUS_TONE, tripLabel } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { sweepStale } from "@/lib/dispatch";
 import { getSettings } from "@/lib/settings";
@@ -52,9 +52,9 @@ export default async function BookingsQueue() {
               {r.stops.length > 2 && <span className="text-muted"> · +{r.stops.length - 2} stop(s)</span>}
             </p>
             <p className="text-xs text-muted">
-              {r.tripType === "RIYADH_DISTRICT" ? "Riyadh district · " : `${r.city.nameEn} · `}
+              {`${tripLabel(r.tripType, r.minutes) ?? r.city.nameEn} · `}
               {r.passenger.name} · {r.km} km · {r.seats} seat(s){r.acRequired ? " · AC" : ""}{r.womenOnly ? " · women-only" : ""} · booked {timeAgo(r.createdAt)}
-              {r.driver ? ` · shofer ${r.driver.name}` : ""}
+              {r.driver ? ` · chauffeur ${r.driver.name}` : ""}
             </p>
           </div>
           <span className="font-semibold">{sar(r.finalFare ?? r.offeredFare)}</span>
@@ -69,23 +69,23 @@ export default async function BookingsQueue() {
       <LiveRefresh seconds={8} />
       <PageTitle
         title="Bookings"
-        sub={`Every booking comes here first. Assign the best-rated active shofer; they have ${s.driverAcceptMin} min to accept. ${online} shofers active now.`}
+        sub={`Every booking comes here first. Assign the best-rated active chauffeur; they have ${s.driverAcceptMin} min to accept. ${online} chauffeurs active now.`}
       />
 
       <section>
         <h2 className="mb-2 flex items-center gap-2 font-semibold">
-          Waiting for a shofer <span className="rounded-full bg-amber-100 px-2 text-sm text-amber-900">{waiting.length}</span>
+          Waiting for a chauffeur <span className="rounded-full bg-amber-100 px-2 text-sm text-amber-900">{waiting.length}</span>
         </h2>
         {waiting.length === 0 ? (
-          <EmptyState title="All bookings have a shofer 🎉" />
+          <EmptyState title="All bookings have a chauffeur 🎉" />
         ) : (
-          <ul className="space-y-2">{waiting.map((r) => row(r, <span className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white">Assign shofer →</span>))}</ul>
+          <ul className="space-y-2">{waiting.map((r) => row(r, <span className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white">Assign chauffeur →</span>))}</ul>
         )}
       </section>
 
       <section>
         <h2 className="mb-2 flex items-center gap-2 font-semibold">
-          Assigned · waiting for shofer to accept <span className="rounded-full bg-violet-100 px-2 text-sm text-violet-900">{assigned.length}</span>
+          Assigned · waiting for chauffeur to accept <span className="rounded-full bg-violet-100 px-2 text-sm text-violet-900">{assigned.length}</span>
         </h2>
         {assigned.length === 0 ? (
           <p className="text-sm text-muted">None.</p>

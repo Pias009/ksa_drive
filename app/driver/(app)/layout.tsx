@@ -3,16 +3,14 @@ import { AppShell } from "@/components/AppShell";
 import { requireDriver } from "@/lib/auth";
 
 const NAV = [
-  { href: "/driver", label: "Drive", icon: "car" },
-  { href: "/driver/routes", label: "Routes", icon: "route" },
-  { href: "/driver/earnings", label: "Earnings", icon: "wallet" },
-  { href: "/driver/history", label: "Trips", icon: "receipt" },
-  { href: "/driver/profile", label: "Profile", icon: "user" },
+  { href: "/driver", label: "Offers", icon: "list" },
+  { href: "/driver/history", label: "Rides", icon: "car" },
+  { href: "/driver/profile", label: "You", icon: "user" },
 ];
 
 export default async function DriverLayout({ children }: { children: React.ReactNode }) {
   const user = await requireDriver();
-  if (!user.phone || !user.cityId) redirect("/onboarding");
+  if (!user.phone) redirect("/onboarding"); // chauffeurs have no city: they serve all of Saudi Arabia
   if (user.role !== "ADMIN" && user.role !== "SUPER_ADMIN") {
     const v = user.driver?.verification ?? "DRAFT";
     if (v === "DRAFT") redirect("/driver/onboarding");

@@ -34,7 +34,7 @@ async function notifyAdminsNewDriver(profileId: string, resubmitted = false) {
     admins.map((a) => ({
       userId: a.id,
       type: "DRIVER_SUBMITTED",
-      title: resubmitted ? "Shofer updated documents" : "New shofer awaiting verification",
+      title: resubmitted ? "Chauffeur updated documents" : "New chauffeur awaiting verification",
       body: `${profile?.user.name} · ${profile?.carMake ?? ""} ${profile?.carModel ?? ""} · ${profile?.plateNumber ?? ""}`,
       url: `/admin/verification/${profileId}`,
     })),
@@ -76,7 +76,7 @@ export async function saveCar(_: ActionState, fd: FormData): Promise<ActionState
   });
   if (res?.error) return res;
   if (fd.get("next")) redirect(String(fd.get("next")));
-  revalidatePath("/driver/profile");
+  revalidatePath("/driver/profile", "layout"); // the You tab and the edit page
   return { ok: "Car details saved." };
 }
 

@@ -14,13 +14,16 @@ export function ProfileForms({ user, cities }: { user: { name: string; phone: st
         <ActionForm action={updateProfile} className="space-y-3">
           <Field label="Email"><input value={user.email} disabled className={inputCls} /></Field>
           <Field label="Full name"><input name="name" defaultValue={user.name} required className={inputCls} /></Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Mobile"><input name="phone" defaultValue={user.phone} required className={inputCls} /></Field>
-            <Field label="City">
-              <select name="cityId" defaultValue={user.cityId} className={inputCls}>
-                {cities.map((c) => <option key={c.id} value={c.id}>{c.nameEn}</option>)}
-              </select>
-            </Field>
+          <div className={cities.length ? "grid grid-cols-2 gap-3" : ""}>
+            <Field label="Mobile"><input name="phone" type="tel" defaultValue={user.phone} required className={inputCls} /></Field>
+            {/* chauffeurs serve all of Saudi Arabia, so they get no city field */}
+            {cities.length > 0 && (
+              <Field label="City">
+                <select name="cityId" defaultValue={user.cityId} className={inputCls}>
+                  {cities.map((c) => <option key={c.id} value={c.id}>{c.nameEn}</option>)}
+                </select>
+              </Field>
+            )}
           </div>
           <SubmitButton>Save</SubmitButton>
         </ActionForm>

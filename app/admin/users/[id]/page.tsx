@@ -40,7 +40,7 @@ export default async function AdminUser({ params }: PageProps<"/admin/users/[id]
       <Link href="/admin/users" className="text-sm text-muted hover:text-ink">← Users</Link>
       <PageTitle
         title={u.name}
-        sub={`${isDriver ? "Shofer" : u.role === "PASSENGER" ? "Passenger" : "Admin"} · ${u.city?.nameEn ?? "no city"} · joined ${fmtDate(u.createdAt)}`}
+        sub={`${isDriver ? "Chauffeur" : u.role === "PASSENGER" ? "Passenger" : "Admin"} · ${u.city?.nameEn ?? "no city"} · joined ${fmtDate(u.createdAt)}`}
         action={<span className={cn("rounded-full px-3 py-1 text-sm font-semibold", u.status === "ACTIVE" ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800")}>{u.status.toLowerCase()}</span>}
       />
       <div className="grid gap-5 lg:grid-cols-[1fr_340px]">
@@ -52,7 +52,7 @@ export default async function AdminUser({ params }: PageProps<"/admin/users/[id]
           </div>
           <div>
             <p className="mb-2 font-semibold">Recent trips</p>
-            <RideTable rides={rides.map((r) => ({ ...r, other: isDriver ? r.passenger.name : r.driver?.name ?? null }))} hrefBase="/admin/rides" otherLabel={isDriver ? "Passenger" : "Shofer"} />
+            <RideTable rides={rides.map((r) => ({ ...r, other: isDriver ? r.passenger.name : r.driver?.name ?? null }))} hrefBase="/admin/rides" otherLabel={isDriver ? "Passenger" : "Chauffeur"} />
           </div>
           {u.reportsAgainst.length > 0 && (
             <Card className="p-5">
@@ -82,7 +82,7 @@ export default async function AdminUser({ params }: PageProps<"/admin/users/[id]
               <div className="flex justify-between"><dt className="text-muted">Gender</dt><dd>{u.gender?.toLowerCase() ?? "—"}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">Login</dt><dd>{u.googleId ? "Google" : ""}{u.googleId && u.passwordHash ? " + " : ""}{u.passwordHash ? "Password" : ""}</dd></div>
             </dl>
-            {u.driver && <Link href={`/admin/verification/${u.driver.id}`} className="mt-3 block text-sm font-medium text-brand-700 underline">Shofer documents & car →</Link>}
+            {u.driver && <Link href={`/admin/verification/${u.driver.id}`} className="mt-3 block text-sm font-medium text-brand-700 underline">Chauffeur documents & car →</Link>}
           </Card>
           {canModerate && (
             <Card className="space-y-2 p-5">

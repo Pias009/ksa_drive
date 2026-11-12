@@ -1,5 +1,5 @@
 export const BRAND = {
-  name: "goti.site",
+  name: "goti",
   tagline: "Ride together across the Kingdom",
   supportEmail: "support@goti.site",
   supportPhone: "+966 9200 00000",
@@ -25,10 +25,10 @@ export const DOC_LABEL: Record<string, string> = Object.fromEntries(
 );
 
 export const RIDE_STATUS_LABEL: Record<string, string> = {
-  OPEN: "Waiting for shofer assignment",
-  ASSIGNED: "Shofer assigned · confirming",
-  ACCEPTED: "Shofer confirmed",
-  DRIVER_ARRIVED: "Shofer arrived",
+  OPEN: "Waiting for chauffeur assignment",
+  ASSIGNED: "Chauffeur assigned · confirming",
+  ACCEPTED: "Chauffeur confirmed",
+  DRIVER_ARRIVED: "Chauffeur arrived",
   STARTED: "On trip",
   COMPLETED: "Completed",
   CANCELLED: "Cancelled",
@@ -73,7 +73,7 @@ export const PLACE_KINDS = [
 
 export const REPORT_CATEGORIES = [
   "Safety concern",
-  "Shofer behaviour",
+  "Chauffeur behaviour",
   "Passenger behaviour",
   "Fare dispute",
   "Car condition",
@@ -85,3 +85,22 @@ export const ACTIVE_RIDE_STATUSES = ["OPEN", "ASSIGNED", "ACCEPTED", "DRIVER_ARR
 
 /** Quick pickup options for Riyadh district-to-district trips (minutes from now). */
 export const RIYADH_QUICK_MINUTES = [10, 20, 30];
+
+/** Languages a chauffeur can say they speak at sign-up. */
+export const DRIVER_LANGUAGES = ["Arabic", "English", "Urdu", "Hindi", "Bengali", "Filipino", "Indonesian", "Other"] as const;
+
+/** Driving-experience choices at chauffeur sign-up (value = lower bound in years). */
+export const DRIVER_EXPERIENCE = [
+  { value: 1, label: "1 year" },
+  { value: 2, label: "2 years" },
+  { value: 3, label: "3–5 years" },
+  { value: 6, label: "6–10 years" },
+  { value: 11, label: "More than 10 years" },
+] as const;
+
+/** Short label for the special trip types ("Riyadh district trip", "Hourly · 4 h"); null for a normal trip. */
+export function tripLabel(tripType: string, minutes?: number | null): string | null {
+  if (tripType === "RIYADH_DISTRICT") return "Riyadh district trip";
+  if (tripType === "HOURLY") return `Hourly · ${Math.round((minutes ?? 0) / 60)} h`;
+  return null;
+}

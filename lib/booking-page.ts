@@ -5,10 +5,10 @@ import { requirePassenger } from "@/lib/auth";
 import { getActiveRide, getBookingConfig, getDestinationInit, getPinInit, getRebookInit } from "@/lib/booking";
 import { unratedRide } from "@/lib/ride-rules";
 
-export const BOOK_PATH: Record<TripType, string> = { STANDARD: "/ride/book", RIYADH_DISTRICT: "/ride/book/district" };
+export const BOOK_PATH: Record<TripType, string> = { STANDARD: "/ride/book", RIYADH_DISTRICT: "/ride/book/district", HOURLY: "/ride/book/hourly" };
 
 /**
- * Shared loader for the two booking pages. Each page has one trip type; a rebook or
+ * Shared loader for the three booking pages (Riyadh ride, hourly, city to city). Each page has one trip type; a rebook or
  * destination link meant for the other type is redirected to the right page.
  */
 export async function loadBookingPage(sp: Record<string, string | string[] | undefined>, tripType: TripType) {

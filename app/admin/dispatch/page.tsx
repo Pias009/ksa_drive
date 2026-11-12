@@ -17,12 +17,21 @@ const GROUPS = [
     ],
   },
   {
-    title: "Assigning shofers",
-    desc: "Every booking comes to the admin panel first. Admins assign a shofer; the shofer accepts or declines.",
+    title: "Hourly chauffeur",
+    desc: "Passengers book a car and chauffeur by the hour from one pickup place.",
     fields: [
-      ["driverAcceptMin", "Shofer must accept within (minutes)", "After this the booking returns to the queue"],
-      ["routeRadiusKm", "Route match radius (km)", "Shofer's saved route counts as a match if pickup and drop-off are this close"],
-      ["nearKm", "“Near pickup” radius (km)", "Shown as a badge in shofer suggestions"],
+      ["hourlyRate", "Rate per hour (SAR, before VAT)", "Multiplied by the car type (Economy / SUV / Premium); VAT and the fare range apply as for trips"],
+      ["hourlyMinHours", "Shortest booking (hours)", "Passengers choose from this many hours"],
+      ["hourlyMaxHours", "Longest booking (hours)", "Up to this many hours"],
+    ],
+  },
+  {
+    title: "Assigning chauffeurs",
+    desc: "Every booking comes to the admin panel first. Admins assign a chauffeur; the chauffeur accepts or declines.",
+    fields: [
+      ["driverAcceptMin", "Chauffeur must accept within (minutes)", "After this the booking returns to the queue"],
+      ["routeRadiusKm", "Route match radius (km)", "Chauffeur's saved route counts as a match if pickup and drop-off are this close"],
+      ["nearKm", "“Near pickup” radius (km)", "Shown as a badge in chauffeur suggestions"],
     ],
   },
   {
@@ -31,7 +40,7 @@ const GROUPS = [
     fields: [
       ["maxDestinations", "Max destinations per trip", ""],
       ["codeMaxAttempts", "Pickup code attempts", "Wrong tries before the code locks"],
-      ["offlineAfterMin", "Auto-offline after (minutes)", "Shofers who close the app go offline"],
+      ["offlineAfterMin", "Auto-offline after (minutes)", "Chauffeurs who close the app go offline"],
     ],
   },
 ] as const;
@@ -41,7 +50,7 @@ export default async function DispatchPage() {
   const s = await getSettings();
   return (
     <div className="max-w-3xl">
-      <PageTitle title="Booking rules" sub="Booking lead times and how shofers are assigned." />
+      <PageTitle title="Booking rules" sub="Booking lead times and how chauffeurs are assigned." />
       <ActionForm action={saveDispatch} className="space-y-5">
         {GROUPS.map((g) => (
           <Card key={g.title} className="p-5">
@@ -59,7 +68,7 @@ export default async function DispatchPage() {
         <Card className="bg-brand-50 p-4 text-sm text-brand-900 ring-brand-100">
           <b>How it works:</b> passengers book instant rides (Riyadh district to district) at least {s.riyadhMinLeadMin} min ahead, other trips inside a city {s.minLeadMin} min ahead,
           and trips between cities {s.intercityMinLeadMin} min ahead. The booking appears under
-          “Bookings”. The admin assigns a shofer (active shofers first, best rating first). The shofer has {s.driverAcceptMin} min to accept; if not, the booking returns to the queue.
+          “Bookings”. The admin assigns a chauffeur (active chauffeurs first, best rating first). The chauffeur has {s.driverAcceptMin} min to accept; if not, the booking returns to the queue.
           After the ride the passenger must rate it before booking again.
         </Card>
         <SubmitButton size="lg">Save rules</SubmitButton>

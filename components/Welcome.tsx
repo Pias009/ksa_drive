@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Logo } from "@/components/Logo";
 import { Skyline } from "@/components/Skyline";
-import { BRAND } from "@/lib/constants";
 import { getUser } from "@/lib/auth";
 import { homeFor, type Role } from "@/lib/session";
 import { getSettings } from "@/lib/settings";
@@ -22,7 +21,7 @@ export async function Welcome() {
             href={homeFor(user.role as Role)}
             className="rounded-full bg-brand-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-brand-700"
           >
-            Go to {user.role === "ADMIN" || user.role === "SUPER_ADMIN" ? "Admin" : user.role === "DRIVER" ? "Shofer Portal" : "Rides"} →
+            Go to {user.role === "ADMIN" || user.role === "SUPER_ADMIN" ? "Admin" : user.role === "DRIVER" ? "Chauffeur Portal" : "Rides"} →
           </Link>
         ) : (
           <Link href="/login" className="rounded-full px-4 py-2 text-sm font-medium text-brand-700 hover:bg-brand-50">
@@ -36,12 +35,7 @@ export async function Welcome() {
           <p className="mb-3 inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-xs font-medium text-brand-700 ring-1 ring-line">
             <span className="size-1.5 rounded-full bg-emerald-500" /> Ride sharing across Saudi Arabia
           </p>
-          <h1 className="text-4xl font-semibold leading-[1.08] tracking-tight text-ink sm:text-5xl">
-            Your trip, your fare.
-            <br />
-            <span className="text-brand-600">Best-rated shofers.</span>
-          </h1>
-          <p className="mt-4 text-base text-muted sm:text-lg">{BRAND.tagline}. Instant rides inside Riyadh from {settings.riyadhMinLeadMin} minutes ahead, other trips in a city 1 hour ahead, and city to city 1 day ahead. Our team assigns the best-rated verified shofer.</p>
+          <h1 className="text-4xl font-semibold leading-[1.08] tracking-tight text-ink sm:text-5xl">Riyad Chauffeur.</h1>
 
           {showInstant && (
             <Link
@@ -66,15 +60,15 @@ export async function Welcome() {
 
         <div className="mt-10 grid gap-4 sm:grid-cols-2">
           <JoinCard
-            href="/join/passenger"
-            title="Join as a Passenger"
-            points={["Riyadh district to district from 10 min ahead", "Set your fare within a fair range, up to 5 stops", "Best-rated verified shofer, pickup code safety"]}
+            href="/login?as=customer"
+            title="Join as a Customer"
+            points={["Riyadh district to district from 10 min ahead", "Set your fare within a fair range, up to 5 stops", "Best-rated verified chauffeur, pickup code safety"]}
             icon={<PersonIcon />}
             primary
           />
           <JoinCard
-            href="/join/driver"
-            title="Join as a Shofer"
+            href="/login?as=chauffeur"
+            title="Join as a Chauffeur"
             points={["Get rides assigned on the routes you drive", "Accept or decline each assigned ride", "Top ratings get top priority"]}
             icon={<WheelIcon />}
           />
@@ -87,14 +81,23 @@ export async function Welcome() {
               Open dashboard →
             </Link>
           </p>
-        ) : (
-          <p className="mt-6 text-sm text-muted">
-            Already have an account?{" "}
-            <Link href="/login" className="font-semibold text-brand-700 underline-offset-4 hover:underline">
-              Log in
-            </Link>
-          </p>
-        )}
+        ) : null}
+
+        <section aria-labelledby="admin-panel" className="mt-6 flex flex-wrap items-center gap-4 rounded-3xl bg-brand-900 p-5 text-white sm:max-w-md">
+          <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-sand">
+            <Icon name="lock" size={22} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 id="admin-panel" className="font-semibold">Admin Panel</h2>
+            <p className="text-sm text-white/70">For our team only: bookings, chauffeurs and settings.</p>
+          </div>
+          <Link
+            href={user && (user.role === "ADMIN" || user.role === "SUPER_ADMIN") ? "/admin" : "/login?admin=1"}
+            className="rounded-full bg-sand px-4 py-2 text-sm font-semibold text-brand-900 transition hover:bg-white"
+          >
+            Open →
+          </Link>
+        </section>
       </main>
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-44 sm:h-56">

@@ -41,7 +41,7 @@ export async function RatingSummary({ userId, title = "Rating from passengers", 
           })}
         </ul>
       </div>
-      {showPriorityNote && <p className="mt-4 rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-800">Best-rated active shofers get priority when the team assigns new bookings.</p>}
+      {showPriorityNote && <p className="mt-4 rounded-lg bg-brand-50 px-3 py-2 text-xs text-brand-800">Best-rated active chauffeurs get priority when the team assigns new bookings.</p>}
       {recent.length > 0 && (
         <ul className="mt-4 space-y-2 border-t border-line pt-4">
           {recent.map((r) => (

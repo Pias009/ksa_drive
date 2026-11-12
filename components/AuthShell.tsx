@@ -30,7 +30,7 @@ export function AuthShell({
     <div className="relative isolate flex min-h-dvh flex-col overflow-hidden">
       <Backdrop />
       <header className="mx-auto flex w-full max-w-md items-center justify-between px-5 pt-5">
-        <Link href="/welcome" aria-label="goti.site home">
+        <Link href="/welcome" aria-label="goti home">
           <Logo />
         </Link>
         {step}
@@ -52,7 +52,7 @@ export function AuthShell({
 function RoleTabs({ active }: { active: Role }) {
   const items: { role: Role; href: string; label: string; icon: "user" | "wheel" }[] = [
     { role: "passenger", href: "/join/passenger", label: "Passenger", icon: "user" },
-    { role: "driver", href: "/join/driver", label: "Shofer", icon: "wheel" },
+    { role: "driver", href: "/join/driver", label: "Chauffeur", icon: "wheel" },
   ];
   return (
     <nav aria-label="Account type" className="animate-fade-up relative mb-4 grid grid-cols-2 rounded-2xl bg-white/70 p-1.5 shadow-sm ring-1 ring-line backdrop-blur">

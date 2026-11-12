@@ -20,7 +20,7 @@ export function ArrivalForm({ value, onChange, minAt }: { value: ArrivalValue | 
     <fieldset className="rounded-2xl bg-stone-100 p-4">
       <legend className="sr-only">Arriving by</legend>
       <p className="text-sm font-medium">Coming from a flight, train, bus or boat?</p>
-      <p className="mt-0.5 text-xs text-black/55">Optional. Your shofer will meet you at arrivals.</p>
+      <p className="mt-0.5 text-xs text-black/55">Optional. Your chauffeur will meet you at arrivals.</p>
 
       <div className="mt-3 grid grid-cols-4 gap-2" role="radiogroup" aria-label="Arriving by">
         {ARRIVAL_MODES.map((o) => {

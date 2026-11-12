@@ -9,7 +9,8 @@ import { authUser } from "@/lib/auth";
 import { normalizePlaceName } from "@/lib/geo";
 import { audit, notify, notifyMany } from "@/lib/notify";
 import { rankDriversForRide } from "@/lib/dispatch";
-import { DEFAULT_SETTINGS, getSettings, saveSettings } from "@/lib/settings";
+import { DEFAULT_SETTINGS, getFareConfig, getSettings, saveSettings } from "@/lib/settings";
+import { splitFare } from "@/lib/fare";
 import { fmtDateTime, normalizeSaudiPhone, sar } from "@/lib/utils";
 import { safe, type ActionState } from "@/lib/action-state";
 
@@ -43,7 +44,7 @@ export async function rejectDriver(profileId: string, _: ActionState, fd: FormDa
   return safe(async () => {
     const me = await admin();
     const reason = String(fd.get("reason") ?? "").trim();
-    if (reason.length < 5) throw new Error("Write a reason the shofer can act on.");
+    if (reason.length < 5) throw new Error("Write a reason the chauffeur can act on.");
     const p = await db.driverProfile.update({
       where: { id: profileId },
       data: { verification: "REJECTED", rejectReason: reason, availability: "OFFLINE" },
@@ -52,7 +53,7 @@ export async function rejectDriver(profileId: string, _: ActionState, fd: FormDa
     await notify({ userId: p.userId, type: "DRIVER_REJECTED", title: "Changes needed on your documents", body: reason, url: "/driver/pending" });
     await audit(me.id, "REJECT_DRIVER", "driver", profileId, reason);
     revalidatePath("/admin", "layout");
-    return { ok: "Shofer notified." };
+    return { ok: "Chauffeur notified." };
   });
 }
 
@@ -109,7 +110,7 @@ export async function adminCancelRide(rideId: string, _: ActionState, fd: FormDa
     if (ride.driverId && (ride.status === "DRIVER_ARRIVED" || ride.status === "STARTED")) {
       await db.driverProfile.update({ where: { userId: ride.driverId }, data: { availability: "ONLINE" } });
     }
-    const msg = { rideId, type: "ADMIN_CANCELLED", title: "Ride cancelled by goti.site support", body: reason };
+    const msg = { rideId, type: "ADMIN_CANCELLED", title: "Ride cancelled by goti support", body: reason };
     await notifyMany([{ ...msg, userId: ride.passengerId, url: `/ride/${rideId}` }, ...(ride.driverId ? [{ ...msg, userId: ride.driverId, url: "/driver" }] : [])]);
     await audit(me.id, "CANCEL_RIDE", "ride", rideId, reason);
     revalidatePath(`/admin/rides/${rideId}`);
@@ -127,10 +128,10 @@ export async function assignDriver(rideId: string, driverUserId: string, note?: 
     const ride = await db.ride.findUnique({ where: { id: rideId }, include: { stops: { include: { place: true }, orderBy: { order: "asc" } } } });
     if (!ride) throw new Error("Booking not found.");
     if (!["OPEN", "ASSIGNED", "ACCEPTED"].includes(ride.status)) throw new Error("This booking can't be assigned now.");
-    if (ride.driverId === driverUserId && ride.status !== "OPEN") throw new Error("This shofer is already assigned.");
+    if (ride.driverId === driverUserId && ride.status !== "OPEN") throw new Error("This chauffeur is already assigned.");
     const ranked = await rankDriversForRide(rideId);
     const pick = ranked.find((d) => d.userId === driverUserId);
-    if (!pick) throw new Error("Shofer not found in this city.");
+    if (!pick) throw new Error("Chauffeur not found in this city.");
     if (pick.ineligible) throw new Error(`Can't assign: ${pick.ineligible}.`);
 
     const now = new Date();
@@ -152,13 +153,59 @@ export async function assignDriver(rideId: string, driverUserId: string, note?: 
       url: `/driver/ride/${rideId}`,
     });
     if (previous && previous !== driverUserId) {
-      await notify({ userId: previous, rideId, type: "ASSIGNMENT_REMOVED", title: "Ride re-assigned", body: `${from} → ${to} was given to another shofer by the team.`, url: "/driver" });
+      await notify({ userId: previous, rideId, type: "ASSIGNMENT_REMOVED", title: "Ride re-assigned", body: `${from} → ${to} was given to another chauffeur by the team.`, url: "/driver" });
     }
-    await notify({ userId: ride.passengerId, rideId, type: "DRIVER_ASSIGNED", title: "Shofer assigned", body: `${pick.name} has been assigned. Waiting for their confirmation.`, url: `/ride/${rideId}` });
+    await notify({ userId: ride.passengerId, rideId, type: "DRIVER_ASSIGNED", title: "Chauffeur assigned", body: `${pick.name} has been assigned. Waiting for their confirmation.`, url: `/ride/${rideId}` });
     await audit(me.id, previous ? "REASSIGN_DRIVER" : "ASSIGN_DRIVER", "ride", rideId, `${pick.name} (★ ${pick.rating.toFixed(1)}, ${pick.availability})`);
     revalidatePath("/admin/bookings");
     revalidatePath(`/admin/bookings/${rideId}`);
-    return { ok: `Assigned to ${pick.name}. Waiting for the shofer to accept.` };
+    return { ok: `Assigned to ${pick.name}. Waiting for the chauffeur to accept.` };
+  });
+}
+
+/**
+ * Admin sets the trip price (any amount, not limited to the passenger's range).
+ * Once a chauffeur has accepted, VAT/commission follow the new price; on a completed trip the
+ * chauffeur's earnings are corrected by the difference. Passenger and chauffeur are notified.
+ */
+export async function setRideFare(rideId: string, _: ActionState, fd: FormData): Promise<ActionState> {
+  return safe(async () => {
+    const me = await admin();
+    const fare = Math.round(num(fd, "fare"));
+    const reason = String(fd.get("reason") ?? "").trim().slice(0, 200);
+    if (fare < 1 || fare > 100_000) throw new Error("Enter a price between 1 and 100,000 SAR.");
+    const ride = await db.ride.findUnique({ where: { id: rideId }, include: { stops: { include: { place: true }, orderBy: { order: "asc" } } } });
+    if (!ride) throw new Error("Trip not found.");
+    if (ride.status === "CANCELLED" || ride.status === "EXPIRED") throw new Error("This trip is closed, so its price can't change.");
+    const old = ride.finalFare ?? ride.offeredFare;
+    if (fare === old) return { ok: "Price unchanged." };
+
+    // accepted / started / completed trips already have a final fare and a VAT/commission split
+    const accepted = ride.finalFare != null;
+    const cfg = accepted ? await getFareConfig(ride.cityId) : null;
+    const split = cfg ? splitFare(fare, cfg.vatOn, cfg.commissionPct) : null;
+    const oldEarning = (ride.finalFare ?? 0) - ride.vat - ride.commission;
+    await db.$transaction([
+      db.ride.update({
+        where: { id: rideId },
+        data: { offeredFare: fare, ...(split ? { finalFare: fare, vat: split.vat, commission: split.commission } : {}) },
+      }),
+      ...(ride.status === "COMPLETED" && ride.driverId && split
+        ? [db.driverProfile.update({ where: { userId: ride.driverId }, data: { earningsTotal: { increment: split.driverEarning - oldEarning } } })]
+        : []),
+    ]);
+
+    const route = `${ride.stops[0]?.place.nameEn} → ${ride.stops[ride.stops.length - 1]?.place.nameEn}`;
+    const body = `${route}: ${sar(old)} → ${sar(fare)}${reason ? ` · ${reason}` : ""}`;
+    await notifyMany([
+      { userId: ride.passengerId, rideId, type: "FARE_CHANGED", title: "Trip price updated", body, url: `/ride/${rideId}` },
+      ...(ride.driverId ? [{ userId: ride.driverId, rideId, type: "FARE_CHANGED", title: "Trip price updated", body, url: `/driver/ride/${rideId}` }] : []),
+    ]);
+    await audit(me.id, "UPDATE_FARE", "ride", rideId, `${old} → ${fare}${reason ? ` (${reason})` : ""}`);
+    revalidatePath(`/admin/bookings/${rideId}`);
+    revalidatePath(`/admin/rides/${rideId}`);
+    revalidatePath("/admin/bookings");
+    return { ok: `Price set to ${sar(fare)}. Passenger${ride.driverId ? " and chauffeur" : ""} notified.` };
   });
 }
 
@@ -175,7 +222,7 @@ export async function unassignDriver(rideId: string): Promise<ActionState> {
     await notify({ userId: ride.driverId, rideId, type: "ASSIGNMENT_REMOVED", title: "Ride removed", body: "The team removed you from this ride.", url: "/driver" });
     await audit(me.id, "UNASSIGN_DRIVER", "ride", rideId);
     revalidatePath(`/admin/bookings/${rideId}`);
-    return { ok: "Shofer removed. Booking is back in the queue." };
+    return { ok: "Chauffeur removed. Booking is back in the queue." };
   });
 }
 
@@ -381,6 +428,8 @@ export async function saveDispatch(_: ActionState, fd: FormData): Promise<Action
     if (values.maxDestinations < 1 || values.maxDestinations > 10) throw new Error("Max destinations must be 1–10.");
     if (values.riyadhMinLeadMin > values.minLeadMin) throw new Error("Instant ride minimum should not be longer than the in-city minimum.");
     if (values.minLeadMin > values.intercityMinLeadMin) throw new Error("In-city minimum should not be longer than the intercity minimum.");
+    if (values.hourlyRate <= 0) throw new Error("Hourly rate must be more than 0.");
+    if (values.hourlyMinHours < 1 || values.hourlyMaxHours > 24 || values.hourlyMinHours > values.hourlyMaxHours) throw new Error("Hourly bookings: shortest 1+ hours, longest up to 24, shortest ≤ longest.");
     await saveSettings(values);
     await audit(me.id, "UPDATE_DISPATCH", "settings", null, JSON.stringify(values));
     revalidatePath("/admin/dispatch");

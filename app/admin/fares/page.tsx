@@ -24,7 +24,7 @@ export default async function AdminFares({ searchParams }: PageProps<"/admin/far
 
   return (
     <div className="space-y-5">
-      <PageTitle title="Fares & traffic" sub="The passenger's fare must stay between the min and max, which are calculated from these rates. Shofers' offers must stay inside the same range." />
+      <PageTitle title="Fares & traffic" sub="The passenger's fare must stay between the min and max, which are calculated from these rates. Chauffeurs' offers must stay inside the same range." />
 
       <div className="flex flex-wrap gap-2">
         <Link href="?" className={cn("rounded-full px-3 py-1.5 text-sm ring-1", !city ? "bg-brand-600 text-white ring-brand-600" : "bg-white ring-line")}>Global default</Link>

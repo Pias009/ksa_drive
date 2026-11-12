@@ -1,8 +1,8 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { computeFare, type FareQuote } from "@/lib/fare";
+import { computeFare, computeHourly, type FareQuote } from "@/lib/fare";
 import { haversineKm, pathKm } from "@/lib/geo";
-import { getFareConfig, getTraffic, ratesOf } from "@/lib/settings";
+import { getFareConfig, getSettings, getTraffic, ratesOf } from "@/lib/settings";
 
 export type QuoteRequest = {
   placeIds: string[]; // pickup, ...destinations in order
@@ -11,6 +11,8 @@ export type QuoteRequest = {
   at?: Date | null;
   /** Exact pickup from the passenger's GPS (must be near the pickup place). */
   pickupPoint?: { lat: number; lng: number } | null;
+  /** Hourly chauffeur: hours booked (then only the pickup place is needed). */
+  hours?: number | null;
 };
 
 export type QuoteResult = FareQuote & {
@@ -19,9 +21,13 @@ export type QuoteResult = FareQuote & {
   minutes: number;
   breakMinutes: number;
   destinations: number;
+  /** Hourly chauffeur only. */
+  hours?: number;
+  ratePerHour?: number;
 };
 
 export async function quoteTrip(req: QuoteRequest): Promise<QuoteResult> {
+  if (req.hours) return quoteHourly(req, req.hours);
   if (req.placeIds.length < 2) throw new Error("Choose pickup and at least one destination.");
   const places = await db.place.findMany({ where: { id: { in: req.placeIds } } });
   const ordered = req.placeIds.map((id) => {
@@ -56,4 +62,23 @@ export async function quoteTrip(req: QuoteRequest): Promise<QuoteResult> {
     trafficLabel: traffic.label,
   });
   return { ...fare, cityId, km, minutes, breakMinutes, destinations };
+}
+
+/** Hourly chauffeur: the car and driver are booked for a number of hours from one pickup place; no route to price. */
+async function quoteHourly(req: QuoteRequest, hours: number): Promise<QuoteResult> {
+  if (req.placeIds.length < 1) throw new Error("Choose a pickup place.");
+  const s = await getSettings();
+  if (!Number.isInteger(hours) || hours < s.hourlyMinHours || hours > s.hourlyMaxHours) {
+    throw new Error(`Hourly bookings are ${s.hourlyMinHours}–${s.hourlyMaxHours} hours.`);
+  }
+  const pickup = await db.place.findUnique({ where: { id: req.placeIds[0] } });
+  if (!pickup) throw new Error("Unknown place.");
+  const cfg = await getFareConfig(pickup.cityId);
+  let categoryMult = 1;
+  if (req.categoryId) {
+    const cat = await db.carCategory.findUnique({ where: { id: req.categoryId } });
+    if (cat) categoryMult = cat.multiplier;
+  }
+  const fare = computeHourly(ratesOf(cfg), { hours, ratePerHour: s.hourlyRate, categoryMult });
+  return { ...fare, cityId: pickup.cityId, km: 0, minutes: hours * 60, breakMinutes: 0, destinations: 0, hours, ratePerHour: s.hourlyRate };
 }

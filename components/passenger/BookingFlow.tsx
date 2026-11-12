@@ -18,13 +18,15 @@ import { arrivalMode, BREAK_OPTIONS, RIYADH_QUICK_MINUTES } from "@/lib/constant
 import type { FareQuote } from "@/lib/fare";
 import { cn, leadLabel, sar } from "@/lib/utils";
 
-export type TripType = "RIYADH_DISTRICT" | "STANDARD";
+export type TripType = "RIYADH_DISTRICT" | "STANDARD" | "HOURLY";
 type Quote = FareQuote & { km: number; minutes: number; breakMinutes: number; destinations: number; cityId: string };
 type Dest = { key: number; place: PlaceValue | null; breakMin: number };
 type When = { kind: "in"; minutes: number } | { kind: "at"; value: string };
 
 export type BookingInit = {
   tripType?: TripType;
+  /** hourly chauffeur: hours booked */
+  hours?: number;
   places?: PlaceValue[];
   breaks?: number[];
   seats?: number;
@@ -45,6 +47,7 @@ export type BookingConfig = {
   minLeadMin: number;
   intercityMinLeadMin: number;
   riyadhMinLeadMin: number;
+  hourly: { minHours: number; maxHours: number; ratePerHour: number };
   districts: District[];
   categories: { id: string; key: string; name: string; seats: number; multiplier: number }[];
   services: { key: string; label: string }[];
@@ -127,9 +130,15 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
   const [note, setNote] = useState("");
   const [showOptions, setShowOptions] = useState(false);
   const isDistrict = tripType === "RIYADH_DISTRICT";
+  const isHourly = tripType === "HOURLY";
+  const hourChoices = useMemo(() => {
+    const { minHours, maxHours } = cfg.hourly;
+    return [minHours, 2, 3, 4, 5, 6, 8, 10, 12, maxHours].filter((h, i, a) => h >= minHours && h <= maxHours && a.indexOf(h) === i).sort((a, b) => a - b);
+  }, [cfg.hourly]);
+  const [hours, setHours] = useState(() => (init.hours && init.hours >= cfg.hourly.minHours && init.hours <= cfg.hourly.maxHours ? init.hours : cfg.hourly.minHours));
   const quick = useMemo(() => RIYADH_QUICK_MINUTES.filter((m) => m >= cfg.riyadhMinLeadMin), [cfg.riyadhMinLeadMin]);
   const cityIds = new Set([pickup?.cityId, ...dests.map((d) => d.place?.cityId)].filter(Boolean));
-  const intercity = !isDistrict && cityIds.size > 1;
+  const intercity = !isDistrict && !isHourly && cityIds.size > 1;
   const minLead = isDistrict ? cfg.riyadhMinLeadMin : intercity ? cfg.intercityMinLeadMin : cfg.minLeadMin;
   const [when, setWhen] = useState<When>({ kind: "in", minutes: isDistrict ? quick[0] ?? cfg.riyadhMinLeadMin : cfg.minLeadMin });
   const [quote, setQuote] = useState<Quote | null>(null);
@@ -148,9 +157,9 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
     };
   }, []);
 
-  const allSet = Boolean(pickup && dests.every((d) => d.place));
-  const placeIds = useMemo(() => [pickup?.id, ...dests.map((d) => d.place?.id)].filter(Boolean) as string[], [pickup, dests]);
-  const breaks = useMemo(() => [0, ...dests.map((d, i) => (i === dests.length - 1 ? 0 : d.breakMin))], [dests]);
+  const allSet = Boolean(pickup && (isHourly || dests.every((d) => d.place)));
+  const placeIds = useMemo(() => (isHourly ? [pickup?.id] : [pickup?.id, ...dests.map((d) => d.place?.id)]).filter(Boolean) as string[], [pickup, dests, isHourly]);
+  const breaks = useMemo(() => (isHourly ? [0] : [0, ...dests.map((d, i) => (i === dests.length - 1 ? 0 : d.breakMin))]), [dests, isHourly]);
   const pickupIso = useMemo(() => {
     if (when.kind === "at") return when.value ? new Date(when.value).toISOString() : null;
     return new Date(Math.ceil((now + when.minutes * 60_000) / 60_000) * 60_000).toISOString();
@@ -164,7 +173,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
         const res = await fetch("/api/fare/quote", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ placeIds, breaks, categoryId, at: pickupIso, pickupPoint: pin }),
+          body: JSON.stringify({ placeIds, breaks, categoryId, at: pickupIso, pickupPoint: pin, hours: isHourly ? hours : undefined }),
           signal: ctrl.signal,
         });
         const data = await res.json();
@@ -182,7 +191,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [step, allSet, placeIds, breaks, categoryId, pickupIso, pin]);
+  }, [step, allSet, placeIds, breaks, categoryId, pickupIso, pin, isHourly, hours]);
 
   /** Arrival details change; a new arrival time moves pickup to arrival + buffer when that's allowed. */
   function setArrival(v: ArrivalValue | null) {
@@ -209,11 +218,11 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
     const pts: MapPoint[] = [];
     const pk = pin ?? (pickup?.lat != null ? { lat: pickup.lat, lng: pickup.lng! } : null);
     if (pk) pts.push({ ...pk, kind: "pickup", label: pickup?.nameEn ?? "Pickup" });
-    dests.forEach((d, i) => {
+    if (!isHourly) dests.forEach((d, i) => {
       if (d.place?.lat != null) pts.push({ lat: d.place.lat, lng: d.place.lng!, kind: i === dests.length - 1 ? "drop" : "stop", label: d.place.nameEn });
     });
     return pts;
-  }, [pickup, dests, pin]);
+  }, [pickup, dests, pin, isHourly]);
 
   const fail = (m: string) => {
     setError(m);
@@ -227,7 +236,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
       if (!when.value) return fail("Choose a pickup time.");
       if ((new Date(when.value).getTime() - Date.now()) / 60_000 < minLead - 1) return fail(`Pickup must be at least ${leadLabel(minLead)} from now.`);
     }
-    if (arrival && !arrival.ref.trim()) return fail(`Add your ${arrivalMode(arrival.mode)?.refLabel.toLowerCase()} so the shofer can find you.`);
+    if (arrival && !arrival.ref.trim()) return fail(`Add your ${arrivalMode(arrival.mode)?.refLabel.toLowerCase()} so the chauffeur can find you.`);
     if (arrival?.at && pickupIso && new Date(arrival.at).getTime() > new Date(pickupIso).getTime()) return fail("Pickup time must be after your arrival time.");
     const whenText = when.kind === "in" ? `in ${when.minutes >= 60 ? `${when.minutes / 60} hr` : `${when.minutes} min`}` : new Date(when.value).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
     const ok = await confirmSheet({
@@ -235,10 +244,10 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
       icon: "car",
       body: (
         <span className="block space-y-0.5">
-          <span className="block truncate">{pickup?.nameEn} → {dests[dests.length - 1]?.place?.nameEn}</span>
+          <span className="block truncate">{isHourly ? `${pickup?.nameEn} · ${hours} hours with your chauffeur` : `${pickup?.nameEn} → ${dests[dests.length - 1]?.place?.nameEn}`}</span>
           <span className="block">Pickup {whenText} · {cfg.categories.find((c) => c.id === categoryId)?.name ?? "Any car"} · cash</span>
           {arrival && <span className="block">Arriving by {arrivalMode(arrival.mode)?.label.toLowerCase()} {arrival.ref}{arrival.info ? ` · ${arrival.info}` : ""}</span>}
-          <span className="block pt-1 text-xs opacity-80">Our team will assign the best-rated shofer and notify you.</span>
+          <span className="block pt-1 text-xs opacity-80">Our team will assign the best-rated chauffeur and notify you.</span>
         </span>
       ),
       confirmLabel: "Book now",
@@ -248,6 +257,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
     start(async () => {
       const res = await createRide({
         tripType,
+        hours: isHourly ? hours : undefined,
         placeIds,
         breaks,
         offeredFare: fare,
@@ -265,7 +275,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
       });
       if (res?.error) fail(res.error);
       else if (res?.data?.rideId) {
-        toast({ title: "Ride booked!", body: "We'll notify you when a shofer is assigned.", tone: "success" });
+        toast({ title: "Ride booked!", body: "We'll notify you when a chauffeur is assigned.", tone: "success" });
         router.push(`/ride/${res.data.rideId}`);
       }
     });
@@ -292,7 +302,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
           <Icon name="arrowLeft" size={22} />
         </button>
         <div className="flex-1 text-center">
-          <h1 className="text-lg font-semibold leading-tight">{step === "review" ? "Review & book" : isDistrict ? "Instant ride" : "Book ahead"}</h1>
+          <h1 className="text-lg font-semibold leading-tight">{step === "review" ? "Review & book" : isDistrict ? "Ride in Riyadh" : isHourly ? "Hourly chauffeur" : "City to city"}</h1>
           <div className="mx-auto mt-1.5 flex w-16 gap-1" aria-hidden="true">
             <span className="h-1 flex-1 rounded-full bg-black" />
             <span className={cn("h-1 flex-1 rounded-full transition-colors duration-300", step === "review" ? "bg-black" : "bg-black/20")} />
@@ -303,17 +313,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
 
       {step === "where" ? (
         <div key="where" className="otg-step no-scrollbar mx-auto flex w-full max-w-xl flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-32">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <Link
-              href={isDistrict ? "/ride/book" : "/ride/book/district"}
-              replace
-              className="press flex h-11 items-center gap-1.5 rounded-full bg-stone-200 px-4 text-sm font-medium text-black focus-visible:ring-2 focus-visible:ring-[#12807F]"
-            >
-              <Icon name={isDistrict ? "clock" : "car"} size={16} />
-              {isDistrict ? `Other trip? Book ahead (${leadLabel(cfg.minLeadMin)}+)` : `Instant ride in Riyadh? From ${leadLabel(cfg.riyadhMinLeadMin)}`}
-              <Icon name="chevronRight" size={14} className="text-black/50" />
-            </Link>
-          </div>
+          <ModeTabs active={tripType} riyadhLead={cfg.riyadhMinLeadMin} />
 
           <div className="space-y-2.5">
             {isDistrict ? (
@@ -334,7 +334,25 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
               </button>
             )}
 
-            {dests.map((d, i) => {
+            {isHourly && (
+              <div className="pt-3">
+                <p className="mb-2 flex items-center gap-2 text-sm text-black/60"><Icon name="clock" size={16} /> How long?</p>
+                <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Hours">
+                  {hourChoices.map((h) => (
+                    <button
+                      key={h}
+                      role="radio"
+                      aria-checked={hours === h}
+                      onClick={() => { play("tap"); setHours(h); }}
+                      className={cn("press flex h-14 flex-col items-center justify-center rounded-2xl text-base font-semibold transition-colors", hours === h ? "bg-black text-white" : "bg-stone-100 text-black hover:bg-stone-200")}
+                    >
+                      {h}<span className={cn("text-[11px] font-medium", hours === h ? "text-white/70" : "text-black/50")}>hours</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {!isHourly && dests.map((d, i) => {
               const last = i === dests.length - 1;
               const label = last ? "Destination" : `Stop ${i + 1}`;
               return (
@@ -365,7 +383,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
                 </div>
               );
             })}
-            {dests.length < cfg.maxDestinations && (
+            {!isHourly && dests.length < cfg.maxDestinations && (
               <button onClick={() => { play("tap"); setDests([...dests, { key: keySeq++, place: null, breakMin: 0 }]); }} className="flex min-h-11 items-center gap-2 px-1 text-sm font-medium text-black/80">
                 <Icon name="plus" size={16} /> Add stop
               </button>
@@ -387,7 +405,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
               </ul>
             </>
           )}
-          {!isDistrict && <p className="mt-6 text-xs text-black/40">Book ahead: at least {leadLabel(cfg.minLeadMin)} before pickup inside a city, {leadLabel(cfg.intercityMinLeadMin)} for city to city trips.</p>}
+          {tripType === "STANDARD" && <p className="mt-6 text-xs text-black/40">Book ahead: at least {leadLabel(cfg.minLeadMin)} before pickup inside a city, {leadLabel(cfg.intercityMinLeadMin)} for city to city trips.</p>}
         </div>
       ) : (
         <div key="review" className="otg-step no-scrollbar mx-auto flex w-full max-w-xl flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-32">
@@ -395,7 +413,10 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
 
           <div className="mt-4 space-y-1 rounded-2xl bg-stone-100 px-4 py-3 text-sm">
             <p className="flex items-center gap-3"><span className="size-2.5 rounded-full bg-emerald-500" /><span className="truncate">{pickup?.nameEn}</span>{pin && <span className="shrink-0 text-xs text-emerald-700">· exact pin</span>}</p>
-            {dests.map((d, i) => (
+            {isHourly && (
+              <p className="flex items-center gap-3"><Icon name="clock" size={14} className="text-black/60" /><span>{hours} hours with your chauffeur</span></p>
+            )}
+            {!isHourly && dests.map((d, i) => (
               <p key={d.key} className="flex items-center gap-3">
                 <span className={cn("size-2.5 rounded-full", i === dests.length - 1 ? "bg-[#12807F]" : "bg-amber-500")} />
                 <span className="truncate">{d.place?.nameEn}</span>
@@ -452,7 +473,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
                 {cfg.isFemale && <Chip on={womenOnly} onClick={() => setWomenOnly(!womenOnly)}>Women-only</Chip>}
                 {cfg.services.map((s) => <Chip key={s.key} on={svc.includes(s.key)} onClick={() => setSvc(svc.includes(s.key) ? svc.filter((x) => x !== s.key) : [...svc, s.key])}>{s.label}</Chip>)}
               </div>
-              <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="Note for shofer" className="h-12 w-full rounded-xl bg-stone-200 px-3 text-black outline-none placeholder:text-black/40" />
+              <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="Note for chauffeur" className="h-12 w-full rounded-xl bg-stone-200 px-3 text-black outline-none placeholder:text-black/40" />
             </div>
           )}
 
@@ -472,7 +493,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
                   <button onClick={() => { play("tap"); setFare(Math.min(quote.max, fare + step5)); }} disabled={fare >= quote.max} className="press size-12 rounded-full bg-stone-200 text-2xl disabled:opacity-40" aria-label="Raise fare">+</button>
                 </div>
                 <input type="range" min={quote.min} max={quote.max} value={fare} onChange={(e) => setFare(Number(e.target.value))} className="mt-4 h-8 w-full accent-black" aria-label="Fare" />
-                <p className="mt-1 text-center text-xs text-black/40">{quote.km} km · cash</p>
+                <p className="mt-1 text-center text-xs text-black/40">{isHourly ? `${hours} h` : `${quote.km} km`} · cash</p>
               </>
             )}
           </div>
@@ -517,5 +538,40 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
     <button onClick={onClick} aria-pressed={on} className={cn("press h-10 rounded-full px-4 text-sm font-medium", on ? "bg-black text-white" : "bg-stone-200 text-black")}>
       {children}
     </button>
+  );
+}
+
+const MODES: { type: TripType; href: string; label: string; icon: "car" | "clock" | "route" }[] = [
+  { type: "RIYADH_DISTRICT", href: "/ride/book/district", label: "Riyadh", icon: "car" },
+  { type: "HOURLY", href: "/ride/book/hourly", label: "Hourly", icon: "clock" },
+  { type: "STANDARD", href: "/ride/book", label: "City to city", icon: "route" },
+];
+
+/** The three ways to book: a ride inside Riyadh, a chauffeur by the hour, or a trip between cities. */
+function ModeTabs({ active, riyadhLead }: { active: TripType; riyadhLead: number }) {
+  return (
+    <nav aria-label="Ride type" className="mb-4 grid grid-cols-3 gap-1 rounded-2xl bg-stone-100 p-1">
+      {MODES.map((m) => {
+        const on = m.type === active;
+        return (
+          <Link
+            key={m.type}
+            href={m.href}
+            replace
+            aria-current={on ? "page" : undefined}
+            className={cn(
+              "press relative flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[13px] font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-[#12807F]",
+              on ? "bg-black text-white shadow-md" : "text-black/60 hover:bg-white hover:text-black",
+            )}
+          >
+            <Icon name={m.icon} size={19} strokeWidth={on ? 2.1 : 1.8} />
+            {m.label}
+            {m.type === "RIYADH_DISTRICT" && (
+              <span className={cn("absolute right-1.5 top-1.5 rounded-full px-1.5 text-[10px] font-bold leading-4", on ? "bg-emerald-400 text-black" : "bg-emerald-100 text-emerald-800")}>{riyadhLead}m</span>
+            )}
+          </Link>
+        );
+      })}
+    </nav>
   );
 }

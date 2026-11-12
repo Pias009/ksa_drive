@@ -9,7 +9,7 @@ export type CarOption = { id: string; key: string; name: string; seats: number; 
 const BLURB: Record<string, string> = {
   economy: "Everyday rides, best price",
   suv: "More room for family & bags",
-  premium: "Top cars, top-rated shofers",
+  premium: "Top cars, top-rated chauffeurs",
 };
 
 /**

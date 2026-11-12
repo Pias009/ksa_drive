@@ -4,17 +4,18 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionButton } from "@/components/admin/ActionButton";
 import { DriverPicker } from "@/components/admin/DriverPicker";
+import { FareEditor } from "@/components/admin/FareEditor";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import { MapView } from "@/components/map/MapView";
 import { Card, PageTitle, StatusPill } from "@/components/ui";
 import { unassignDriver } from "@/lib/actions/admin";
 import { requireAdmin } from "@/lib/auth";
-import { RIDE_STATUS_LABEL, RIDE_STATUS_TONE } from "@/lib/constants";
+import { RIDE_STATUS_LABEL, RIDE_STATUS_TONE, tripLabel } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { rankDriversForRide } from "@/lib/dispatch";
 import { cn, fmtDateTime, parseJSON, sar } from "@/lib/utils";
 
-export const metadata = { title: "Assign shofer" };
+export const metadata = { title: "Assign chauffeur" };
 
 export default async function AssignBooking({ params }: PageProps<"/admin/bookings/[id]">) {
   await requireAdmin();
@@ -42,7 +43,7 @@ export default async function AssignBooking({ params }: PageProps<"/admin/bookin
       <Link href="/admin/bookings" className="text-sm text-muted hover:text-ink">← Bookings</Link>
       <PageTitle
         title={`${r.stops[0]?.place.nameEn} → ${r.stops[r.stops.length - 1]?.place.nameEn}`}
-        sub={<>Pickup <b>{fmtDateTime(r.scheduledAt)}</b> · {r.tripType === "RIYADH_DISTRICT" ? "Riyadh district trip" : `${r.city.nameEn} trip`} · <Link href={`/admin/rides/${r.id}`} className="text-brand-700 underline">full ride details</Link></>}
+        sub={<>Pickup <b>{fmtDateTime(r.scheduledAt)}</b> · {tripLabel(r.tripType, r.minutes) ?? `${r.city.nameEn} trip`} · <Link href={`/admin/rides/${r.id}`} className="text-brand-700 underline">full ride details</Link></>}
         action={<StatusPill status={r.status} label={RIDE_STATUS_LABEL[r.status]} tone={RIDE_STATUS_TONE[r.status]} />}
       />
 
@@ -89,7 +90,6 @@ export default async function AssignBooking({ params }: PageProps<"/admin/bookin
             <dl className="mt-4 space-y-1 border-t border-line pt-3 text-sm">
               <div className="flex justify-between"><dt className="text-muted">Passenger</dt><dd><Link href={`/admin/users/${r.passengerId}`} className="hover:underline">{r.passenger.name}</Link></dd></div>
               <div className="flex justify-between"><dt className="text-muted">Phone</dt><dd>{r.passenger.phone}</dd></div>
-              <div className="flex justify-between"><dt className="text-muted">Fare</dt><dd className="font-semibold">{sar(r.offeredFare)} <span className="text-xs font-normal text-muted">({sar(r.minFare)}–{sar(r.maxFare)})</span></dd></div>
               <div className="flex justify-between"><dt className="text-muted">Distance</dt><dd>{r.km} km · ~{r.minutes} min</dd></div>
               <div className="flex justify-between"><dt className="text-muted">Needs</dt><dd className="text-right">{r.seats} seat(s) · {r.category?.name ?? "any car"} · {r.acRequired ? "AC" : "AC optional"}{r.womenOnly ? " · women-only" : ""}</dd></div>
               {svc.length > 0 && <div className="flex justify-between"><dt className="text-muted">Services</dt><dd className="text-right">{svc.join(", ")}</dd></div>}
@@ -99,12 +99,17 @@ export default async function AssignBooking({ params }: PageProps<"/admin/bookin
             {r.pickupNote && <p className="mt-2 text-xs"><b>Pickup:</b> {r.pickupNote}</p>}
           </Card>
 
+          <Card className="p-5">
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">Trip price</p>
+            <FareEditor rideId={r.id} fare={r.finalFare ?? r.offeredFare} min={r.minFare} max={r.maxFare} recommended={r.recommendedFare} locked={["CANCELLED", "EXPIRED"].includes(r.status)} />
+          </Card>
+
           {r.driver && ["ASSIGNED", "ACCEPTED"].includes(r.status) && (
             <Card className="space-y-2 p-5">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted">Current shofer</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted">Current chauffeur</p>
               <p className="font-semibold">{r.driver.name} <span className="text-sm font-normal text-amber-600">★ {r.driver.avgRating.toFixed(1)}</span></p>
               <p className="text-sm text-muted">{r.status === "ASSIGNED" ? `Waiting for acceptance (sent ${fmtDateTime(r.assignedAt)})` : `Accepted ${fmtDateTime(r.acceptedAt)}`}</p>
-              <ActionButton action={unassignDriver.bind(null, r.id)} variant="ghost" confirm="Remove this shofer?">Remove shofer</ActionButton>
+              <ActionButton action={unassignDriver.bind(null, r.id)} variant="ghost" confirm="Remove this chauffeur?">Remove chauffeur</ActionButton>
             </Card>
           )}
 

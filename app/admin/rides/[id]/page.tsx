@@ -2,13 +2,14 @@ import { ArrivalCard } from "@/components/ride/ArrivalCard";
 import { arrivalView } from "@/lib/ride-view";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { FareEditor } from "@/components/admin/FareEditor";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import { MapView } from "@/components/map/MapView";
 import { Avatar, Card, inputCls, PageTitle, StatusPill } from "@/components/ui";
 import { adminCancelRide } from "@/lib/actions/admin";
 import { requireAdmin } from "@/lib/auth";
-import { RIDE_STATUS_LABEL, RIDE_STATUS_TONE } from "@/lib/constants";
+import { RIDE_STATUS_LABEL, RIDE_STATUS_TONE, tripLabel } from "@/lib/constants";
 import { db } from "@/lib/db";
 import type { FareQuote } from "@/lib/fare";
 import { cn, fmtDateTime, parseJSON, sar } from "@/lib/utils";
@@ -40,9 +41,9 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
 
   const timeline: [string, Date | null][] = [
     ["Booked", r.createdAt],
-    ["Shofer assigned by admin", r.assignedAt],
-    ["Shofer accepted (contacts shared)", r.acceptedAt],
-    ["Shofer tapped Pickup (code sent)", r.arrivedAt],
+    ["Chauffeur assigned by admin", r.assignedAt],
+    ["Chauffeur accepted (contacts shared)", r.acceptedAt],
+    ["Chauffeur tapped Pickup (code sent)", r.arrivedAt],
     ["Code verified, trip started", r.startedAt],
     ["Completed", r.completedAt],
     ...(r.cancelledAt ? ([[`Cancelled by ${r.cancelledBy?.toLowerCase() ?? "?"}`, r.cancelledAt]] as [string, Date][]) : []),
@@ -54,7 +55,7 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
       <Link href="/admin/rides" className="text-sm text-muted hover:text-ink">← All rides</Link>
       <PageTitle
         title={`${r.stops[0]?.place.nameEn} → ${r.stops[r.stops.length - 1]?.place.nameEn}`}
-        sub={<>Ride <span className="font-mono">{r.id}</span> · {r.tripType === "RIYADH_DISTRICT" ? "Riyadh district trip" : r.city.nameEn} · booked {fmtDateTime(r.createdAt)} · pickup <b>{fmtDateTime(r.scheduledAt)}</b></>}
+        sub={<>Ride <span className="font-mono">{r.id}</span> · {tripLabel(r.tripType, r.minutes) ?? r.city.nameEn} · booked {fmtDateTime(r.createdAt)} · pickup <b>{fmtDateTime(r.scheduledAt)}</b></>}
         action={<StatusPill status={r.status} label={RIDE_STATUS_LABEL[r.status]} tone={RIDE_STATUS_TONE[r.status]} />}
       />
 
@@ -63,9 +64,9 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
           <div className="grid gap-4 sm:grid-cols-2">
             <PersonCard title="Passenger" user={r.passenger} />
             {r.driver ? (
-              <PersonCard title="Shofer" user={r.driver} extra={`${r.driver.driver?.carMake ?? ""} ${r.driver.driver?.carModel ?? ""} · ${r.driver.driver?.plateNumber ?? ""} · ${r.driver.driver?.category?.name ?? ""}`} href={r.driver.driver ? `/admin/verification/${r.driver.driver.id}` : undefined} />
+              <PersonCard title="Chauffeur" user={r.driver} extra={`${r.driver.driver?.carMake ?? ""} ${r.driver.driver?.carModel ?? ""} · ${r.driver.driver?.plateNumber ?? ""} · ${r.driver.driver?.category?.name ?? ""}`} href={r.driver.driver ? `/admin/verification/${r.driver.driver.id}` : undefined} />
             ) : (
-              <Card className="flex items-center justify-center p-4 text-sm text-muted">No shofer assigned</Card>
+              <Card className="flex items-center justify-center p-4 text-sm text-muted">No chauffeur assigned</Card>
             )}
           </div>
 
@@ -113,11 +114,11 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
 
           <Card className="overflow-x-auto">
             <div className="flex items-center justify-between px-5 pt-4">
-              <p className="font-semibold">Shofer assignments ({r.assignments.length})</p>
-              {["OPEN", "ASSIGNED", "ACCEPTED"].includes(r.status) && <Link href={`/admin/bookings/${r.id}`} className="text-sm font-medium text-brand-700 underline">{r.status === "OPEN" ? "Assign a shofer →" : "Re-assign →"}</Link>}
+              <p className="font-semibold">Chauffeur assignments ({r.assignments.length})</p>
+              {["OPEN", "ASSIGNED", "ACCEPTED"].includes(r.status) && <Link href={`/admin/bookings/${r.id}`} className="text-sm font-medium text-brand-700 underline">{r.status === "OPEN" ? "Assign a chauffeur →" : "Re-assign →"}</Link>}
             </div>
             <table className="mt-2 w-full min-w-[560px] text-sm">
-              <thead className="bg-cream text-left text-xs text-muted"><tr><th className="px-5 py-2">Shofer</th><th className="px-4">Assigned by</th><th className="px-4">Match</th><th className="px-4">Status</th><th className="px-4">Sent</th><th className="px-4">Answered</th></tr></thead>
+              <thead className="bg-cream text-left text-xs text-muted"><tr><th className="px-5 py-2">Chauffeur</th><th className="px-4">Assigned by</th><th className="px-4">Match</th><th className="px-4">Status</th><th className="px-4">Sent</th><th className="px-4">Answered</th></tr></thead>
               <tbody>
                 {r.assignments.length === 0 && <tr><td colSpan={6} className="px-5 py-4 text-muted">Not assigned yet.</td></tr>}
                 {r.assignments.map((a) => (
@@ -151,10 +152,9 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
         <div className="space-y-4">
           <Card className="p-5">
             <p className="mb-3 font-semibold">Fare</p>
-            <dl className="space-y-1 text-sm">
-              <Row k="Recommended" v={sar(r.recommendedFare)} />
-              <Row k="Allowed range" v={`${sar(r.minFare)} – ${sar(r.maxFare)}`} />
-              <Row k="Passenger offered" v={sar(r.offeredFare)} />
+            <FareEditor rideId={r.id} fare={r.finalFare ?? r.offeredFare} min={r.minFare} max={r.maxFare} recommended={r.recommendedFare} locked={["CANCELLED", "EXPIRED"].includes(r.status)} />
+            <dl className="mt-4 space-y-1 border-t border-line pt-3 text-sm">
+              <Row k="Trip price" v={sar(r.offeredFare)} />
               <Row k="Final fare" v={<b>{sar(r.finalFare)}</b>} />
               <Row k="VAT" v={sar(r.vat)} />
               <Row k="Commission" v={sar(r.commission)} />

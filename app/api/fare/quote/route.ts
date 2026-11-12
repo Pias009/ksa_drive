@@ -21,6 +21,7 @@ export async function POST(request: Request) {
       categoryId: body.categoryId || null,
       at: body.at ? new Date(body.at) : null,
       pickupPoint: validPoint(body.pickupPoint),
+      hours: Number.isFinite(Number(body.hours)) && Number(body.hours) > 0 ? Number(body.hours) : null,
     });
     const drivers = await activeDriverCounts(quote.cityId, placeIds[0], placeIds[placeIds.length - 1]);
     return NextResponse.json({ quote, drivers });

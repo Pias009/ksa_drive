@@ -14,7 +14,7 @@ import { useStatusAlert } from "@/components/feedback/useStatusAlert";
 import { usePoll } from "@/components/usePoll";
 import { Alert, btn, ButtonLink, Card, StatusPill } from "@/components/ui";
 import { cancelRide } from "@/lib/actions/ride";
-import { BRAND, RIDE_STATUS_TONE } from "@/lib/constants";
+import { BRAND, RIDE_STATUS_TONE, tripLabel } from "@/lib/constants";
 import { Icon } from "@/components/icons";
 import { cn, fmtDateTime, sar } from "@/lib/utils";
 
@@ -26,13 +26,13 @@ export function PassengerRide({ id }: { id: string }) {
   const [reason, setReason] = useState("");
   const [showPickup, setShowPickup] = useState(false);
   useStatusAlert(r?.status, {
-    ASSIGNED: { title: "Shofer assigned", body: "Waiting for the shofer to confirm.", tone: "info" },
-    ACCEPTED: { title: "Your shofer confirmed!", body: "Contact details are now visible.", tone: "success" },
-    DRIVER_ARRIVED: { title: "Your shofer has arrived", body: "Share your pickup code with the shofer.", tone: "warn", sound: "arrived", duration: 10000 },
+    ASSIGNED: { title: "Chauffeur assigned", body: "Waiting for the chauffeur to confirm.", tone: "info" },
+    ACCEPTED: { title: "Your chauffeur confirmed!", body: "Contact details are now visible.", tone: "success" },
+    DRIVER_ARRIVED: { title: "Your chauffeur has arrived", body: "Share your pickup code with the chauffeur.", tone: "warn", sound: "arrived", duration: 10000 },
     STARTED: { title: "Trip started", body: "Have a safe ride.", tone: "success" },
-    COMPLETED: { title: "You've arrived!", body: "Please rate your shofer.", tone: "success", sound: "complete" },
+    COMPLETED: { title: "You've arrived!", body: "Please rate your chauffeur.", tone: "success", sound: "complete" },
     CANCELLED: { title: "Ride cancelled", tone: "error" },
-    EXPIRED: { title: "No shofer confirmed in time", body: "You can post the trip again.", tone: "error" },
+    EXPIRED: { title: "No chauffeur confirmed in time", body: "You can post the trip again.", tone: "error" },
   });
 
   if (!r) {
@@ -62,7 +62,7 @@ export function PassengerRide({ id }: { id: string }) {
           <div>
             <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{headline(r.status)}</h1>
             <p className="text-sm text-muted">
-              {r.tripType === "RIYADH_DISTRICT" ? "Riyadh district trip · " : ""}
+              {tripLabel(r.tripType, r.minutes) ? `${tripLabel(r.tripType, r.minutes)} · ` : ""}
               {r.km} km · ~{r.minutes} min · {r.city}
             </p>
           </div>
@@ -102,7 +102,7 @@ export function PassengerRide({ id }: { id: string }) {
               </div>
               <div className="min-w-0">
                 <p className="font-semibold text-brand-800">Booking received</p>
-                <p className="text-sm text-brand-700/80">Our team is assigning the best-rated available shofer. You&apos;ll get a notification when your shofer confirms.</p>
+                <p className="text-sm text-brand-700/80">Our team is assigning the best-rated available chauffeur. You&apos;ll get a notification when your chauffeur confirms.</p>
               </div>
             </div>
           </Card>
@@ -110,15 +110,15 @@ export function PassengerRide({ id }: { id: string }) {
 
         {r.status === "ASSIGNED" && r.driver && (
           <Card className="p-4 sm:p-5">
-            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">Shofer assigned · waiting for confirmation</p>
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">Chauffeur assigned · waiting for confirmation</p>
             <DriverSummary d={r.driver} />
-            <p className="mt-3 text-sm text-muted">The shofer&apos;s contact will appear here as soon as they accept.</p>
+            <p className="mt-3 text-sm text-muted">The chauffeur&apos;s contact will appear here as soon as they accept.</p>
           </Card>
         )}
 
         {live && r.driver && (
           <Card className="p-4 sm:p-5">
-            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">Your shofer</p>
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">Your chauffeur</p>
             <DriverSummary d={r.driver} />
             {r.driver.phone && <div className="mt-4"><ContactButtons phone={r.driver.phone} name={r.driver.name} /></div>}
             <p className="mt-3 text-center text-sm">
@@ -130,7 +130,7 @@ export function PassengerRide({ id }: { id: string }) {
         {r.status === "DRIVER_ARRIVED" && r.code && (
           <Card className="overflow-hidden ring-2 ring-brand-500">
             <div className="bg-brand-600 px-5 py-6 text-center text-white">
-              <p className="text-sm text-white/85">Your shofer is here. Tell them this code:</p>
+              <p className="text-sm text-white/85">Your chauffeur is here. Tell them this code:</p>
               <p className="mt-2 font-mono text-5xl font-bold tracking-[0.35em]" aria-label={`Code ${r.code.split("").join(" ")}`}>{r.code}</p>
               <p className="mt-3 text-xs text-white/75">Check the plate <b>{r.driver?.plate}</b> before you get in. Never share this code with anyone else.</p>
             </div>
@@ -140,7 +140,7 @@ export function PassengerRide({ id }: { id: string }) {
         {r.status === "STARTED" && (
           <Card className="flex items-center justify-between gap-3 bg-emerald-50 p-4 ring-emerald-200">
             <div>
-              <p className="font-semibold text-emerald-900">Shofer confirmed you: ride started ✔</p>
+              <p className="font-semibold text-emerald-900">Chauffeur confirmed you: ride started ✔</p>
               <p className="text-sm text-emerald-800/80">Have a safe trip.</p>
             </div>
             <a href="tel:911" className="shrink-0 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-bold text-white shadow hover:bg-rose-700">SOS 911</a>
@@ -170,7 +170,7 @@ export function PassengerRide({ id }: { id: string }) {
 
         {(r.status === "CANCELLED" || r.status === "EXPIRED") && (
           <Card className="p-5">
-            <p className="font-semibold">{r.status === "EXPIRED" ? "No shofer was confirmed in time." : "This ride was cancelled."}</p>
+            <p className="font-semibold">{r.status === "EXPIRED" ? "No chauffeur was confirmed in time." : "This ride was cancelled."}</p>
             {r.cancelReason && <p className="mt-1 text-sm text-muted">Reason: {r.cancelReason}</p>}
             <div className="mt-4 grid gap-2 sm:flex">
               <ButtonLink href={`/ride/book?rebook=${r.id}`}>Post this trip again</ButtonLink>
@@ -185,7 +185,7 @@ export function PassengerRide({ id }: { id: string }) {
               <span className="grid size-10 shrink-0 place-items-center rounded-full bg-rose-600 text-white"><Icon name="alert" size={20} /></span>
               <div className="min-w-0 flex-1">
                 <p id="cancel-title" className="font-semibold text-rose-900">Need to cancel?</p>
-                <p className="mt-0.5 text-sm text-rose-900/80">You can cancel only <b>until a shofer is assigned</b>. After that, the trip can&apos;t be cancelled from the app.</p>
+                <p className="mt-0.5 text-sm text-rose-900/80">You can cancel only <b>until a chauffeur is assigned</b>. After that, the trip can&apos;t be cancelled from the app.</p>
               </div>
             </div>
             {!cancelOpen ? (
@@ -223,7 +223,7 @@ export function PassengerRide({ id }: { id: string }) {
           <section className="flex items-start gap-3 rounded-2xl border-2 border-amber-300 bg-amber-50 p-4">
             <span className="grid size-10 shrink-0 place-items-center rounded-full bg-amber-500 text-black"><Icon name="shieldCheck" size={20} /></span>
             <div className="min-w-0 text-sm">
-              <p className="font-semibold text-amber-950">A shofer is assigned, so this trip can&apos;t be cancelled</p>
+              <p className="font-semibold text-amber-950">A chauffeur is assigned, so this trip can&apos;t be cancelled</p>
               <p className="mt-0.5 text-amber-950/80">
                 For an emergency, call support on <a href={`tel:${BRAND.supportPhone.replace(/\s/g, "")}`} className="font-semibold underline">{BRAND.supportPhone}</a>.
               </p>
@@ -260,9 +260,9 @@ export function PassengerRide({ id }: { id: string }) {
 function headline(status: string) {
   switch (status) {
     case "OPEN": return "Booking received";
-    case "ASSIGNED": return "Shofer assigned";
-    case "ACCEPTED": return "Shofer confirmed";
-    case "DRIVER_ARRIVED": return "Your shofer has arrived";
+    case "ASSIGNED": return "Chauffeur assigned";
+    case "ACCEPTED": return "Chauffeur confirmed";
+    case "DRIVER_ARRIVED": return "Your chauffeur has arrived";
     case "STARTED": return "On your way";
     case "COMPLETED": return "Trip completed";
     case "CANCELLED": return "Ride cancelled";

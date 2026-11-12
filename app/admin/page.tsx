@@ -48,10 +48,10 @@ export default async function AdminDashboard() {
 
   const kpis: [string, string | number, string?, string?][] = [
     ["Passengers", passengers, undefined, "/admin/users?role=PASSENGER"],
-    ["Shofers", drivers, undefined, "/admin/users?role=DRIVER"],
+    ["Chauffeurs", drivers, undefined, "/admin/users?role=DRIVER"],
     ["Pending verification", pending, pending ? "text-amber-600" : undefined, "/admin/verification"],
-    ["Active shofers now", `${online} + ${onTrip} on trip`, "text-emerald-700", "/admin/active-drivers"],
-    ["Waiting for shofer", openReq, openReq ? "text-amber-600" : undefined, "/admin/bookings"],
+    ["Active chauffeurs now", `${online} + ${onTrip} on trip`, "text-emerald-700", "/admin/active-drivers"],
+    ["Waiting for chauffeur", openReq, openReq ? "text-amber-600" : undefined, "/admin/bookings"],
     ["Rides in progress", live, undefined, "/admin/rides?status=live"],
     ["Rides today", todayRides, undefined, "/admin/rides"],
     ["Completed today", completedToday.length, undefined, "/admin/rides?status=COMPLETED"],
@@ -77,8 +77,8 @@ export default async function AdminDashboard() {
 
       {(openReq > 0 || pending > 0 || pendingPlaces > 0) && (
         <div className="flex flex-wrap gap-3">
-          {openReq > 0 && <Link href="/admin/bookings" className="rounded-xl bg-rose-100 px-4 py-2 text-sm font-semibold text-rose-900">📋 {openReq} booking{openReq > 1 ? "s" : ""} waiting for a shofer: assign now →</Link>}
-          {pending > 0 && <Link href="/admin/verification" className="rounded-xl bg-amber-100 px-4 py-2 text-sm font-medium text-amber-900">⚠ {pending} shofer{pending > 1 ? "s" : ""} waiting for verification →</Link>}
+          {openReq > 0 && <Link href="/admin/bookings" className="rounded-xl bg-rose-100 px-4 py-2 text-sm font-semibold text-rose-900">📋 {openReq} booking{openReq > 1 ? "s" : ""} waiting for a chauffeur: assign now →</Link>}
+          {pending > 0 && <Link href="/admin/verification" className="rounded-xl bg-amber-100 px-4 py-2 text-sm font-medium text-amber-900">⚠ {pending} chauffeur{pending > 1 ? "s" : ""} waiting for verification →</Link>}
           {pendingPlaces > 0 && <Link href="/admin/places?status=PENDING" className="rounded-xl bg-sand-light px-4 py-2 text-sm font-medium text-brand-800 ring-1 ring-sand">📍 {pendingPlaces} new place name{pendingPlaces > 1 ? "s" : ""} to review →</Link>}
         </div>
       )}

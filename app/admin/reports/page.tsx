@@ -17,7 +17,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/re
   ]);
   return (
     <div className="space-y-5">
-      <PageTitle title="Reports & safety" sub="Complaints from passengers and shofers, and low-rated accounts." />
+      <PageTitle title="Reports & safety" sub="Complaints from passengers and chauffeurs, and low-rated accounts." />
       <div className="flex gap-2">
         {(["OPEN", "RESOLVED"] as const).map((s) => (
           <Link key={s} href={`?status=${s}`} className={cn("rounded-full px-3 py-1.5 text-sm ring-1", status === s ? "bg-brand-600 text-white ring-brand-600" : "bg-white ring-line")}>{s === "OPEN" ? "Open" : "Resolved"}</Link>

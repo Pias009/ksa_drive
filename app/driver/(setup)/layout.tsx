@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 
 export default async function SetupLayout({ children }: LayoutProps<"/driver">) {
   const user = await requireDriver();
-  if (!user.phone || !user.cityId) redirect("/onboarding");
+  if (!user.phone) redirect("/onboarding"); // chauffeurs have no city: they serve all of Saudi Arabia
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="mx-auto flex w-full max-w-2xl items-center justify-between px-5 pt-5">

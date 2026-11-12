@@ -29,7 +29,8 @@ export const BUSY_STATUSES = ["ASSIGNED", "ACCEPTED", "DRIVER_ARRIVED", "STARTED
 export function eligibility(driver: MatchDriver, ride: MatchRide): string | null {
   if (driver.verification !== "APPROVED") return "Not verified";
   if (driver.user.status !== "ACTIVE") return "Account suspended";
-  if (driver.user.cityId !== ride.cityId) return "Different city";
+  // chauffeurs without a city serve all of Saudi Arabia
+  if (driver.user.cityId && driver.user.cityId !== ride.cityId) return "Different city";
   if (driver.seats < ride.seats) return `Only ${driver.seats} seats`;
   if (ride.acRequired && !driver.hasAC) return "No AC";
   if (ride.categoryId && driver.categoryId !== ride.categoryId) return "Different car type";
@@ -95,7 +96,7 @@ export async function rankDriversForRide(rideId: string): Promise<DriverSuggesti
   if (!ride) return [];
   const s = await getSettings();
   const drivers = await db.driverProfile.findMany({
-    where: { verification: "APPROVED", user: { cityId: ride.cityId, status: "ACTIVE" } },
+    where: { verification: "APPROVED", user: { OR: [{ cityId: ride.cityId }, { cityId: null }], status: "ACTIVE" } },
     include: driverInclude,
   });
   const pickupAt = (ride.scheduledAt ?? ride.createdAt).getTime();
@@ -197,7 +198,7 @@ export async function sweepStale(force = false) {
     if (r.driverId) {
       await notifyMany([{ userId: r.driverId, rideId: r.id, type: "ASSIGNMENT_EXPIRED", title: "Assignment expired", body: "You didn't respond in time, so the ride went back to the team.", url: "/driver" }]);
     }
-    await notifyAdmins("Shofer didn't respond", `${r.driver?.name ?? "Shofer"} didn't accept in ${s.driverAcceptMin} min. Please assign another shofer.`, `/admin/bookings/${r.id}`, r.id);
+    await notifyAdmins("Chauffeur didn't respond", `${r.driver?.name ?? "Chauffeur"} didn't accept in ${s.driverAcceptMin} min. Please assign another chauffeur.`, `/admin/bookings/${r.id}`, r.id);
   }
 
   const expired = await db.ride.findMany({
@@ -214,7 +215,7 @@ export async function sweepStale(force = false) {
         rideId: r.id,
         type: "RIDE_EXPIRED",
         title: "Booking expired",
-        body: "Sorry, we couldn't confirm a shofer before your pickup time. Please book again.",
+        body: "Sorry, we couldn't confirm a chauffeur before your pickup time. Please book again.",
         url: `/ride/${r.id}`,
       })),
     );
@@ -232,7 +233,7 @@ export async function activeDriverCounts(cityId: string, pickupId?: string | nul
   await sweepStale();
   const s = await getSettings();
   const drivers = await db.driverProfile.findMany({
-    where: { verification: "APPROVED", availability: "ONLINE", user: { cityId, status: "ACTIVE" } },
+    where: { verification: "APPROVED", availability: "ONLINE", user: { OR: [{ cityId }, { cityId: null }], status: "ACTIVE" } },
     include: driverInclude,
   });
   let onRoute = 0;

@@ -1,4 +1,4 @@
-# goti.site: ride sharing for Saudi Arabia
+# goti: ride sharing for Saudi Arabia
 
 Passengers book a trip (pickup + up to 5 destinations with break times) and set a fare inside the admin-controlled range.
 
