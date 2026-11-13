@@ -92,7 +92,7 @@ export function DriverPicker({ rideId, currentDriverId, drivers }: { rideId: str
                         <span className="text-xs font-normal text-muted"> {d.ratingCount ? `(${d.ratingCount} ratings)` : ""} · {d.completedRides} trips</span>
                       </p>
                       <p className="truncate text-xs text-muted">
-                        {d.car} · <span className="font-mono">{d.plate}</span> · {d.category} · {d.seats} seats · {d.hasAC ? "AC" : "Non-AC"}
+                        {d.car} · <span className="font-mono">{d.plate}</span> · {d.category} · {d.seats} seats
                       </p>
                       <div className="mt-1 flex flex-wrap gap-1.5 text-[11px]">
                         <span className={cn("rounded-full px-2 py-0.5 font-semibold", d.matchType === "ROUTE" ? "bg-brand-600 text-white" : d.matchType === "NEAR" ? "bg-emerald-100 text-emerald-800" : "bg-stone-100 text-stone-700")}>

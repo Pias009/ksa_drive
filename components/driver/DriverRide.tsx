@@ -2,7 +2,7 @@
 
 import { ArrivalLine, OfferCard, StopList, dayLabel, timeOnly } from "@/components/driver/OfferCard";
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { Spinner } from "@/components/forms";
 import { RateAndReport } from "@/components/ride/RateAndReport";
 import { TimelineList } from "@/components/ride/parts";
@@ -14,7 +14,8 @@ import { usePoll } from "@/components/usePoll";
 import { Icon } from "@/components/icons";
 import { MapView } from "@/components/map/MapView";
 import { Alert, Avatar, ButtonLink, Card, StatusPill } from "@/components/ui";
-import { cancelRide, completeRide, driverPickup, respondAssignment, verifyCode } from "@/lib/actions/ride";
+import { cancelRide, completeRide, driverOnTheWay, driverPickup, respondAssignment, verifyCode } from "@/lib/actions/ride";
+import { haversineKm } from "@/lib/geo";
 import { RIDE_STATUS_TONE, tripLabel } from "@/lib/constants";
 import { cn, sar, whatsappLink } from "@/lib/utils";
 
@@ -24,6 +25,9 @@ export function DriverRide({ id }: { id: string }) {
   const [msg, setMsg] = useState<{ ok?: string; error?: string } | null>(null);
   const [code, setCode] = useState("");
   const [showMap, setShowMap] = useState(false);
+  // the phone's position while heading to the pickup (only to unlock "Arrived"; never stored)
+  const watching = r?.status === "ACCEPTED" && r.onTheWay;
+  const pos = usePosition(Boolean(watching));
   // Only changes made by someone else; the driver's own taps get their own popup in act().
   useStatusAlert(r?.status, {
     CANCELLED: { title: "Ride cancelled", body: "The passenger or team cancelled this ride.", tone: "error" },
@@ -72,9 +76,21 @@ export function DriverRide({ id }: { id: string }) {
         <section className="mt-6 rounded-3xl bg-white p-5 ring-1 ring-black/10">
           <h2 className="mb-1 text-lg font-semibold">Trip summary</h2>
           <SummaryRow icon="clock" label="Duration" value={`${mins} minute${mins > 1 ? "s" : ""}`} />
-          <SummaryRow icon="pin" label="Distance" value={`${r.km} km`} />
-          <SummaryRow icon="cash" label="Fare (cash)" value={sar(earning)} big last />
+          {r.tripType !== "HOURLY" && <SummaryRow icon="pin" label="Distance" value={`${r.km} km`} />}
+          <SummaryRow icon="car" label="Trip fare" value={sar(r.tripFare)} />
+          <SummaryRow
+            icon="history"
+            label={`Waiting${r.waiting ? ` · ${r.waiting.waitedMin} min (${r.waiting.chargedMin} charged × ${sar(r.waiting.perMin)})` : ""}`}
+            value={r.waiting?.charge ? `+ ${sar(r.waiting.charge)}` : "No charge"}
+          />
+          <SummaryRow icon="cash" label="Final fare (cash)" value={sar(earning)} big last />
         </section>
+        {r.receiptUrl && (
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            <a href={r.receiptUrl} target="_blank" rel="noreferrer" className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-white font-semibold ring-1 ring-black/10 hover:bg-stone-50"><Icon name="receipt" size={18} /> View receipt</a>
+            <a href={`${r.receiptUrl}?download=1`} className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-white font-semibold ring-1 ring-black/10 hover:bg-stone-50"><Icon name="download" size={18} /> Download PDF</a>
+          </div>
+        )}
         <section className="mt-4 rounded-3xl bg-white p-5 ring-1 ring-black/10">
           <RateAndReport rideId={r.id} who={r.passenger.name.split(" ")[0]} rated={r.myRating?.stars ?? null} onDone={refresh} />
         </section>
@@ -109,7 +125,7 @@ export function DriverRide({ id }: { id: string }) {
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-2xl font-semibold tracking-tight">
-            {r.status === "ACCEPTED" && "Passenger pickup"}
+            {r.status === "ACCEPTED" && (r.onTheWay ? "On the way to pickup" : "Passenger pickup")}
             {r.status === "DRIVER_ARRIVED" && "Verify your passenger"}
             {r.status === "STARTED" && "Trip in progress"}
             {(r.status === "CANCELLED" || r.status === "EXPIRED" || r.status === "OPEN") && "Ride closed"}
@@ -172,6 +188,16 @@ export function DriverRide({ id }: { id: string }) {
             )}
             {r.note && <p className="rounded-2xl bg-stone-100 px-4 py-3 text-sm text-black/70">“{r.note}”</p>}
 
+            {r.status === "ACCEPTED" && !r.onTheWay ? (
+              <button
+                disabled={pending}
+                onClick={() => act(() => driverOnTheWay(r.id), "pop")}
+                className="flex h-16 w-full items-center justify-center gap-3 rounded-2xl bg-black text-lg font-semibold text-white shadow-lg transition active:scale-[0.98] disabled:opacity-60"
+              >
+                {pending ? <Spinner /> : <Icon name="navigation" size={22} />} On the way
+              </button>
+            ) : (
+            <>
             <a
               href={navUrl(r.stops, r.status)}
               target="_blank"
@@ -179,19 +205,31 @@ export function DriverRide({ id }: { id: string }) {
               className="flex h-16 items-center gap-3 rounded-2xl border-2 border-emerald-400 bg-emerald-50 px-4 font-semibold text-emerald-950 transition hover:bg-emerald-100 active:scale-[0.99]"
             >
               <span className="grid size-9 place-items-center rounded-full bg-emerald-500 text-white"><Icon name="navigation" size={18} /></span>
-              {r.status === "STARTED" ? "Navigate to destination" : "Start navigation"}
+              <span className="flex flex-col leading-tight">
+                <span className="flex items-center gap-1.5"><GoogleMapsMark /> Google Maps</span>
+                <span className="text-xs font-medium text-emerald-800/80">{r.status === "STARTED" ? (r.stops.length > 2 ? `Through ${r.stops.length - 2} stop(s) to the drop-off` : "To the drop-off") : "To the pickup point"}</span>
+              </span>
               <Icon name="chevronRight" size={20} className="ml-auto text-emerald-700" />
             </a>
 
             {r.passenger.phone && (
-              <div className="grid grid-cols-2 gap-3">
-                <a href={`tel:${r.passenger.phone}`} className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-white font-semibold ring-1 ring-black/10 transition hover:bg-stone-50 active:scale-[0.98]">
-                  <Icon name="phone" size={18} /> Call
-                </a>
-                <a href={whatsappLink(r.passenger.phone)} target="_blank" rel="noreferrer" className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-white font-semibold ring-1 ring-black/10 transition hover:bg-stone-50 active:scale-[0.98]">
-                  <Icon name="message" size={18} /> Message
-                </a>
+              <div className="rounded-2xl bg-white p-3 ring-1 ring-black/10">
+                <p className="px-1 text-xs text-black/50">Customer</p>
+                <a href={`tel:${r.passenger.phone}`} className="block px-1 text-lg font-semibold tabular-nums tracking-wide">{r.passenger.phone}</a>
+                <div className="mt-2 grid grid-cols-3 gap-2">
+                  <a href={`tel:${r.passenger.phone}`} className="flex h-12 flex-col items-center justify-center rounded-xl bg-stone-100 text-xs font-semibold transition hover:bg-stone-200 active:scale-[0.98]">
+                    <Icon name="phone" size={18} /> Call
+                  </a>
+                  <a href={`sms:${r.passenger.phone}`} className="flex h-12 flex-col items-center justify-center rounded-xl bg-stone-100 text-xs font-semibold transition hover:bg-stone-200 active:scale-[0.98]">
+                    <Icon name="message" size={18} /> SMS
+                  </a>
+                  <a href={whatsappLink(r.passenger.phone)} target="_blank" rel="noreferrer" className="flex h-12 flex-col items-center justify-center rounded-xl bg-stone-100 text-xs font-semibold transition hover:bg-stone-200 active:scale-[0.98]">
+                    <Icon name="message" size={18} /> WhatsApp
+                  </a>
+                </div>
               </div>
+            )}
+            </>
             )}
 
             {r.status === "DRIVER_ARRIVED" && (
@@ -215,7 +253,7 @@ export function DriverRide({ id }: { id: string }) {
                     className="h-16 w-full rounded-2xl bg-stone-100 text-center font-mono text-3xl tracking-[0.4em] outline-none ring-1 ring-black/10 focus:ring-2 focus:ring-emerald-500"
                   />
                   <button disabled={pending || code.length !== 4} className="h-14 rounded-2xl bg-emerald-500 text-base font-semibold text-white transition active:scale-[0.98] disabled:bg-stone-200 disabled:text-black/40">
-                    {pending ? <Spinner /> : "Verify & start ride"}
+                    {pending ? <Spinner /> : "Start trip"}
                   </button>
                 </form>
                 <div className="mt-3 flex items-center justify-between text-xs text-black/55">
@@ -226,23 +264,44 @@ export function DriverRide({ id }: { id: string }) {
             )}
 
             <div className="space-y-3 pt-4">
-              {r.status === "ACCEPTED" && (
-                <button disabled={pending} onClick={() => act(() => driverPickup(r.id))} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 text-base font-semibold text-white shadow-sm transition hover:bg-emerald-600 active:scale-[0.98] disabled:opacity-60">
-                  {pending && <Spinner />} Notify passenger · I&apos;ve arrived
-                </button>
-              )}
+              {r.status === "ACCEPTED" && r.onTheWay && (() => {
+                const target = r.stops[0];
+                const m = pos.at && target ? Math.round(haversineKm(pos.at, target) * 1000) : null;
+                const slack = Math.min(150, pos.at?.accuracy ?? 0);
+                const near = m != null && m <= r.arriveRadiusM + slack;
+                return (
+                  <>
+                    <button
+                      disabled={pending || !near}
+                      onClick={() => pos.at && act(() => driverPickup(r.id, pos.at))}
+                      className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 text-base font-semibold text-white shadow-sm transition hover:bg-emerald-600 active:scale-[0.98] disabled:bg-stone-200 disabled:text-black/40"
+                    >
+                      {pending && <Spinner />} Arrived
+                    </button>
+                    <p className={cn("text-center text-xs", near ? "text-emerald-700" : "text-black/50")} aria-live="polite">
+                      {pos.error
+                        ? pos.error
+                        : m == null
+                          ? "Finding your location…"
+                          : near
+                            ? "You're at the pickup. Tap Arrived to send the passenger their code."
+                            : `${m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`} from the pickup · Arrived unlocks within ${r.arriveRadiusM >= 1000 ? `${r.arriveRadiusM / 1000} km` : `${r.arriveRadiusM} m`}`}
+                    </p>
+                  </>
+                );
+              })()}
               {r.status === "STARTED" && (
                 <button
                   disabled={pending}
                   onClick={async () => {
-                    if (await confirmSheet({ title: "Complete this ride?", body: `Make sure you've reached the last stop and collected ${sar(r.fare.final)} in cash.`, confirmLabel: "Complete", icon: "check" })) act(() => completeRide(r.id), "complete");
+                    if (await confirmSheet({ title: "End this trip?", body: "Make sure you've reached the drop-off. The final fare, including any waiting charge, is shown next.", confirmLabel: "End trip", icon: "check" })) act(() => completeRide(r.id), "complete");
                   }}
                   className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 text-base font-semibold text-white shadow-sm transition hover:bg-emerald-600 active:scale-[0.98] disabled:opacity-60"
                 >
-                  {pending && <Spinner />} Complete ride · collect {sar(r.fare.final)}
+                  {pending && <Spinner />} End trip
                 </button>
               )}
-              {r.status === "ACCEPTED" && <p className="text-center text-xs text-black/50">The passenger gets a 4-digit code to tell you when you arrive.</p>}
+              {r.status === "ACCEPTED" && !r.onTheWay && <p className="text-center text-xs text-black/50">Tap “On the way” when you set off: the passenger is told, and you get maps and their number.</p>}
               {(r.status === "ACCEPTED" || r.status === "DRIVER_ARRIVED") && (
                 <button
                   disabled={pending}
@@ -305,4 +364,43 @@ function navUrl(stops: { lat: number; lng: number }[], status: string) {
   const dest = rest[rest.length - 1];
   const via = rest.slice(0, -1).map(ll).join("|");
   return `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${ll(dest)}${via ? `&waypoints=${encodeURIComponent(via)}` : ""}`;
+}
+
+/**
+ * The phone's position while the chauffeur heads to the pickup, only to unlock "Arrived".
+ * Read on this device and sent once with the "Arrived" tap; never tracked or stored.
+ */
+function usePosition(enabled: boolean) {
+  const [at, setAt] = useState<{ lat: number; lng: number; accuracy: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    if (!("geolocation" in navigator)) {
+      queueMicrotask(() => setError("Location isn't available on this phone."));
+      return;
+    }
+    const id = navigator.geolocation.watchPosition(
+      (p) => {
+        setError(null);
+        setAt({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: Math.round(p.coords.accuracy) });
+      },
+      (e) => setError(e.code === e.PERMISSION_DENIED ? "Allow location for this site to unlock Arrived." : "Can't get your location. Move to open sky and try again."),
+      { enableHighAccuracy: true, maximumAge: 10_000, timeout: 20_000 },
+    );
+    return () => navigator.geolocation.clearWatch(id);
+  }, [enabled]);
+  return { at: enabled ? at : null, error: enabled ? error : null };
+}
+
+/** The four-colour Google Maps pin, small, next to the navigation label. */
+function GoogleMapsMark() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true">
+      <path d="M12 2a7 7 0 0 0-7 7c0 1.6.5 3 1.4 4.2L12 22l5.6-8.8A7 7 0 0 0 12 2z" fill="#34A853" />
+      <path d="M12 2a7 7 0 0 0-5.6 2.8L12 9V2z" fill="#4285F4" />
+      <path d="M17.6 4.8A7 7 0 0 0 12 2v7l5.6-4.2z" fill="#EA4335" />
+      <path d="M6.4 4.8A7 7 0 0 0 5 9c0 1.6.5 3 1.4 4.2L12 9 6.4 4.8z" fill="#FBBC04" />
+      <circle cx="12" cy="9" r="2.6" fill="#fff" />
+    </svg>
+  );
 }

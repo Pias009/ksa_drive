@@ -91,7 +91,7 @@ export default async function AssignBooking({ params }: PageProps<"/admin/bookin
               <div className="flex justify-between"><dt className="text-muted">Passenger</dt><dd><Link href={`/admin/users/${r.passengerId}`} className="hover:underline">{r.passenger.name}</Link></dd></div>
               <div className="flex justify-between"><dt className="text-muted">Phone</dt><dd>{r.passenger.phone}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">Distance</dt><dd>{r.km} km · ~{r.minutes} min</dd></div>
-              <div className="flex justify-between"><dt className="text-muted">Needs</dt><dd className="text-right">{r.seats} seat(s) · {r.category?.name ?? "any car"} · {r.acRequired ? "AC" : "AC optional"}{r.womenOnly ? " · women-only" : ""}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted">Needs</dt><dd className="text-right">{r.seats} seat(s) · {r.category?.name ?? "any car"}{r.womenOnly ? " · women-only" : ""}</dd></div>
               {svc.length > 0 && <div className="flex justify-between"><dt className="text-muted">Services</dt><dd className="text-right">{svc.join(", ")}</dd></div>}
             </dl>
             <ArrivalCard arrival={arrivalView(r)} className="mt-3" />

@@ -2,12 +2,13 @@ import { arrivalView } from "@/lib/ride-view";
 import { NextResponse } from "next/server";
 import { getUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { sweepStale } from "@/lib/dispatch";
+import { offerIdsForDriver, sweepStale } from "@/lib/dispatch";
 import { getSettings } from "@/lib/settings";
 import { parseJSON } from "@/lib/utils";
 
 // Polled by the driver dashboard every few seconds. Also acts as the "still active" heartbeat.
-// Drivers don't browse requests: the admin assigns rides and the driver accepts or declines.
+// Admin mode on: the admin assigns rides and the driver accepts or declines.
+// Admin mode off: open bookings of the driver's car type are offered here ("offers"); the first to accept gets one.
 export async function GET() {
   const user = await getUser();
   if (!user || user.role !== "DRIVER") return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -16,8 +17,9 @@ export async function GET() {
   const fresh = await db.driverProfile.findUnique({ where: { id: driver.id }, select: { availability: true } });
   const s = await getSettings();
 
+  const offerIds = await offerIdsForDriver(user.id);
   const rides = await db.ride.findMany({
-    where: { driverId: user.id, status: { in: ["ASSIGNED", "ACCEPTED", "DRIVER_ARRIVED", "STARTED"] } },
+    where: { OR: [{ driverId: user.id, status: { in: ["ASSIGNED", "ACCEPTED", "DRIVER_ARRIVED", "STARTED"] } }, { id: { in: offerIds } }] },
     include: {
       stops: { include: { place: { include: { city: { select: { nameEn: true } } } } }, orderBy: { order: "asc" } },
       passenger: { select: { name: true, avgRating: true, ratingCount: true } },
@@ -61,6 +63,8 @@ export async function GET() {
     {
       availability: fresh?.availability ?? driver.availability,
       currentArea: driver.currentPlace?.nameEn ?? null,
+      adminMode: s.adminDispatch !== 0,
+      offers: rides.filter((r) => r.status === "OPEN" && offerIds.includes(r.id)).map((r) => ({ ...item(r), acceptBy: null })),
       assignments: rides.filter((r) => r.status === "ASSIGNED").map(item),
       upcoming: rides.filter((r) => r.status === "ACCEPTED").map(item),
       active: rides.filter((r) => r.status === "DRIVER_ARRIVED" || r.status === "STARTED").map(item),

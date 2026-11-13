@@ -3,6 +3,7 @@ import { getUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { haversineKm } from "@/lib/geo";
 import { searchPlaces } from "@/lib/places";
+import { zoneAt } from "@/lib/zones";
 
 // GET /api/places?q=olaya&city=<cityId>[&exclude=district][&near=lat,lng] → autocomplete
 // GET /api/places?lat=24.7&lng=46.6&city=<cityId> → nearest stored place (one-time location, no tracking)
@@ -18,7 +19,7 @@ export async function GET(request: NextRequest) {
     const kind = sp.get("kind");
     const exclude = sp.get("exclude");
     const places = await db.place.findMany({
-      where: { ...(city ? { cityId: city } : {}), ...(kind ? { kind, status: "APPROVED" as const } : {}), ...(exclude ? { kind: { not: exclude } } : {}) },
+      where: { city: { enabled: true }, ...(city ? { cityId: city } : {}), ...(kind ? { kind, status: "APPROVED" as const } : {}), ...(exclude ? { kind: { not: exclude } } : {}) },
       include: { city: true },
     });
     let best = null as (typeof places)[number] | null;
@@ -34,6 +35,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       place: { id: best.id, nameEn: best.nameEn, nameAr: best.nameAr, kind: best.kind, cityId: best.cityId, cityName: best.city.nameEn, status: best.status, lat: best.lat, lng: best.lng },
       distanceKm: Math.round(bestD * 10) / 10,
+      // is the pin itself inside an active service zone of that city?
+      served: Boolean(await zoneAt({ lat, lng }, best.cityId)),
     });
   }
 

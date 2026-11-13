@@ -80,6 +80,10 @@ export async function getRideView(rideId: string, user: CurrentUser) {
       cancelledAt: ride.cancelledAt,
     },
     cancelReason: ride.cancelReason,
+    /** Waiting time and charge added when the trip ended (null before, or for older trips). */
+    waiting: parseJSON<{ waiting?: { waitedMin: number; chargedMin: number; perMin: number; charge: number } }>(ride.fareBreakdown, {}).waiting ?? null,
+    tripFare: parseJSON<{ tripFare?: number }>(ride.fareBreakdown, {}).tripFare ?? ride.finalFare ?? ride.offeredFare,
+    receiptUrl: ride.status === "COMPLETED" ? `/api/rides/${ride.id}/receipt` : null,
     myRating: ride.ratings.find((r) => r.fromUserId === user.id) ?? null,
   };
 
@@ -94,6 +98,7 @@ export async function getRideView(rideId: string, user: CurrentUser) {
   }
 
   const assigned = ride.driverId === user.id;
+  const onTheWay = ride.status !== "ACCEPTED" || !!(await db.notification.findFirst({ where: { rideId: ride.id, type: "DRIVER_ON_THE_WAY" }, select: { id: true } }));
   return {
     ...base,
     role: "driver" as const,
@@ -101,6 +106,10 @@ export async function getRideView(rideId: string, user: CurrentUser) {
     acceptBy: ride.status === "ASSIGNED" && ride.assignedAt ? new Date(ride.assignedAt.getTime() + s.driverAcceptMin * 60_000) : null,
     myAssignment: ride.assignments.filter((a) => a.driverId === user.id).at(-1)?.status ?? null,
     codeAttempts: ride.codeAttempts,
+    onTheWay,
+    // "Arrived" distance: an exact pin uses the admin radius; a place without a pin counts with up to 2 km
+    arriveRadiusM: ride.pickupLat != null ? s.arriveRadiusM : Math.max(s.arriveRadiusM, 2000),
+    pickupPinned: ride.pickupLat != null,
     codeMaxAttempts: s.codeMaxAttempts,
     passenger: {
       name: ride.passenger.name,

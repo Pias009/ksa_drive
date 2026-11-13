@@ -55,7 +55,6 @@ const carSchema = z.object({
     .transform((v) => `${v.slice(0, 3)} ${v.slice(3)}`),
   categoryId: z.string().min(1, "Choose a car category."),
   seats: z.coerce.number().int().min(1).max(14),
-  hasAC: z.enum(["yes", "no"]),
 });
 
 export async function saveCar(_: ActionState, fd: FormData): Promise<ActionState> {
@@ -67,11 +66,7 @@ export async function saveCar(_: ActionState, fd: FormData): Promise<ActionState
     const cat = await db.carCategory.findUnique({ where: { id: d.categoryId } });
     if (!cat) throw new Error("Choose a car category.");
     if (d.seats < cat.minSeats) throw new Error(`${cat.name} needs at least ${cat.minSeats} seats.`);
-    const services = fd.getAll("services").map(String);
-    await db.driverProfile.update({
-      where: { id: profile.id },
-      data: { ...d, hasAC: d.hasAC === "yes", services: JSON.stringify(services) },
-    });
+    await db.driverProfile.update({ where: { id: profile.id }, data: d });
     await markForReview(profile.id, profile.verification);
   });
   if (res?.error) return res;

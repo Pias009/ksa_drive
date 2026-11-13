@@ -37,10 +37,7 @@ export default async function DriverOnboarding({ searchParams }: PageProps<"/dri
   const done = { car: hasCar, docs: docsDone, routes: routesDone, review: false };
   const idx = STEPS.findIndex((s) => s.key === step);
 
-  const [categories, services] = await Promise.all([
-    db.carCategory.findMany({ where: { enabled: true }, orderBy: { sort: "asc" } }),
-    db.service.findMany({ where: { enabled: true } }),
-  ]);
+  const categories = await db.carCategory.findMany({ where: { enabled: true }, orderBy: { sort: "asc" } });
 
   return (
     <div>
@@ -71,7 +68,7 @@ export default async function DriverOnboarding({ searchParams }: PageProps<"/dri
 
       <div className="mt-6">
         {step === "car" && (
-          <CarForm car={p} categories={categories} services={services} next="/driver/onboarding?step=docs" submitLabel="Save & continue" />
+          <CarForm car={p} categories={categories} next="/driver/onboarding?step=docs" submitLabel="Save & continue" />
         )}
 
         {step === "docs" && (
@@ -95,7 +92,7 @@ export default async function DriverOnboarding({ searchParams }: PageProps<"/dri
 
         {step === "review" && (
           <div className="space-y-3">
-            <ReviewRow ok={hasCar} title="Car" href="?step=car" detail={hasCar ? `${p.carMake} ${p.carModel} ${p.carYear ?? ""} · ${p.plateNumber} · ${p.category?.name} · ${p.seats} seats · ${p.hasAC ? "AC" : "Non-AC"}` : "Add car details"} />
+            <ReviewRow ok={hasCar} title="Car" href="?step=car" detail={hasCar ? `${p.carMake} ${p.carModel} ${p.carYear ?? ""} · ${p.plateNumber} · ${p.category?.name} · ${p.seats} seats` : "Add car details"} />
             <ReviewRow
               ok={docsDone}
               title="Photos & documents"

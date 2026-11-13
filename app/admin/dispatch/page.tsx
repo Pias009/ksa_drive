@@ -28,6 +28,14 @@ const GROUPS = [
     ],
   },
   {
+    title: "Waiting & arrival",
+    desc: "Waiting at pickup is charged at each car type's waiting rate (Fares & traffic) and added when the chauffeur ends the trip.",
+    fields: [
+      ["waitFreeMin", "Free waiting (minutes)", "Counted from the later of pickup time and the chauffeur's arrival"],
+      ["arriveRadiusM", "“Arrived” distance (metres)", "The chauffeur's phone must be this close to an exact pickup pin; without a pin the district centre counts with up to 2 km"],
+    ],
+  },
+  {
     title: "Assigning chauffeurs",
     desc: "Every booking comes to the admin panel first. Admins assign a chauffeur; the chauffeur accepts or declines.",
     fields: [

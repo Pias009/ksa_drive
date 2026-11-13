@@ -66,7 +66,7 @@ export default async function ActiveDrivers({ searchParams }: PageProps<"/admin/
                       {ride && <Link href={`/admin/rides/${ride.id}`} className="mt-1 block text-xs text-brand-700 underline">View ride</Link>}
                     </td>
                     <td className="px-4 py-3">{d.currentPlace?.nameEn ?? "—"}</td>
-                    <td className="px-4 py-3 text-xs">{d.carMake} {d.carModel}<br /><span className="font-mono">{d.plateNumber}</span> · {d.category?.name} · {d.hasAC ? "AC" : "Non-AC"}</td>
+                    <td className="px-4 py-3 text-xs">{d.carMake} {d.carModel}<br /><span className="font-mono">{d.plateNumber}</span> · {d.category?.name}</td>
                     <td className="max-w-56 px-4 py-3 text-xs text-muted">{d.routes.map((r) => r.points.map((p) => p.place.nameEn).join(" → ")).join(" | ") || (d.acceptAnywhere ? "Anywhere in city" : "—")}</td>
                     <td className="px-4 py-3 text-xs text-muted">{d.lastSeenAt ? timeAgo(d.lastSeenAt) : "—"}</td>
                     <td className="px-4 py-3">{d.availability === "ONLINE" && <ActionButton action={forceOffline.bind(null, d.id)} variant="ghost" confirm="Set offline?">Set offline</ActionButton>}</td>

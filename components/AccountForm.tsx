@@ -7,7 +7,6 @@ import { Icon } from "@/components/icons";
 import type { ActionState } from "@/lib/action-state";
 import { cn } from "@/lib/utils";
 
-type City = { id: string; nameEn: string; nameAr: string };
 export type CountryOption = { code: string; name: string; dial: string; flag: string };
 
 /** 0–4: length, then a mix of cases, digits and symbols. */
@@ -59,12 +58,10 @@ export function PasswordField() {
 /** Customer sign-up: any country, the mobile number takes that country's dial code. */
 export function AccountForm({
   action,
-  cities,
   countries,
   submitLabel,
 }: {
   action: (prev: ActionState, fd: FormData) => Promise<ActionState>;
-  cities: City[];
   countries: CountryOption[];
   submitLabel: string;
 }) {
@@ -91,17 +88,6 @@ export function AccountForm({
         required
         autoComplete="tel-national"
       />
-
-      <FloatSelect name="cityId" label="City you'll ride in" icon="building" required defaultValue="">
-        <option value="" disabled hidden>
-          Choose
-        </option>
-        {cities.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.nameEn} · {c.nameAr}
-          </option>
-        ))}
-      </FloatSelect>
 
       <PasswordField />
 

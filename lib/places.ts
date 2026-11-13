@@ -28,6 +28,7 @@ export async function searchPlaces(
   const norm = normalizePlaceName(term);
   const found = await db.place.findMany({
     where: {
+      city: { enabled: true }, // switched-off cities disappear from search
       ...(cityId ? { cityId } : {}),
       ...(opts.exclude ? { kind: { not: opts.exclude } } : {}),
       ...(term

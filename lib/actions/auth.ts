@@ -11,6 +11,7 @@ import { normalizePhone, phoneFromIdentifier } from "@/lib/phone";
 import { normalizeSaudiPhone } from "@/lib/utils";
 import { DRIVER_LANGUAGES } from "@/lib/constants";
 import { safe, type ActionState } from "@/lib/action-state";
+import { getRiyadh } from "@/lib/riyadh";
 
 const baseAccount = {
   name: z.string().trim().min(3, "Enter your full name."),
@@ -24,7 +25,6 @@ const customerSchema = z
     ...baseAccount,
     country: z.string().length(2, "Choose your country."),
     phone: z.string(),
-    cityId: z.string().min(1, "Choose the city you'll ride in."),
   })
   .transform((d, ctx) => {
     const phone = normalizePhone(d.phone, d.country);
@@ -74,7 +74,7 @@ export async function signupPassenger(_: ActionState, fd: FormData): Promise<Act
     const d = parsed.data;
     await ensureUnique(d.email, d.phone);
     const user = await db.user.create({
-      data: { role: "PASSENGER", name: d.name, email: d.email, phone: d.phone, passwordHash: await bcrypt.hash(d.password, 10), cityId: d.cityId, country: d.country },
+      data: { role: "PASSENGER", name: d.name, email: d.email, phone: d.phone, passwordHash: await bcrypt.hash(d.password, 10), cityId: (await getRiyadh())?.id ?? null, country: d.country }, // no city question: Riyadh is the base city
     });
     await startSession({ id: user.id, role: "PASSENGER" });
   });
@@ -127,16 +127,15 @@ export async function logout() {
   redirect("/welcome");
 }
 
-/** Collect the phone number (required) and city for an incomplete profile. */
+/** Collect the phone number (required) for an incomplete profile. Customers get Riyadh, the base city. */
 export async function completeProfile(_: ActionState, fd: FormData): Promise<ActionState> {
   const user = await authUser(["PASSENGER", "DRIVER"]);
   const phone = normalizeSaudiPhone(String(fd.get("phone") ?? ""));
-  const cityId = String(fd.get("cityId") ?? "");
   if (!phone) return { error: "Enter a Saudi mobile number like 05X XXX XXXX." };
-  if (!cityId && user.role !== "DRIVER") return { error: "Choose your city." };
+  const cityId = user.role === "DRIVER" ? user.cityId : user.cityId ?? (await getRiyadh())?.id ?? null;
   const taken = await db.user.findFirst({ where: { phone, NOT: { id: user.id } } });
   if (taken) return { error: "This phone number is already registered." };
-  await db.user.update({ where: { id: user.id }, data: { phone, cityId: cityId || null } });
+  await db.user.update({ where: { id: user.id }, data: { phone, cityId } });
   redirect(user.role === "DRIVER" ? "/driver/onboarding" : "/ride");
 }
 

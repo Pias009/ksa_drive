@@ -18,7 +18,7 @@ import type { FareQuote } from "@/lib/fare";
 import { cn, leadLabel, sar } from "@/lib/utils";
 
 export type TripType = "RIYADH_DISTRICT" | "STANDARD" | "HOURLY";
-type Quote = FareQuote & { km: number; minutes: number; breakMinutes: number; destinations: number; cityId: string };
+type Quote = FareQuote & { km: number; minutes: number; breakMinutes: number; destinations: number; cityId: string; options?: { categoryId: string; recommended: number }[] };
 type Dest = { key: number; place: PlaceValue | null; breakMin: number };
 type Availability = Record<string, { total: number; free: number }>;
 
@@ -479,7 +479,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
                   setCategoryId(id);
                   setFare(null);
                 }}
-                price={(c) => (quote ? (c.id === categoryId ? quote.recommended : Math.round((quote.recommended / (quote.categoryMult || 1)) * c.multiplier)) : null)}
+                price={(c) => (quote ? (c.id === categoryId ? quote.recommended : quote.options?.find((o) => o.categoryId === c.id)?.recommended ?? null) : null)}
                 free={(c) => (avail ? avail[c.id]?.free ?? 0 : null)}
               />
               {noneFree && (
@@ -515,7 +515,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
                   <button onClick={() => { play("tap"); setFare(Math.max(quote.min, fare - step5)); }} disabled={fare <= quote.min} className="press size-12 rounded-full bg-stone-200 text-2xl disabled:opacity-40" aria-label="Lower fare">−</button>
                   <div className="text-center">
                     <p className="text-3xl font-semibold tabular-nums" aria-live="polite">{sar(fare)}</p>
-                    <p className="text-xs text-black/50">{sar(quote.min)} – {sar(quote.max)}{quote.trafficMult > 1 ? ` · 🚦×${quote.trafficMult}` : ""}</p>
+                    <p className="text-xs text-black/50">{sar(quote.min)} – {sar(quote.max)}{quote.trafficCost ? ` · 🚦 traffic +${sar(quote.trafficCost)}` : ""}</p>
                   </div>
                   <button onClick={() => { play("tap"); setFare(Math.min(quote.max, fare + step5)); }} disabled={fare >= quote.max} className="press size-12 rounded-full bg-stone-200 text-2xl disabled:opacity-40" aria-label="Raise fare">+</button>
                 </div>

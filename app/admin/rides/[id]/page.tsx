@@ -56,7 +56,14 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
       <PageTitle
         title={`${r.stops[0]?.place.nameEn} → ${r.stops[r.stops.length - 1]?.place.nameEn}`}
         sub={<>Ride <span className="font-mono">{r.id}</span> · {tripLabel(r.tripType, r.minutes) ?? r.city.nameEn} · booked {fmtDateTime(r.createdAt)} · pickup <b>{fmtDateTime(r.scheduledAt)}</b></>}
-        action={<StatusPill status={r.status} label={RIDE_STATUS_LABEL[r.status]} tone={RIDE_STATUS_TONE[r.status]} />}
+        action={
+          <span className="flex items-center gap-2">
+            {r.status === "COMPLETED" && (
+              <a href={`/api/rides/${r.id}/receipt`} target="_blank" rel="noreferrer" className="rounded-xl bg-white px-3 py-1.5 text-sm font-semibold text-brand-700 ring-1 ring-line hover:ring-brand-300">Receipt PDF</a>
+            )}
+            <StatusPill status={r.status} label={RIDE_STATUS_LABEL[r.status]} tone={RIDE_STATUS_TONE[r.status]} />
+          </span>
+        }
       />
 
       <div className="grid gap-5 lg:grid-cols-3">
@@ -106,7 +113,7 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
               {r.pickupLat != null && <a className="text-xs text-brand-700 underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${r.pickupLat},${r.pickupLng}`}>Passenger shared a one-time pin</a>}
             </div>
             <p className="mt-3 text-xs text-muted">
-              {r.km} km · ~{r.minutes} min · {r.seats} seat(s) · {r.category?.name ?? "any car"} · {r.acRequired ? "AC required" : "AC optional"}{r.womenOnly ? " · women-only" : ""}{services.length ? ` · ${services.join(", ")}` : ""}
+              {r.km} km · ~{r.minutes} min · {r.seats} seat(s) · {r.category?.name ?? "any car"}{r.womenOnly ? " · women-only" : ""}{services.length ? ` · ${services.join(", ")}` : ""}
             </p>
             <ArrivalCard arrival={arrivalView(r)} className="mt-2" />
             {r.note && <p className="mt-1 text-xs text-muted">Note: “{r.note}”</p>}
@@ -163,9 +170,14 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
               <Row k="Base" v={sar(fb.base)} />
               <Row k={`Distance ${r.km} km`} v={sar(fb.kmCost)} />
               <Row k="Extra stops" v={sar(fb.stopCost)} />
-              <Row k={`Breaks ${r.breakMinutes} min`} v={sar(fb.breakCost)} />
-              <Row k="Car type ×" v={String(fb.categoryMult ?? 1)} />
-              <Row k="Traffic ×" v={`${fb.trafficMult ?? 1}${fb.trafficLabel ? ` (${fb.trafficLabel})` : ""}`} />
+              <Row k={`Waiting ${r.breakMinutes} min`} v={sar(fb.breakCost)} />
+              {fb.trafficCost != null ? (
+                <Row k={`Traffic${fb.trafficLabel ? ` (${fb.trafficLabel})` : ""}`} v={sar(fb.trafficCost)} />
+              ) : (
+                <Row k="Traffic ×" v={`${fb.trafficMult ?? 1}${fb.trafficLabel ? ` (${fb.trafficLabel})` : ""}`} />
+              )}
+              {(fb.categoryMult ?? 1) !== 1 && <Row k="Car type ×" v={String(fb.categoryMult)} />}
+              {fb.kind && <Row k="Priced as" v={fb.kind === "intercity" ? "City to city" : fb.kind === "hourly" ? "Hourly" : "In city"} />}
             </div>
           </Card>
 

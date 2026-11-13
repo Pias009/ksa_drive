@@ -252,6 +252,7 @@ const paths = {
     </>
   ),
   arrowRight: <path d="M5 12h14M13 6l6 6-6 6" />,
+  download: <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />,
 } as const;
 
 export type IconName = keyof typeof paths;

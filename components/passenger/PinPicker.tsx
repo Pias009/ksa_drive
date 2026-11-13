@@ -45,7 +45,7 @@ export function PinPicker({
 }) {
   const [center, setCenter] = useState(start ?? RIYADH);
   const [moving, setMoving] = useState(false);
-  const [near, setNear] = useState<{ place: PlaceValue; distanceKm: number } | null>(null);
+  const [near, setNear] = useState<{ place: PlaceValue; distanceKm: number; served: boolean } | null>(null);
   const [road, setRoad] = useState<Road | null>(null);
   const [loading, setLoading] = useState(true);
   const reqId = useRef(0);
@@ -68,7 +68,7 @@ export function PinPicker({
             .catch(() => null),
         ]);
         if (id !== reqId.current) return;
-        setNear(data.place ? { place: data.place, distanceKm: data.distanceKm } : null);
+        setNear(data.place ? { place: data.place, distanceKm: data.distanceKm, served: data.served !== false } : null);
         setRoad(r && typeof r.lat === "number" ? { name: r.road, lat: r.lat, lng: r.lng, distanceM: r.distanceM } : null);
       } catch {
         if (id === reqId.current) {
@@ -90,7 +90,8 @@ export function PinPicker({
   }, [onClose]);
 
   // any spot can be pinned; it only needs a saved place nearby (any distance) to label it
-  const canConfirm = !moving && !loading && near != null;
+  // …and the pin must be inside an active service zone (admin → Fares & traffic → Service zones)
+  const canConfirm = !moving && !loading && near != null && near.served;
   const offRoad = !moving && !loading && road != null && road.distanceM > 15;
 
   return (
@@ -137,6 +138,8 @@ export function PinPicker({
               <p className="text-sm text-black/50">Finding the nearest road…</p>
             ) : !near ? (
               <p className="text-sm text-rose-700">Couldn&apos;t find a nearby area{area ? ` in ${area}` : ""}. Move the pin a little and try again.</p>
+            ) : !near.served ? (
+              <p className="text-sm text-rose-700">This spot is outside our service area{area ? ` in ${area}` : ""}. Move the pin into the city.</p>
             ) : (
               <>
                 <p className="truncate font-semibold">{road?.name ? road.name : `Near ${near.place.nameEn}`}</p>

@@ -341,11 +341,13 @@ export async function importPlaces(_: ActionState, fd: FormData): Promise<Action
 export async function saveFareConfig(cityId: string | null, _: ActionState, fd: FormData): Promise<ActionState> {
   return safe(async () => {
     const me = await admin();
+    // base / per km / waiting are set per car type now; keep the old columns if the form doesn't send them
+    const opt = (k: string) => (fd.has(k) ? { [k]: num(fd, k) } : {});
     const data = {
-      base: num(fd, "base"),
-      perKm: num(fd, "perKm"),
+      ...opt("base"),
+      ...opt("perKm"),
+      ...opt("perBreakMin"),
       perStop: num(fd, "perStop"),
-      perBreakMin: num(fd, "perBreakMin"),
       minFare: num(fd, "minFare"),
       minPct: num(fd, "minPct"),
       maxPct: num(fd, "maxPct"),
@@ -414,19 +416,126 @@ export async function deleteTrafficWindow(id: string) {
   revalidatePath("/admin/fares");
 }
 
+// ---------- Service zones ----------
+
+export async function saveZone(id: string | null, _: ActionState, fd: FormData): Promise<ActionState> {
+  return safe(async () => {
+    const me = await admin();
+    const name = String(fd.get("name") ?? "").trim().slice(0, 60);
+    const radiusKm = num(fd, "radiusKm");
+    const lat = num(fd, "lat");
+    const lng = num(fd, "lng");
+    if (!name) throw new Error("Give the zone a name.");
+    if (!(radiusKm >= 1 && radiusKm <= 150)) throw new Error("Radius should be 1–150 km.");
+    if (!(lat > 15 && lat < 33 && lng > 34 && lng < 56)) throw new Error("Choose a centre inside Saudi Arabia (pick a place or enter coordinates).");
+    if (id) {
+      await db.serviceZone.update({ where: { id }, data: { name, radiusKm, lat, lng } });
+    } else {
+      const cityId = String(fd.get("cityId") ?? "");
+      if (!(await db.city.findUnique({ where: { id: cityId } }))) throw new Error("Choose a city.");
+      await db.serviceZone.create({ data: { cityId, name, radiusKm, lat, lng } });
+    }
+    await audit(me.id, id ? "UPDATE_ZONE" : "ADD_ZONE", "zone", id ?? name, `${radiusKm} km @ ${lat},${lng}`);
+    revalidatePath("/admin/fares");
+    return { ok: id ? "Zone saved." : "Zone added. Bookings inside it are accepted now." };
+  });
+}
+
+export async function toggleZone(id: string, enabled: boolean) {
+  const me = await admin();
+  await db.serviceZone.update({ where: { id }, data: { enabled } });
+  await audit(me.id, enabled ? "ENABLE_ZONE" : "DISABLE_ZONE", "zone", id);
+  revalidatePath("/admin/fares");
+}
+
+export async function deleteZone(id: string) {
+  const me = await admin();
+  await db.serviceZone.delete({ where: { id } });
+  await audit(me.id, "DELETE_ZONE", "zone", id);
+  revalidatePath("/admin/fares");
+}
+
+// ---------- In-city fares per car type ----------
+
+const CAT_FIELDS = ["minFare", "base", "perKm", "waitPerMin", "trafficPerMin"] as const;
+
+export async function saveCategoryFares(cityId: string | null, _: ActionState, fd: FormData): Promise<ActionState> {
+  return safe(async () => {
+    const me = await admin();
+    const cats = await db.carCategory.findMany({ where: { enabled: true } });
+    for (const c of cats) {
+      const data = Object.fromEntries(CAT_FIELDS.map((k) => [k, num(fd, `${c.id}.${k}`)])) as Record<(typeof CAT_FIELDS)[number], number>;
+      if (Object.values(data).some((v) => !Number.isFinite(v) || v < 0)) throw new Error(`${c.name}: enter every price (0 or more).`);
+      if (data.perKm <= 0) throw new Error(`${c.name}: price per km must be more than 0.`);
+      const row = await db.categoryFare.findFirst({ where: { cityId, categoryId: c.id } });
+      if (row) await db.categoryFare.update({ where: { id: row.id }, data });
+      else await db.categoryFare.create({ data: { ...data, cityId, categoryId: c.id } });
+    }
+    await audit(me.id, "UPDATE_CATEGORY_FARES", "fare", cityId ?? "default");
+    revalidatePath("/admin/fares");
+    return { ok: "In-city fares saved. New bookings use them immediately." };
+  });
+}
+
+export async function resetCategoryFares(cityId: string) {
+  const me = await admin();
+  await db.categoryFare.deleteMany({ where: { cityId } });
+  await audit(me.id, "RESET_CATEGORY_FARES", "fare", cityId);
+  revalidatePath("/admin/fares");
+}
+
+// ---------- City to city ----------
+
+export async function saveIntercity(_: ActionState, fd: FormData): Promise<ActionState> {
+  return safe(async () => {
+    const me = await admin();
+    const base = num(fd, "base");
+    const minFare = num(fd, "minFare");
+    const waitPerMin = num(fd, "waitPerMin");
+    if ([base, minFare, waitPerMin].some((v) => !Number.isFinite(v) || v < 0)) throw new Error("Base, minimum and waiting charge must be 0 or more.");
+    const ups = fd.getAll("tierUpTo").map((v) => String(v).trim());
+    const rates = fd.getAll("tierPerKm").map(Number);
+    const tiers = rates.map((perKm, i) => ({ upToKm: i === rates.length - 1 || !ups[i] ? null : Number(ups[i]), perKm }));
+    if (!tiers.length) throw new Error("Add at least one distance band.");
+    let prev = 0;
+    for (const [i, t] of tiers.entries()) {
+      if (!(t.perKm > 0)) throw new Error(`Band ${i + 1}: price per km must be more than 0.`);
+      if (t.upToKm != null) {
+        if (!(t.upToKm > prev)) throw new Error(`Band ${i + 1}: "up to" must be more than ${prev} km.`);
+        prev = t.upToKm;
+      }
+    }
+    const row = await db.intercityFare.findFirst();
+    const data = { base, minFare, waitPerMin, tiers: JSON.stringify(tiers) };
+    if (row) await db.intercityFare.update({ where: { id: row.id }, data });
+    else await db.intercityFare.create({ data });
+    // car-type multipliers (used for city to city and hourly)
+    for (const c of await db.carCategory.findMany({ where: { enabled: true } })) {
+      const m = num(fd, `mult.${c.id}`);
+      if (Number.isFinite(m) && m > 0 && m <= 5 && m !== c.multiplier) await db.carCategory.update({ where: { id: c.id }, data: { multiplier: m } });
+    }
+    await audit(me.id, "UPDATE_INTERCITY_FARES", "fare", "intercity", data.tiers);
+    revalidatePath("/admin/fares");
+    return { ok: "City to city fares saved." };
+  });
+}
+
 // ---------- Dispatch settings ----------
 
 export async function saveDispatch(_: ActionState, fd: FormData): Promise<ActionState> {
   return safe(async () => {
     const me = await admin();
     const values: Record<string, number> = {};
+    // only the fields on the form (the dispatch switch lives on the bookings page)
     for (const key of Object.keys(DEFAULT_SETTINGS)) {
+      if (!fd.has(key)) continue;
       const v = num(fd, key);
       if (v < 0) throw new Error(`${key} can't be negative.`);
       values[key] = v;
     }
     if (values.maxDestinations < 1 || values.maxDestinations > 10) throw new Error("Max destinations must be 1–10.");
     if (Math.max(values.riyadhMinLeadMin, values.hourlyMinLeadMin, values.minLeadMin) > values.intercityMinLeadMin) throw new Error("Inside-city and hourly minimums should not be longer than the city to city minimum.");
+    if (values.arriveRadiusM != null && (values.arriveRadiusM < 50 || values.arriveRadiusM > 5000)) throw new Error("Arrival radius must be 50–5000 m.");
     if (values.hourlyRate <= 0) throw new Error("Hourly rate must be more than 0.");
     if (values.hourlyMinHours < 1 || values.hourlyMaxHours > 24 || values.hourlyMinHours > values.hourlyMaxHours) throw new Error("Hourly bookings: shortest 1+ hours, longest up to 24, shortest ≤ longest.");
     await saveSettings(values);
@@ -443,6 +552,7 @@ export async function toggleCity(id: string, enabled: boolean) {
   await db.city.update({ where: { id }, data: { enabled } });
   await audit(me.id, enabled ? "ENABLE_CITY" : "DISABLE_CITY", "city", id);
   revalidatePath("/admin/catalog");
+  revalidatePath("/admin/fares");
 }
 
 export async function addCity(_: ActionState, fd: FormData): Promise<ActionState> {
@@ -454,6 +564,8 @@ export async function addCity(_: ActionState, fd: FormData): Promise<ActionState
     const lng = num(fd, "lng");
     if (!nameEn || !nameAr) throw new Error("Enter English and Arabic names.");
     const city = await db.city.create({ data: { nameEn, nameAr, lat, lng } });
+    // a starting service zone so the new city can take bookings (edit it in Fares & traffic → Service zones)
+    await db.serviceZone.create({ data: { cityId: city.id, name: `${nameEn} service area`, lat, lng, radiusKm: 20 } });
     await db.place.create({ data: { nameEn: `${nameEn} City Centre`, nameAr: `وسط ${nameAr}`, normalizedName: normalizePlaceName(`${nameEn} City Centre`), cityId: city.id, kind: "district", lat, lng } });
     await audit(me.id, "ADD_CITY", "city", city.id, nameEn);
     revalidatePath("/admin/catalog");
@@ -551,4 +663,18 @@ export async function removeAdmin(userId: string) {
   await db.user.update({ where: { id: userId }, data: { status: "SUSPENDED" } });
   await audit(me.id, "REMOVE_ADMIN", "user", userId, u.email);
   revalidatePath("/admin/admins");
+}
+
+/**
+ * The bookings switch. On: every new booking waits in the admin panel for an admin to assign.
+ * Off: bookings are offered straight to active chauffeurs of the same car type; the first to accept gets it.
+ */
+export async function setAdminDispatch(on: boolean): Promise<ActionState> {
+  return safe(async () => {
+    const me = await admin();
+    await saveSettings({ adminDispatch: on ? 1 : 0 });
+    await audit(me.id, "SET_DISPATCH_MODE", "settings", null, on ? "admin assigns" : "auto: offered to chauffeurs by car type");
+    revalidatePath("/admin/bookings");
+    return { ok: on ? "Admin mode on: new bookings wait here for you to assign." : "Admin mode off: bookings go straight to chauffeurs of each car type." };
+  });
 }

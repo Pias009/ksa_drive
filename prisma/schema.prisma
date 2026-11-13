@@ -212,6 +212,8 @@ model City {
   rides   Ride[]
   fares   FareConfig[]
   traffic TrafficWindow[]
+  zones   ServiceZone[]
+  categoryFares CategoryFare[]
 }
 
 model CarCategory {
@@ -225,6 +227,7 @@ model CarCategory {
 
   drivers DriverProfile[]
   rides   Ride[]
+  fares   CategoryFare[]
 }
 
 model Service {
@@ -288,6 +291,48 @@ model FareConfig {
   commissionPct   Float   @default(15)
   highTrafficNow  Boolean @default(false)
   highTrafficMult Float   @default(1.3)
+}
+
+/// Where a city is served: a circle (centre + radius). Bookings must start, stop and end inside
+/// an enabled zone of an enabled city.
+model ServiceZone {
+  id        String   @id @default(cuid())
+  cityId    String
+  city      City     @relation(fields: [cityId], references: [id], onDelete: Cascade)
+  name      String
+  lat       Float
+  lng       Float
+  radiusKm  Float    @default(25)
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@index([cityId])
+}
+
+/// In-city fare for one car type. cityId null = the default for every city without its own row.
+model CategoryFare {
+  id            String      @id @default(cuid())
+  cityId        String?
+  city          City?       @relation(fields: [cityId], references: [id], onDelete: Cascade)
+  categoryId    String
+  category      CarCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  minFare       Float       @default(15)
+  base          Float       @default(10)
+  perKm         Float       @default(1.8)
+  waitPerMin    Float       @default(0.5) // waiting at stops (breaks), SAR per minute
+  trafficPerMin Float       @default(0.5) // extra minutes caused by peak traffic, SAR per minute
+
+  @@index([cityId, categoryId])
+}
+
+/// City-to-city fare (one row). Distance bands: [{ "upToKm": 100, "perKm": 1.6 }, …, { "upToKm": null, "perKm": 1.1 }],
+/// charged progressively (the first 100 km at the first rate, the next km at the next rate…).
+model IntercityFare {
+  id         String @id @default(cuid())
+  base       Float  @default(30)
+  minFare    Float  @default(100)
+  waitPerMin Float  @default(0.5)
+  tiers      String @default("[{\"upToKm\":100,\"perKm\":1.8},{\"upToKm\":300,\"perKm\":1.5},{\"upToKm\":null,\"perKm\":1.2}]")
 }
 
 model TrafficWindow {

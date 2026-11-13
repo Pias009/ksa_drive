@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DispatchSwitch } from "@/components/admin/DispatchSwitch";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import { Card, EmptyState, PageTitle, StatusPill } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
@@ -17,8 +18,9 @@ function until(ms: number) {
   return `in ${Math.floor(m / 60)}h ${m % 60}m`;
 }
 
-export default async function BookingsQueue() {
+export default async function BookingsQueue({ searchParams }: PageProps<"/admin/bookings">) {
   await requireAdmin();
+  const sp = await searchParams;
   await sweepStale(true);
   const s = await getSettings();
   const include = {
@@ -27,15 +29,26 @@ export default async function BookingsQueue() {
     city: true,
     stops: { include: { place: true }, orderBy: { order: "asc" as const } },
   };
-  const [waiting, assigned, upcoming, online] = await Promise.all([
+  const [allWaiting, assigned, upcoming, online, categories] = await Promise.all([
     db.ride.findMany({ where: { status: "OPEN" }, include, orderBy: { scheduledAt: "asc" } }),
     db.ride.findMany({ where: { status: "ASSIGNED" }, include, orderBy: { scheduledAt: "asc" } }),
     db.ride.findMany({ where: { status: "ACCEPTED" }, include, orderBy: { scheduledAt: "asc" }, take: 50 }),
     db.driverProfile.count({ where: { availability: "ONLINE", verification: "APPROVED" } }),
+    db.carCategory.findMany({ where: { enabled: true }, orderBy: { sort: "asc" } }),
   ]);
+  const adminMode = s.adminDispatch !== 0;
+  // pending bookings split by car type: Economy / Business / SUV (plus any booked without a car type)
+  const tabs = [
+    ...categories.map((c) => ({ key: c.key, name: c.name, rides: allWaiting.filter((r) => r.categoryId === c.id) })),
+    ...(allWaiting.some((r) => !r.categoryId || !categories.some((c) => c.id === r.categoryId))
+      ? [{ key: "other", name: "Other", rides: allWaiting.filter((r) => !r.categoryId || !categories.some((c) => c.id === r.categoryId)) }]
+      : []),
+  ];
+  const tab = tabs.find((t) => t.key === sp.cat) ?? tabs.find((t) => t.rides.length > 0) ?? tabs[0];
+  const waiting = tab?.rides ?? [];
   const now = nowMs();
 
-  type Row = (typeof waiting)[number];
+  type Row = (typeof allWaiting)[number];
   const row = (r: Row, action: React.ReactNode) => {
     const left = (r.scheduledAt?.getTime() ?? now) - now;
     const urgent = left < 30 * 60_000;
@@ -53,7 +66,7 @@ export default async function BookingsQueue() {
             </p>
             <p className="text-xs text-muted">
               {`${tripLabel(r.tripType, r.minutes) ?? r.city.nameEn} · `}
-              {r.passenger.name} · {r.km} km · {r.seats} seat(s){r.acRequired ? " · AC" : ""}{r.womenOnly ? " · women-only" : ""} · booked {timeAgo(r.createdAt)}
+              {r.passenger.name} · {r.km} km · {r.seats} seat(s){r.womenOnly ? " · women-only" : ""} · booked {timeAgo(r.createdAt)}
               {r.driver ? ` · chauffeur ${r.driver.name}` : ""}
             </p>
           </div>
@@ -69,17 +82,40 @@ export default async function BookingsQueue() {
       <LiveRefresh seconds={8} />
       <PageTitle
         title="Bookings"
-        sub={`Every booking comes here first. Assign the best-rated active chauffeur; they have ${s.driverAcceptMin} min to accept. ${online} chauffeurs active now.`}
+        sub={
+          adminMode
+            ? `New bookings wait here. Assign the best-rated active chauffeur; they have ${s.driverAcceptMin} min to accept. ${online} chauffeurs active now.`
+            : `New bookings are offered to chauffeurs of each car type; the first to accept gets the ride. ${online} chauffeurs active now.`
+        }
       />
 
+      <DispatchSwitch on={adminMode} />
+
       <section>
-        <h2 className="mb-2 flex items-center gap-2 font-semibold">
-          Waiting for a chauffeur <span className="rounded-full bg-amber-100 px-2 text-sm text-amber-900">{waiting.length}</span>
+        <h2 className="mb-3 flex items-center gap-2 font-semibold">
+          {adminMode ? "Pending · waiting for you to assign" : "Offered to chauffeurs · waiting for one to accept"}
+          <span className="rounded-full bg-amber-100 px-2 text-sm text-amber-900">{allWaiting.length}</span>
         </h2>
+        <nav aria-label="Car type" className="mb-3 flex gap-1 overflow-x-auto rounded-2xl bg-white p-1 ring-1 ring-line">
+          {tabs.map((t) => {
+            const on = t.key === tab?.key;
+            return (
+              <Link
+                key={t.key}
+                href={`/admin/bookings?cat=${t.key}`}
+                aria-current={on ? "page" : undefined}
+                className={cn("flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-semibold transition-colors", on ? "bg-brand-600 text-white" : "text-muted hover:bg-cream hover:text-ink")}
+              >
+                {t.name}
+                <span className={cn("min-w-6 rounded-full px-1.5 text-center text-xs font-bold", on ? "bg-white/20 text-white" : t.rides.length ? "bg-amber-100 text-amber-900" : "bg-stone-100 text-muted")}>{t.rides.length}</span>
+              </Link>
+            );
+          })}
+        </nav>
         {waiting.length === 0 ? (
-          <EmptyState title="All bookings have a chauffeur 🎉" />
+          <EmptyState title={`No pending ${tab?.name ?? ""} bookings`} />
         ) : (
-          <ul className="space-y-2">{waiting.map((r) => row(r, <span className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white">Assign chauffeur →</span>))}</ul>
+          <ul className="space-y-2">{waiting.map((r) => row(r, <span className="rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white">Assign {tab?.name ?? ""} chauffeur →</span>))}</ul>
         )}
       </section>
 

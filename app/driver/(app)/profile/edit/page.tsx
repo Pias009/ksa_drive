@@ -15,10 +15,7 @@ export const metadata = { title: "Profile & car" };
 export default async function DriverProfileEdit() {
   const user = await requireDriver();
   const p = await getDriverFull(user.id);
-  const [categories, services] = await Promise.all([
-    db.carCategory.findMany({ where: { enabled: true }, orderBy: { sort: "asc" } }),
-    db.service.findMany({ where: { enabled: true } }),
-  ]);
+  const categories = await db.carCategory.findMany({ where: { enabled: true }, orderBy: { sort: "asc" } });
   const now = nowMs();
   const soon = (d: Date | null) => d && d.getTime() - now < 30 * 86400_000;
 
@@ -37,7 +34,7 @@ export default async function DriverProfileEdit() {
       <ProfileForms user={{ name: user.name, phone: user.phone ?? "", cityId: user.cityId ?? "", email: user.email, hasPassword: Boolean(user.passwordHash) }} cities={[]} />
       <Card className="p-5">
         <p className="mb-4 font-semibold">Car</p>
-        <CarForm car={p} categories={categories} services={services} submitLabel="Save car details" warnReview />
+        <CarForm car={p} categories={categories} submitLabel="Save car details" warnReview />
       </Card>
       <Card id="documents" className="scroll-mt-24 p-5">
         <p className="mb-1 font-semibold">Photos & documents</p>

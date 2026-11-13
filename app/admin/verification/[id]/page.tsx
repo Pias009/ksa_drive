@@ -90,7 +90,7 @@ export default async function ReviewDriver({ params }: PageProps<"/admin/verific
               <Row k="Email" v={d.user.email} />
               <Row k="Car" v={`${d.carColor ?? ""} ${d.carMake ?? ""} ${d.carModel ?? ""} ${d.carYear ?? ""}`} />
               <Row k="Plate" v={<span className="rounded bg-ink px-1.5 font-mono text-white">{d.plateNumber ?? "—"}</span>} />
-              <Row k="Category" v={`${d.category?.name ?? "—"} · ${d.seats} seats · ${d.hasAC ? "AC" : "Non-AC"}`} />
+              <Row k="Category" v={`${d.category?.name ?? "—"} · ${d.seats} seats`} />
               <Row k="Services" v={svc.join(", ") || "—"} />
               <Row k={d.idType === "RESIDENT" ? "Iqama" : d.idType === "CITIZEN" ? "National ID" : "National ID / Iqama"} v={<span className="font-mono">{d.nationalId ?? "—"}</span>} />
               <Row k="Date of birth" v={d.birthDate ? fmtDate(d.birthDate) : "—"} />

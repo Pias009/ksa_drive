@@ -3,7 +3,7 @@
 import { OfferCard, type Offer } from "@/components/driver/OfferCard";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { confirmSheet, toast } from "@/components/feedback/feedback";
 import { play } from "@/components/feedback/sound";
 import { PlaceInput, type PlaceValue } from "@/components/PlaceInput";
@@ -11,11 +11,11 @@ import { Spinner } from "@/components/forms";
 import { usePoll } from "@/components/usePoll";
 import { Alert, btn, Card, EmptyState } from "@/components/ui";
 import { goOffline, goOnline } from "@/lib/actions/driver";
-import { respondAssignment } from "@/lib/actions/ride";
+import { acceptOffer, respondAssignment } from "@/lib/actions/ride";
 import { fmtDateTime, sar } from "@/lib/utils";
 
 type Item = Offer & { status: string };
-type Feed = { availability: "OFFLINE" | "ONLINE" | "ON_TRIP"; currentArea: string | null; assignments: Item[]; upcoming: Item[]; active: Item[] };
+type Feed = { availability: "OFFLINE" | "ONLINE" | "ON_TRIP"; currentArea: string | null; adminMode: boolean; offers: Item[]; assignments: Item[]; upcoming: Item[]; active: Item[] };
 
 export function DriverDashboard({ name, cityId, initialArea, routes, car }: { name: string; cityId: string | null; initialArea: PlaceValue | null; routes: string[]; car: string }) {
   const router = useRouter();
@@ -28,6 +28,17 @@ export function DriverDashboard({ name, cityId, initialArea, routes, car }: { na
 
   const availability = data?.availability;
   const pendingCount = data?.assignments.length ?? 0;
+  // offers this chauffeur skipped (kept for this session only)
+  const [skipped, setSkipped] = useState<string[]>([]);
+  const offers = (data?.offers ?? []).filter((o) => !skipped.includes(o.id));
+  const offerKey = offers.map((o) => o.id).join(",");
+  const seenOffers = useRef("");
+  // ring once when a new offer shows up
+  useEffect(() => {
+    const seen = seenOffers.current.split(",");
+    if (offerKey && offerKey.split(",").some((id) => !seen.includes(id)) && document.visibilityState === "visible") play("ride");
+    seenOffers.current = offerKey;
+  }, [offerKey]);
 
   // Keep ringing (every 20s) while an assignment is waiting for an answer.
   useEffect(() => {
@@ -144,6 +155,26 @@ export function DriverDashboard({ name, cityId, initialArea, routes, car }: { na
 
       {msg?.error && <Alert>{msg.error}</Alert>}
 
+      {data && !data.adminMode && (
+        <section>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-lg font-semibold">Ride offers {offers.length ? <span className="text-muted">({offers.length})</span> : null}</h2>
+            <span className="flex items-center gap-1.5 text-xs text-muted"><span className="size-1.5 animate-pulse rounded-full bg-emerald-500" /> Live</span>
+          </div>
+          {availability === "OFFLINE" ? (
+            <p className="rounded-2xl border border-dashed border-line bg-white/60 px-4 py-6 text-center text-sm text-muted">Go active to see ride offers for your car type.</p>
+          ) : offers.length === 0 ? (
+            <p className="rounded-2xl border border-dashed border-line bg-white/60 px-4 py-6 text-center text-sm text-muted">No offers right now. New rides for your car type appear here with their fare.</p>
+          ) : (
+            <ul className="space-y-3">
+              {offers.map((it) => (
+                <OfferItem key={it.id} it={it} onSkip={() => setSkipped((s) => [...s, it.id])} onDone={refresh} />
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
       <section>
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-lg font-semibold">New ride assignments</h2>
@@ -208,4 +239,20 @@ function AssignmentCard({ it, onDone }: { it: Item; onDone: () => void }) {
   }
 
   return <OfferCard it={it} pending={pending} onAccept={() => respond(true)} onDecline={decline} />;
+}
+
+/** An open offer (admin mode off): slide to accept; the other offers stay on screen. */
+function OfferItem({ it, onSkip, onDone }: { it: Item; onSkip: () => void; onDone: () => void }) {
+  const [pending, start] = useTransition();
+  const accept = () =>
+    new Promise<void>((resolve) =>
+      start(async () => {
+        const r = await acceptOffer(it.id);
+        if (r?.error) toast.error(r.error);
+        else toast({ title: "Ride accepted", body: "It's in your upcoming rides. Your other offers are still here.", tone: "success" });
+        onDone();
+        resolve();
+      }),
+    );
+  return <OfferCard it={it} pending={pending} onAccept={accept} onDecline={onSkip} quickDecline="Skip" />;
 }

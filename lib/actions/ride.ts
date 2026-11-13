@@ -5,13 +5,14 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { authUser } from "@/lib/auth";
-import { categoryAvailability, notifyAdmins } from "@/lib/dispatch";
+import { adminDispatchOn, categoryAvailability, clashingRide, notifyAdmins, offerDriversFor, offerIdsForDriver } from "@/lib/dispatch";
+import { haversineKm } from "@/lib/geo";
 import { splitFare } from "@/lib/fare";
-import { notify } from "@/lib/notify";
+import { notify, notifyMany } from "@/lib/notify";
 import { quoteTrip } from "@/lib/quote";
 import { allInRiyadh } from "@/lib/riyadh";
 import { unratedRide } from "@/lib/ride-rules";
-import { getFareConfig, getSettings } from "@/lib/settings";
+import { getCategoryRates, getFareConfig, getIntercityRates, getSettings } from "@/lib/settings";
 import { fmtDateTime, leadLabel, sar } from "@/lib/utils";
 import { safe, type ActionState } from "@/lib/action-state";
 
@@ -149,14 +150,78 @@ export async function createRide(input: CreateRideInput): Promise<ActionState> {
     });
     await db.place.updateMany({ where: { id: { in: d.placeIds } }, data: { usageCount: { increment: 1 } } });
     const leadText = Math.round(leadMin) < 60 ? `in ${Math.round(leadMin)} min` : fmtDateTime(scheduledAt);
+    const routeText = isHourly ? `Hourly ${d.hours} h from ${ride.stops[0].place.nameEn}` : `${ride.stops[0].place.nameEn} → ${ride.stops[last].place.nameEn}`;
+    const adminMode = await adminDispatchOn();
+    if (!adminMode) {
+      // admin mode off: offer it straight to active chauffeurs of the same car type
+      const drivers = await offerDriversFor(ride.id);
+      await notifyMany(
+        drivers.map((userId) => ({ userId, rideId: ride.id, type: "NEW_OFFER", title: `New ride offer · ${sar(fare)}`, body: `${routeText} · pickup ${leadText}. Slide to accept on your home screen.`, url: "/driver" })),
+      );
+    }
     await notifyAdmins(
-      `New booking · pickup ${leadText}`,
-      `${isHourly ? `Hourly ${d.hours} h from ${ride.stops[0].place.nameEn}` : `${ride.stops[0].place.nameEn} → ${ride.stops[last].place.nameEn}`} · ${sar(fare)} · ${user.name}.${d.arrival ? ` Arriving by ${d.arrival.mode.toLowerCase()} ${d.arrival.ref}.` : ""} Assign a chauffeur.`,
+      adminMode ? `New booking · pickup ${leadText}` : `New booking sent to chauffeurs · pickup ${leadText}`,
+      `${routeText} · ${sar(fare)} · ${user.name}.${d.arrival ? ` Arriving by ${d.arrival.mode.toLowerCase()} ${d.arrival.ref}.` : ""} ${adminMode ? "Assign a chauffeur." : "Offered to chauffeurs of this car type."}`,
       `/admin/bookings/${ride.id}`,
       ride.id,
       "NEW_BOOKING",
     );
     return { ok: "Booking received.", data: { rideId: ride.id } };
+  });
+}
+
+/**
+ * Admin mode off: a chauffeur slides to accept an open offer. The first chauffeur to accept gets the ride;
+ * their other offers stay on screen.
+ */
+export async function acceptOffer(rideId: string): Promise<ActionState> {
+  return safe(async () => {
+    const user = await authUser(["DRIVER"]);
+    if (await adminDispatchOn()) throw new Error("The team is assigning rides right now. Wait for an assignment.");
+    const ride = await db.ride.findUnique({ where: { id: rideId }, include: { stops: { include: { place: true }, orderBy: { order: "asc" } } } });
+    if (!ride || ride.status !== "OPEN" || ride.driverId) throw new Error("Another chauffeur already took this ride.");
+    if (!(await offerIdsForDriver(user.id)).includes(rideId)) throw new Error("This ride isn't available for your car type.");
+    const clash = await clashingRide(user.id, ride.scheduledAt ?? new Date(), ride.minutes);
+    if (clash) throw new Error(`It overlaps your ride at ${fmtDateTime(clash.scheduledAt)}.`);
+
+    const cfg = await getFareConfig(ride.cityId);
+    const split = splitFare(ride.offeredFare, cfg.vatOn, cfg.commissionPct);
+    const now = new Date();
+    // only succeeds if nobody took it in the meantime
+    const taken = await db.ride.updateMany({
+      where: { id: rideId, status: "OPEN", driverId: null },
+      data: { status: "ACCEPTED", driverId: user.id, assignedAt: now, acceptedAt: now, finalFare: ride.offeredFare, vat: split.vat, commission: split.commission },
+    });
+    if (taken.count === 0) throw new Error("Another chauffeur already took this ride.");
+
+    const car = user.driver ? `${user.driver.carMake ?? ""} ${user.driver.carModel ?? ""} · ${user.driver.plateNumber ?? ""}` : "";
+    const route = `${ride.stops[0]?.place.nameEn} → ${ride.stops[ride.stops.length - 1]?.place.nameEn}`;
+    await notify({
+      userId: ride.passengerId,
+      rideId,
+      type: "RIDE_CONFIRMED",
+      title: "Your chauffeur is confirmed ✔",
+      body: `${user.name} (${car}) will pick you up ${fmtDateTime(ride.scheduledAt)}. Contact: ${user.phone}`,
+      url: `/ride/${rideId}`,
+    });
+    await notifyAdmins("Chauffeur took a ride", `${user.name} accepted ${route} (auto offer).`, `/admin/rides/${rideId}`, rideId, "DRIVER_ACCEPTED");
+    revalidatePath("/driver");
+    return { ok: "Ride accepted. It's in your upcoming rides.", data: { rideId } };
+  });
+}
+
+/** Chauffeur sets off to the pickup: the passenger is told, and the chauffeur's screen shows maps and contact. */
+export async function driverOnTheWay(rideId: string): Promise<ActionState> {
+  return safe(async () => {
+    const user = await authUser(["DRIVER"]);
+    const ride = await db.ride.findUnique({ where: { id: rideId } });
+    if (!ride || ride.driverId !== user.id) throw new Error("Ride not found.");
+    if (ride.status !== "ACCEPTED") throw new Error("This ride isn't waiting for pickup.");
+    const sent = await db.notification.findFirst({ where: { rideId, type: "DRIVER_ON_THE_WAY" } });
+    if (!sent) {
+      await notify({ userId: ride.passengerId, rideId, type: "DRIVER_ON_THE_WAY", title: "Your chauffeur is on the way 🚗", body: `${user.name} is heading to your pickup now.`, url: `/ride/${rideId}` });
+    }
+    return { ok: "Passenger told you're on the way." };
   });
 }
 
@@ -235,12 +300,22 @@ function newCode() {
 }
 
 /** Driver reached the passenger and taps "Pickup": a verification code is sent to the passenger. */
-export async function driverPickup(rideId: string): Promise<ActionState> {
+export async function driverPickup(rideId: string, at?: { lat: number; lng: number; accuracy?: number } | null): Promise<ActionState> {
   return safe(async () => {
     const user = await authUser(["DRIVER"]);
-    const ride = await db.ride.findUnique({ where: { id: rideId } });
+    const ride = await db.ride.findUnique({ where: { id: rideId }, include: { stops: { include: { place: true }, orderBy: { order: "asc" } } } });
     if (!ride || ride.driverId !== user.id) throw new Error("Ride not found.");
     if (ride.status !== "ACCEPTED" && ride.status !== "DRIVER_ARRIVED") throw new Error("Pickup isn't available now.");
+    if (ride.status === "ACCEPTED") {
+      // "Arrived" only near the pickup: the phone's position, checked here too (never stored)
+      if (!at || !Number.isFinite(at.lat) || !Number.isFinite(at.lng)) throw new Error("Turn on location so we can confirm you're at the pickup.");
+      const s = await getSettings();
+      const pin = ride.pickupLat != null && ride.pickupLng != null ? { lat: ride.pickupLat, lng: ride.pickupLng } : null;
+      const target = pin ?? ride.stops[0]?.place;
+      const limitM = pin ? s.arriveRadiusM : Math.max(s.arriveRadiusM, 2000);
+      const slack = Math.min(150, Math.max(0, at.accuracy ?? 0));
+      if (target && haversineKm(at, target) * 1000 > limitM + slack) throw new Error(`Get within ${limitM} m of the pickup to mark "Arrived".`);
+    }
     const onTrip = await db.ride.findFirst({ where: { driverId: user.id, status: { in: ["DRIVER_ARRIVED", "STARTED"] }, id: { not: rideId } } });
     if (onTrip) throw new Error("Finish your current ride first.");
     const code = newCode();
@@ -295,9 +370,28 @@ export async function completeRide(rideId: string): Promise<ActionState> {
     const ride = await db.ride.findUnique({ where: { id: rideId } });
     if (!ride || ride.driverId !== user.id) throw new Error("Ride not found.");
     if (ride.status !== "STARTED") throw new Error("Ride hasn't started.");
-    const earning = (ride.finalFare ?? 0) - ride.vat - ride.commission;
+    // waiting charge: from the later of pickup time and arrival, after the free minutes, until the trip started
+    const s = await getSettings();
+    // the rate: city to city uses the intercity waiting rate, otherwise the car type's in-city rate (Fares & traffic)
+    const cityCount = new Set((await db.rideStop.findMany({ where: { rideId }, select: { place: { select: { cityId: true } } } })).map((x) => x.place.cityId)).size;
+    const perMin = cityCount > 1
+      ? (await getIntercityRates()).waitPerMin
+      : ride.categoryId
+        ? ((await getCategoryRates(ride.cityId)).get(ride.categoryId)?.waitPerMin ?? 0)
+        : 0;
+    const waitFrom = Math.max(ride.arrivedAt?.getTime() ?? 0, ride.scheduledAt?.getTime() ?? 0);
+    const waitedMin = ride.startedAt && waitFrom ? Math.max(0, Math.floor((ride.startedAt.getTime() - waitFrom) / 60_000)) : 0;
+    const chargedMin = Math.max(0, waitedMin - s.waitFreeMin);
+    const waitCharge = Math.round(chargedMin * perMin * 100) / 100;
+    const tripFare = ride.finalFare ?? ride.offeredFare;
+    const total = tripFare + waitCharge;
+    const cfg = await getFareConfig(ride.cityId);
+    const split = splitFare(total, cfg.vatOn, cfg.commissionPct);
+    const breakdown = { ...JSON.parse(ride.fareBreakdown || "{}"), waiting: { waitedMin, freeMin: s.waitFreeMin, chargedMin, perMin, charge: waitCharge }, tripFare };
+    const earning = total - split.vat - split.commission;
+    const completedAt = new Date();
     await db.$transaction([
-      db.ride.update({ where: { id: rideId }, data: { status: "COMPLETED", completedAt: new Date() } }),
+      db.ride.update({ where: { id: rideId }, data: { status: "COMPLETED", completedAt, finalFare: total, vat: split.vat, commission: split.commission, fareBreakdown: JSON.stringify(breakdown) } }),
       db.driverProfile.update({ where: { userId: user.id }, data: { availability: "ONLINE", lastSeenAt: new Date(), earningsTotal: { increment: earning } } }),
     ]);
     await notify({
@@ -305,10 +399,10 @@ export async function completeRide(rideId: string): Promise<ActionState> {
       rideId,
       type: "RIDE_COMPLETED",
       title: "You've arrived 🎉 Please rate your ride",
-      body: `Ride completed · ${sar(ride.finalFare)} (cash). Rate your chauffeur to book your next ride.`,
+      body: `Ride completed · ${sar(total)} (cash)${waitCharge ? ` incl. ${sar(waitCharge)} waiting` : ""}. Your receipt is on the ride page. Rate your chauffeur to book your next ride.`,
       url: `/ride/${rideId}`,
     });
-    return { ok: "Ride completed." };
+    return { ok: waitCharge ? `Trip ended · collect ${sar(total)} (incl. ${sar(waitCharge)} waiting).` : `Trip ended · collect ${sar(total)}.` };
   });
 }
 

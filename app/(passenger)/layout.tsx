@@ -11,7 +11,7 @@ const NAV = [
 
 export default async function PassengerLayout({ children }: { children: React.ReactNode }) {
   const user = await requirePassenger();
-  if (!user.phone || !user.cityId) redirect("/onboarding");
+  if (!user.phone) redirect("/onboarding"); // no city needed: customers book anywhere, Riyadh is the base
   return (
     <AppShell home="/ride" nav={NAV} user={{ name: user.name, photo: user.photo }}>
       {children}

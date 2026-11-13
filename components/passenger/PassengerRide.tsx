@@ -163,7 +163,18 @@ export function PassengerRide({ id }: { id: string }) {
           <Card className="p-5">
             <p className="text-lg font-semibold">You&apos;ve arrived 🎉</p>
             {!r.myRating && <p className="mt-1 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Please rate this ride. It&apos;s required before your next booking.</p>}
-            <p className="mb-4 text-sm text-muted">Paid {sar(r.fare.final)} in cash to {r.driver.name}.</p>
+            <p className="mb-4 text-sm text-muted">
+              Paid {sar(r.fare.final)} in cash to {r.driver.name}.{r.waiting?.charge ? ` Includes ${sar(r.waiting.charge)} waiting (${r.waiting.chargedMin} min).` : ""}
+            </p>
+            {r.receiptUrl && (
+              <div className="mb-5 rounded-2xl bg-brand-50 p-3 ring-1 ring-brand-100">
+                <p className="mb-2 flex items-center gap-2 px-1 text-sm font-semibold text-brand-800"><Icon name="receipt" size={16} /> Receipt for your company claim</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <a href={r.receiptUrl} target="_blank" rel="noreferrer" className="flex h-11 items-center justify-center gap-2 rounded-xl bg-white text-sm font-semibold text-brand-700 ring-1 ring-line hover:ring-brand-300">View</a>
+                  <a href={`${r.receiptUrl}?download=1`} className="flex h-11 items-center justify-center gap-2 rounded-xl bg-brand-600 text-sm font-semibold text-white hover:bg-brand-700"><Icon name="download" size={16} /> Download PDF</a>
+                </div>
+              </div>
+            )}
             <RateAndReport rideId={r.id} who={r.driver.name.split(" ")[0]} rated={r.myRating?.stars ?? null} onDone={refresh} />
           </Card>
         )}

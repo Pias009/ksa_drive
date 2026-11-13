@@ -56,11 +56,14 @@ export function OfferCard({
   pending,
   onAccept,
   onDecline,
+  quickDecline,
 }: {
   it: Offer;
   pending: boolean;
   onAccept: () => Promise<unknown> | void;
   onDecline: (reason: string) => void;
+  /** Open offers: the decline button just hides the offer (no reason), with this label. */
+  quickDecline?: string;
 }) {
   const now = useNow();
   const [open, setOpen] = useState(false);
@@ -158,8 +161,8 @@ export function OfferCard({
             <span className={cn("tabular-nums", secs != null && secs < 120 ? "font-medium text-rose-600" : "text-black/55")}>
               {secs != null ? `Respond in ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}` : "Cash fare"}
             </span>
-            <button onClick={() => setDeclining(true)} className="min-h-10 rounded-lg px-2 font-medium text-black/60 hover:bg-stone-100 hover:text-black">
-              Decline
+            <button onClick={() => (quickDecline ? onDecline("") : setDeclining(true))} className="min-h-10 rounded-lg px-2 font-medium text-black/60 hover:bg-stone-100 hover:text-black">
+              {quickDecline ?? "Decline"}
             </button>
           </div>
         )}

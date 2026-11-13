@@ -8,6 +8,7 @@ import { Pool } from "pg";
 import { PrismaClient, type DocType } from "../lib/generated/prisma/client";
 import { normalizePlaceName } from "../lib/geo";
 import { CITIES, CATEGORIES, RIYADH_DISTRICTS, SERVICES } from "./seed-data";
+import { setupZonesAndFares } from "./zones-fares";
 
 const url = process.env.DATABASE_URL ?? "file:./prisma/dev.db";
 const adapter = (url.startsWith("postgres://") || url.startsWith("postgresql://"))
@@ -206,6 +207,7 @@ async function main() {
     await db.user.update({ where: { id: driver.id }, data: { avgRating: Math.round(avg * 100) / 100, ratingCount: d.stars.length } });
   }
 
+  await setupZonesAndFares(db); // service zones, in-city fares per car type, city-to-city fares
   console.log("Done.");
   console.log("  Admin:     admin@goti.site / admin12345");
   console.log("  Passenger: passenger@goti.site / password123");

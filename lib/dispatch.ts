@@ -25,20 +25,15 @@ export type MatchRide = Prisma.RideGetPayload<{ include: typeof rideInclude }>;
 
 export const BUSY_STATUSES = ["ASSIGNED", "ACCEPTED", "DRIVER_ARRIVED", "STARTED"] as const;
 
-/** Can this driver's car serve the booking (city, seats, AC, category, services, women-only)? */
+/** Can this driver's car serve the booking (city, seats, category, women-only)? AC and extra services are no longer chauffeur choices. */
 export function eligibility(driver: MatchDriver, ride: MatchRide): string | null {
   if (driver.verification !== "APPROVED") return "Not verified";
   if (driver.user.status !== "ACTIVE") return "Account suspended";
   // chauffeurs without a city serve all of Saudi Arabia
   if (driver.user.cityId && driver.user.cityId !== ride.cityId) return "Different city";
   if (driver.seats < ride.seats) return `Only ${driver.seats} seats`;
-  if (ride.acRequired && !driver.hasAC) return "No AC";
   if (ride.categoryId && driver.categoryId !== ride.categoryId) return "Different car type";
   if (ride.womenOnly && driver.user.gender !== "FEMALE") return "Women-only ride";
-  const wanted = parseJSON<string[]>(ride.services, []);
-  const has = parseJSON<string[]>(driver.services, []);
-  const missing = wanted.filter((s) => !has.includes(s));
-  if (missing.length) return `Missing: ${missing.join(", ")}`;
   return null;
 }
 
@@ -290,4 +285,62 @@ export async function categoryAvailability(cityId: string, pickupAt: Date, minut
     if (!busyIds.has(d.userId) && (!soon || d.availability === "ONLINE")) slot.free++;
   }
   return out;
+}
+
+/* ---------- Admin mode off: bookings offered straight to chauffeurs of the same car type ---------- */
+
+/** True while every new booking waits in the admin panel (the bookings switch is on). */
+export async function adminDispatchOn() {
+  return (await getSettings()).adminDispatch !== 0;
+}
+
+/**
+ * Open bookings this chauffeur may take while admin mode is off: same car type (Economy → Economy, Business →
+ * Business, SUV → SUV), city, seats and women-only rules. Offline chauffeurs get none; taking one doesn't hide the rest.
+ */
+export async function offerIdsForDriver(userId: string): Promise<string[]> {
+  const s = await getSettings();
+  if (s.adminDispatch !== 0) return [];
+  const d = await db.driverProfile.findUnique({ where: { userId }, include: driverInclude });
+  if (!d || d.verification !== "APPROVED" || d.availability === "OFFLINE") return [];
+  const rides = await db.ride.findMany({
+    where: { status: "OPEN", driverId: null, expiresAt: { gt: new Date() }, OR: [{ categoryId: d.categoryId ?? undefined }, { categoryId: null }] },
+    include: rideInclude,
+    orderBy: { scheduledAt: "asc" },
+    take: 30,
+  });
+  return rides.filter((r) => !eligibility(d, r)).map((r) => r.id);
+}
+
+/** Chauffeurs to tell about a new open booking (active, same car type and city, eligible). */
+export async function offerDriversFor(rideId: string): Promise<string[]> {
+  const ride = await db.ride.findUnique({ where: { id: rideId }, include: rideInclude });
+  if (!ride) return [];
+  const drivers = await db.driverProfile.findMany({
+    where: {
+      verification: "APPROVED",
+      availability: { in: ["ONLINE", "ON_TRIP"] },
+      ...(ride.categoryId ? { categoryId: ride.categoryId } : {}),
+      user: { OR: [{ cityId: ride.cityId }, { cityId: null }], status: "ACTIVE" },
+    },
+    include: driverInclude,
+  });
+  return drivers.filter((d) => !eligibility(d, ride)).map((d) => d.userId);
+}
+
+/** A ride of this chauffeur's that would clash with a pickup at `at` lasting `minutes` (same window as the admin view). */
+export async function clashingRide(userId: string, at: Date, minutes: number, exceptId?: string) {
+  const busy = await db.ride.findMany({
+    where: { driverId: userId, status: { in: [...BUSY_STATUSES] }, ...(exceptId ? { id: { not: exceptId } } : {}) },
+    select: { id: true, scheduledAt: true, minutes: true, status: true },
+  });
+  const t0 = at.getTime();
+  const windowMs = (minutes + 60) * 60_000;
+  return (
+    busy.find((b) => {
+      if (b.status === "DRIVER_ARRIVED" || b.status === "STARTED") return t0 - Date.now() < windowMs;
+      const t = (b.scheduledAt ?? new Date()).getTime();
+      return Math.abs(t - t0) < Math.max(windowMs, (b.minutes + 60) * 60_000);
+    }) ?? null
+  );
 }
