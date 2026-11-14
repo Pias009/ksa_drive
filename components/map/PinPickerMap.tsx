@@ -1,6 +1,6 @@
 "use client";
 
-import maplibregl from "maplibre-gl";
+import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef, useState } from "react";
 
@@ -9,7 +9,8 @@ const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: 
 
 /**
  * Plain light map for choosing a point: the caller draws a fixed pin over the centre,
- * the user drags the map under it. Reports the centre on every move. No GPS is used.
+ * the user drags the map under it. Reports the centre on every move. `flyTo` moves the map (e.g. to the
+ * passenger's current location after they tap "locate"); the map itself never reads GPS.
  * `road` (the nearest road point to the pin) draws a dotted link from the pin to that road,
  * where the chauffeur will stop when the pin is inside a building or off the road.
  */
@@ -17,11 +18,14 @@ export function PinPickerMap({
   center,
   onMove,
   road,
+  flyTo,
   className = "",
 }: {
   center: { lat: number; lng: number };
   onMove: (p: { lat: number; lng: number; moving: boolean }) => void;
   road?: { from: { lat: number; lng: number }; to: { lat: number; lng: number } } | null;
+  /** move the map here; `key` changes on every request so the same point can be flown to again */
+  flyTo?: { lat: number; lng: number; key: number } | null;
   className?: string;
 }) {
   const el = useRef<HTMLDivElement>(null);
@@ -91,6 +95,11 @@ export function PinPickerMap({
       ],
     });
   }, [road, ready]);
+
+  useEffect(() => {
+    if (!flyTo || !map.current) return;
+    map.current.flyTo({ center: [flyTo.lng, flyTo.lat], zoom: Math.max(map.current.getZoom(), 17), duration: 900 });
+  }, [flyTo]);
 
   return <div ref={el} className={className} />;
 }

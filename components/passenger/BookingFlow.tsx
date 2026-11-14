@@ -15,6 +15,7 @@ import { Spinner } from "@/components/forms";
 import { createRide } from "@/lib/actions/ride";
 import { BREAK_OPTIONS } from "@/lib/constants";
 import type { FareQuote } from "@/lib/fare";
+import { getCurrentSpot, locationAllowed } from "@/lib/current-location";
 import { cn, leadLabel, sar } from "@/lib/utils";
 
 export type TripType = "RIYADH_DISTRICT" | "STANDARD" | "HOURLY";
@@ -74,7 +75,7 @@ export function markFromHome() {
 /**
  * Full-screen booking page: step 1 "Where", step 2 "Review" (map + time + fare).
  * /ride/book = city to city, /ride/book/district = inside Riyadh, /ride/book/hourly = hourly (fixed per page).
- * Pickup comes from the place list or a pin the passenger drags on the map; no live location is read.
+ * Pickup comes from the place list, a pin the passenger drags on the map, or their current location (read once, on tap).
  */
 export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingInit }) {
   const router = useRouter();
@@ -109,13 +110,55 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
   // exact spot the passenger pinned on the map (pickup place = nearest saved place)
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(init.pin ?? null);
   const [pinOpen, setPinOpen] = useState(false);
+  // true when the pickup pin came from the device's current location
+  const [pinIsGps, setPinIsGps] = useState(false);
+  const [locating, setLocating] = useState(false);
   const setPickup = (p: PlaceValue | null) => {
     setPickupState(p);
     setPin(null);
+    setPinIsGps(false);
   };
   // exact drop-off the passenger pinned (snapped to the nearest road); belongs to the destination it was set on
   const [dropPin, setDropPin] = useState<{ key: number; lat: number; lng: number } | null>(null);
   const [dropPinOpen, setDropPinOpen] = useState(false);
+  /**
+   * Pickup = where the passenger is now: read the device location once, label it with the nearest saved place
+   * (Riyadh places only on the inside-Riyadh page) and keep the exact point as the pickup pin.
+   * `quiet` = automatic fill on page open: no error popups.
+   */
+  async function fillFromMyLocation(quiet: boolean) {
+    setLocating(true);
+    try {
+      const spot = await getCurrentSpot();
+      const qs = new URLSearchParams({ lat: String(spot.lat), lng: String(spot.lng) });
+      if (tripType === "RIYADH_DISTRICT") {
+        qs.set("exclude", "district");
+        if (cfg.riyadhCityId) qs.set("city", cfg.riyadhCityId);
+      }
+      const d = await (await fetch(`/api/places?${qs}`)).json();
+      if (!d.place) throw new Error("No saved place near you. Search a place or drop a pin.");
+      if (d.served === false) throw new Error(`You're outside our service area${d.place.cityName ? ` in ${d.place.cityName}` : ""}. Search your pickup place instead.`);
+      setPickupState(d.place);
+      setPin({ lat: spot.lat, lng: spot.lng });
+      setPinIsGps(true);
+      if (!quiet) play("tap");
+    } catch (e) {
+      if (!quiet) toast.error(e instanceof Error ? e.message : "Couldn't find your location.");
+    } finally {
+      setLocating(false);
+    }
+  }
+  // empty pickup + location already allowed for this site → fill it from where the passenger is, once
+  useEffect(() => {
+    if (pickup || init.pin || tripType === "HOURLY") return;
+    let live = true;
+    locationAllowed().then((ok) => { if (ok && live) fillFromMyLocation(true); });
+    return () => {
+      live = false;
+    };
+    // once, on open
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // optional flight number: the chauffeur meets the passenger at arrivals
   const [flightNo, setFlightNo] = useState("");
   const [dests, setDests] = useState<Dest[]>(
@@ -344,12 +387,17 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
             ) : (
               <PlaceInput value={pickup} onChange={setPickup} cityId={cfg.cityId} dot="pickup" placeholder="Pickup" ariaLabel="Pickup" />
             )}
+            {!pinIsGps && (
+              <button onClick={() => fillFromMyLocation(false)} disabled={locating} className="flex min-h-11 items-center gap-2 px-1 text-sm font-semibold text-[#0b6466] disabled:opacity-60">
+                <Icon name="locate" size={16} className={locating ? "animate-pulse" : ""} /> {locating ? "Finding your location…" : "Use my current location"}
+              </button>
+            )}
             {pin ? (
               <div className="flex min-h-11 items-center gap-2 rounded-xl bg-emerald-50 px-3 text-sm text-emerald-900 ring-1 ring-emerald-200">
-                <Icon name="pin" size={16} className="shrink-0" />
-                <span className="min-w-0 flex-1 truncate">Exact pin set{pickup ? ` · near ${pickup.nameEn}` : ""}</span>
+                <Icon name={pinIsGps ? "locate" : "pin"} size={16} className="shrink-0" />
+                <span className="min-w-0 flex-1 truncate">{pinIsGps ? "Your current location" : "Exact pin set"}{pickup ? ` · near ${pickup.nameEn}` : ""}</span>
                 <button onClick={() => setPinOpen(true)} className="h-9 rounded-lg px-2 font-medium underline-offset-2 hover:underline">Change</button>
-                <button onClick={() => setPin(null)} className="grid size-9 place-items-center rounded-lg hover:bg-emerald-100" aria-label="Remove pin"><Icon name="x" size={16} /></button>
+                <button onClick={() => { setPin(null); setPinIsGps(false); }} className="grid size-9 place-items-center rounded-lg hover:bg-emerald-100" aria-label="Remove pin"><Icon name="x" size={16} /></button>
               </div>
             ) : (
               <button onClick={() => setPinOpen(true)} className="flex min-h-11 items-center gap-2 px-1 text-sm font-medium text-[#0b6466]">
@@ -578,6 +626,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
           onConfirm={(r) => {
             setPickupState(r.place);
             setPin({ lat: r.lat, lng: r.lng });
+            setPinIsGps(false);
             setPinOpen(false);
           }}
         />

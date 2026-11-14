@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { play } from "@/components/feedback/sound";
 import { Icon } from "@/components/icons";
 import type { PlaceValue } from "@/components/PlaceInput";
+import { getCurrentSpot, locationAllowed } from "@/lib/current-location";
 import { cn } from "@/lib/utils";
 
 const PinPickerMap = dynamic(() => import("@/components/map/PinPickerMap").then((m) => m.PinPickerMap), {
@@ -53,6 +54,32 @@ export function PinPicker({
   const [road, setRoad] = useState<Road | null>(null);
   const [loading, setLoading] = useState(true);
   const reqId = useRef(0);
+  const [flyTo, setFlyTo] = useState<{ lat: number; lng: number; key: number } | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [geoErr, setGeoErr] = useState("");
+  async function locate() {
+    setLocating(true);
+    setGeoErr("");
+    try {
+      const s = await getCurrentSpot();
+      setFlyTo({ lat: s.lat, lng: s.lng, key: Date.now() });
+    } catch (e) {
+      setGeoErr(e instanceof Error ? e.message : "Couldn't find your location.");
+    } finally {
+      setLocating(false);
+    }
+  }
+  // pickup with no starting point: jump to where the passenger is, if they already allowed location
+  useEffect(() => {
+    if (start || mode !== "pickup") return;
+    let live = true;
+    locationAllowed().then((ok) => { if (ok && live) locate(); });
+    return () => {
+      live = false;
+    };
+    // once, when the picker opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (moving) return;
@@ -109,6 +136,7 @@ export function PinPicker({
             if (!p.moving) setCenter({ lat: p.lat, lng: p.lng });
           }}
           road={offRoad ? { from: center, to: road } : null}
+          flyTo={flyTo}
           className="otg-pinmap h-full w-full"
         />
         {/* tall fixed pin: the tip of the stem marks the map centre; it lifts while dragging */}
@@ -131,8 +159,21 @@ export function PinPicker({
           <Icon name="arrowLeft" size={22} />
         </button>
         <p className="mx-auto rounded-full bg-white/95 px-4 py-2 text-sm font-medium shadow-lg ring-1 ring-black/10">{mode === "drop" ? "Drag the map to where you’re going" : "Drag the map to your exact spot"}</p>
-        <span className="size-11" />
+        <button
+          onClick={locate}
+          disabled={locating}
+          className="pointer-events-auto flex size-11 items-center justify-center rounded-full bg-white text-[#0b6466] shadow-lg ring-1 ring-black/10 transition active:scale-95 disabled:opacity-60"
+          aria-label="Go to my current location"
+          title="My current location"
+        >
+          <Icon name="locate" size={22} className={locating ? "animate-pulse" : ""} />
+        </button>
       </header>
+      {geoErr && (
+        <p role="alert" className="absolute inset-x-3 top-[calc(max(0.75rem,env(safe-area-inset-top))+3.5rem)] z-20 rounded-xl bg-rose-600 px-3 py-2 text-sm text-white shadow-lg">
+          {geoErr}
+        </p>
+      )}
 
       <div className="absolute inset-x-0 bottom-0 z-20 space-y-3 rounded-t-3xl bg-white px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 shadow-[0_-8px_30px_rgb(0_0_0/0.15)] sm:inset-x-auto sm:bottom-4 sm:left-1/2 sm:w-[28rem] sm:-translate-x-1/2 sm:rounded-3xl">
         <div className="flex min-h-12 items-center gap-3" aria-live="polite">
