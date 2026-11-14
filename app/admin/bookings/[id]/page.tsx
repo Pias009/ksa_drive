@@ -8,8 +8,9 @@ import { DriverPicker } from "@/components/admin/DriverPicker";
 import { FareEditor } from "@/components/admin/FareEditor";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import { MapView } from "@/components/map/MapView";
-import { Card, PageTitle, StatusPill } from "@/components/ui";
-import { unassignDriver } from "@/lib/actions/admin";
+import { ActionForm, SubmitButton } from "@/components/forms";
+import { Card, inputCls, PageTitle, StatusPill } from "@/components/ui";
+import { adminCancelRide, unassignDriver } from "@/lib/actions/admin";
 import { requireAdmin } from "@/lib/auth";
 import { RIDE_STATUS_LABEL, RIDE_STATUS_TONE, tripLabel } from "@/lib/constants";
 import { db } from "@/lib/db";
@@ -125,6 +126,17 @@ export default async function AssignBooking({ params }: PageProps<"/admin/bookin
               ))}
             </ul>
           </Card>
+
+          {["OPEN", "ASSIGNED", "ACCEPTED", "DRIVER_ARRIVED", "STARTED"].includes(r.status) && (
+            <Card className="p-5">
+              <p className="mb-1 font-semibold text-rose-700">Cancel this booking</p>
+              <p className="mb-2 text-xs text-muted">Works at any stage. The passenger{r.driverId ? " and the chauffeur are" : " is"} told with your reason.</p>
+              <ActionForm action={adminCancelRide.bind(null, r.id)} className="flex flex-wrap gap-2">
+                <input name="reason" placeholder="Reason (sent to both sides)" className={`${inputCls} min-w-0 flex-1`} />
+                <SubmitButton variant="danger" size="sm">Cancel booking</SubmitButton>
+              </ActionForm>
+            </Card>
+          )}
         </div>
 
         <div>

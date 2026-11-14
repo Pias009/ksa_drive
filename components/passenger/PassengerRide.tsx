@@ -14,7 +14,7 @@ import { useStatusAlert } from "@/components/feedback/useStatusAlert";
 import { usePoll } from "@/components/usePoll";
 import { Alert, btn, ButtonLink, Card, StatusPill } from "@/components/ui";
 import { cancelRide } from "@/lib/actions/ride";
-import { BRAND, RIDE_STATUS_TONE, tripLabel } from "@/lib/constants";
+import { RIDE_STATUS_TONE, tripLabel } from "@/lib/constants";
 import { Icon } from "@/components/icons";
 import { cn, fmtDateTime, sar } from "@/lib/utils";
 
@@ -51,8 +51,9 @@ export function PassengerRide({ id }: { id: string }) {
     });
 
   // Passengers can cancel only until a driver is assigned; after that, support handles it.
-  const canCancel = r.status === "OPEN";
-  const lockedIn = ["ASSIGNED", "ACCEPTED", "DRIVER_ARRIVED"].includes(r.status);
+  // the passenger can cancel at any stage until the trip is finished
+  const canCancel = ["OPEN", "ASSIGNED", "ACCEPTED", "DRIVER_ARRIVED", "STARTED"].includes(r.status);
+  const withDriver = r.status !== "OPEN";
   const live = ["ACCEPTED", "DRIVER_ARRIVED", "STARTED"].includes(r.status);
 
   return (
@@ -196,7 +197,7 @@ export function PassengerRide({ id }: { id: string }) {
               <span className="grid size-10 shrink-0 place-items-center rounded-full bg-rose-600 text-white"><Icon name="alert" size={20} /></span>
               <div className="min-w-0 flex-1">
                 <p id="cancel-title" className="font-semibold text-rose-900">Need to cancel?</p>
-                <p className="mt-0.5 text-sm text-rose-900/80">You can cancel only <b>until a chauffeur is assigned</b>. After that, the trip can&apos;t be cancelled from the app.</p>
+                <p className="mt-0.5 text-sm text-rose-900/80">{withDriver ? "You can cancel at any time. Your chauffeur and our team are told straight away." : "You can cancel at any time. No chauffeur is assigned yet."}</p>
               </div>
             </div>
             {!cancelOpen ? (
@@ -207,7 +208,7 @@ export function PassengerRide({ id }: { id: string }) {
               <div className="mt-3 space-y-3 rounded-xl bg-white p-3 ring-1 ring-rose-200">
                 <p className="text-sm font-medium">Why are you cancelling?</p>
                 <div className="flex flex-wrap gap-2">
-                  {["Plans changed", "Booked by mistake", "Wrong pickup time", "Found another ride", "Other"].map((x) => (
+                  {[...(withDriver ? ["Chauffeur is late", "Chauffeur asked me to cancel"] : []), "Plans changed", "Booked by mistake", "Wrong pickup time", "Found another ride", "Other"].map((x) => (
                     <button key={x} onClick={() => setReason(x)} className={cn("press h-10 rounded-full px-4 text-sm ring-1", reason === x ? "bg-rose-600 text-white ring-rose-600" : "bg-white ring-line")}>
                       {x}
                     </button>
@@ -228,17 +229,6 @@ export function PassengerRide({ id }: { id: string }) {
                 </div>
               </div>
             )}
-          </section>
-        )}
-        {lockedIn && (
-          <section className="flex items-start gap-3 rounded-2xl border-2 border-amber-300 bg-amber-50 p-4">
-            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-amber-500 text-black"><Icon name="shieldCheck" size={20} /></span>
-            <div className="min-w-0 text-sm">
-              <p className="font-semibold text-amber-950">A chauffeur is assigned, so this trip can&apos;t be cancelled</p>
-              <p className="mt-0.5 text-amber-950/80">
-                For an emergency, call support on <a href={`tel:${BRAND.supportPhone.replace(/\s/g, "")}`} className="font-semibold underline">{BRAND.supportPhone}</a>.
-              </p>
-            </div>
           </section>
         )}
       </div>

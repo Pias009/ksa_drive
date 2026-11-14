@@ -302,12 +302,23 @@ export function DriverRide({ id }: { id: string }) {
                 </button>
               )}
               {r.status === "ACCEPTED" && !r.onTheWay && <p className="text-center text-xs text-black/50">Tap “On the way” when you set off: the passenger is told, and you get maps and their number.</p>}
-              {(r.status === "ACCEPTED" || r.status === "DRIVER_ARRIVED") && (
+              {(r.status === "ACCEPTED" || r.status === "DRIVER_ARRIVED" || r.status === "STARTED") && (
                 <button
                   disabled={pending}
                   onClick={async () => {
-                    if (await confirmSheet({ title: "Cancel this ride?", body: "It goes back to the team and the passenger is told. Frequent cancellations affect your account.", confirmLabel: "Cancel ride", cancelLabel: "Keep ride", tone: "danger" }))
-                      act(() => cancelRide(r.id, "Chauffeur couldn't make it"), "tap");
+                    const started = r.status === "STARTED";
+                    if (
+                      await confirmSheet({
+                        title: started ? "Cancel this trip now?" : "Cancel this ride?",
+                        body: started
+                          ? "The passenger is already with you. The trip ends here and the passenger and team are told. Frequent cancellations affect your account."
+                          : "It goes back to the team for another chauffeur and the passenger is told. Frequent cancellations affect your account.",
+                        confirmLabel: "Cancel ride",
+                        cancelLabel: "Keep ride",
+                        tone: "danger",
+                      })
+                    )
+                      act(() => cancelRide(r.id, started ? "Chauffeur cancelled during the trip" : "Chauffeur couldn't make it"), "tap");
                   }}
                   className="h-14 w-full rounded-2xl bg-rose-500 text-base font-semibold text-white transition hover:bg-rose-600 active:scale-[0.98] disabled:opacity-60"
                 >

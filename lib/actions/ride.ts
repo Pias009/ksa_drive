@@ -421,27 +421,44 @@ export async function cancelRide(rideId: string, reason: string): Promise<Action
     const why = reason.trim().slice(0, 200) || "No reason given";
     const now = new Date();
 
+    const active = ["OPEN", "ASSIGNED", "ACCEPTED", "DRIVER_ARRIVED", "STARTED"];
+    if (!active.includes(ride.status)) throw new Error("This ride is already finished or cancelled.");
+    // a chauffeur on this trip becomes free again
+    const freeDriver = (id: string | null) => (id ? [db.driverProfile.updateMany({ where: { userId: id, availability: "ON_TRIP" }, data: { availability: "ONLINE" } })] : []);
+
     if (isDriver) {
-      // Driver backs out after accepting: the booking goes back to the admin queue.
-      if (!["ACCEPTED", "DRIVER_ARRIVED"].includes(ride.status)) throw new Error("This ride can't be released now.");
+      if (ride.status === "STARTED") {
+        // passenger is already in the car: the trip ends here, it can't go to another chauffeur
+        await db.$transaction([
+          db.ride.update({ where: { id: rideId }, data: { status: "CANCELLED", cancelReason: why, cancelledBy: "DRIVER", cancelledAt: now } }),
+          db.assignment.updateMany({ where: { rideId, status: { in: ["PENDING", "ACCEPTED"] } }, data: { status: "CANCELLED", respondedAt: now, note: `Chauffeur cancelled: ${why}` } }),
+          ...freeDriver(user.id),
+        ]);
+        await notify({ userId: ride.passengerId, rideId, type: "DRIVER_CANCELLED", title: "Your chauffeur cancelled the trip", body: `Reason: ${why}. Contact support if you need help.`, url: `/ride/${rideId}` });
+        await notifyAdmins("Chauffeur cancelled a trip in progress ⚠", `${user.name}: ${why}`, `/admin/rides/${rideId}`, rideId, "DRIVER_CANCELLED");
+        return { ok: "Trip cancelled. The passenger and the team are told." };
+      }
+      // before the trip starts: the booking goes back to the queue so another chauffeur can take it
       await db.$transaction([
         db.ride.update({ where: { id: rideId }, data: { status: "OPEN", driverId: null, assignedAt: null, acceptedAt: null, arrivedAt: null, finalFare: null, code: null, codeAttempts: 0 } }),
-        db.assignment.updateMany({ where: { rideId, driverId: user.id, status: "ACCEPTED" }, data: { status: "CANCELLED", note: `Chauffeur released: ${why}` } }),
+        db.assignment.updateMany({ where: { rideId, driverId: user.id, status: { in: ["PENDING", "ACCEPTED"] } }, data: { status: "CANCELLED", respondedAt: now, note: `Chauffeur cancelled: ${why}` } }),
         db.driverProfile.update({ where: { userId: user.id }, data: { availability: "ONLINE" } }),
       ]);
       await notify({ userId: ride.passengerId, rideId, type: "DRIVER_CANCELLED", title: "Your chauffeur can't make it", body: "Don't worry, our team is assigning another chauffeur now.", url: `/ride/${rideId}` });
-      await notifyAdmins("Chauffeur released a ride ⚠", `${user.name} released the ride (${why}). Assign another chauffeur urgently.`, `/admin/bookings/${rideId}`, rideId, "DRIVER_RELEASED");
-      return { ok: "Ride released. The team will reassign it." };
+      await notifyAdmins("Chauffeur cancelled a ride ⚠", `${user.name} cancelled (${why}). Assign another chauffeur urgently.`, `/admin/bookings/${rideId}`, rideId, "DRIVER_RELEASED");
+      return { ok: "Ride cancelled. The team will give it to another chauffeur." };
     }
 
-    // Passengers can cancel only before a driver is assigned.
-    if (ride.status !== "OPEN") throw new Error("A chauffeur is already assigned, so this trip can't be cancelled. Please contact support.");
-    await db.ride.update({ where: { id: rideId }, data: { status: "CANCELLED", cancelReason: why, cancelledBy: "PASSENGER", cancelledAt: now } });
-    await db.assignment.updateMany({ where: { rideId, status: { in: ["PENDING", "ACCEPTED"] } }, data: { status: "CANCELLED", respondedAt: now, note: "Passenger cancelled" } });
+    // Passengers can cancel at any time, even after a chauffeur is assigned or the trip has started.
+    await db.$transaction([
+      db.ride.update({ where: { id: rideId }, data: { status: "CANCELLED", cancelReason: why, cancelledBy: "PASSENGER", cancelledAt: now } }),
+      db.assignment.updateMany({ where: { rideId, status: { in: ["PENDING", "ACCEPTED"] } }, data: { status: "CANCELLED", respondedAt: now, note: "Passenger cancelled" } }),
+      ...freeDriver(ride.driverId),
+    ]);
     if (ride.driverId) {
       await notify({ userId: ride.driverId, rideId, type: "PASSENGER_CANCELLED", title: "Passenger cancelled the ride", body: `Reason: ${why}`, url: "/driver" });
     }
-    await notifyAdmins("Booking cancelled by passenger", `${user.name}: ${why}`, `/admin/rides/${rideId}`, rideId, "PASSENGER_CANCELLED");
+    await notifyAdmins("Booking cancelled by passenger", `${user.name}${ride.driverId ? " (chauffeur was assigned)" : ""}: ${why}`, `/admin/rides/${rideId}`, rideId, "PASSENGER_CANCELLED");
     return { ok: "Ride cancelled." };
   });
 }

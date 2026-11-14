@@ -107,8 +107,8 @@ export async function adminCancelRide(rideId: string, _: ActionState, fd: FormDa
     const now = new Date();
     await db.ride.update({ where: { id: rideId }, data: { status: "CANCELLED", cancelReason: reason, cancelledBy: "ADMIN", cancelledAt: now } });
     await db.assignment.updateMany({ where: { rideId, status: { in: ["PENDING", "ACCEPTED"] } }, data: { status: "CANCELLED", respondedAt: now, note: "Cancelled by admin" } });
-    if (ride.driverId && (ride.status === "DRIVER_ARRIVED" || ride.status === "STARTED")) {
-      await db.driverProfile.update({ where: { userId: ride.driverId }, data: { availability: "ONLINE" } });
+    if (ride.driverId) {
+      await db.driverProfile.updateMany({ where: { userId: ride.driverId, availability: "ON_TRIP" }, data: { availability: "ONLINE" } });
     }
     const msg = { rideId, type: "ADMIN_CANCELLED", title: "Ride cancelled by goti support", body: reason };
     await notifyMany([{ ...msg, userId: ride.passengerId, url: `/ride/${rideId}` }, ...(ride.driverId ? [{ ...msg, userId: ride.driverId, url: "/driver" }] : [])]);
