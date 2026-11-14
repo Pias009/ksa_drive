@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { db } from "@/lib/db";
-import { SESSION_COOKIE, SESSION_DAYS, signSession, verifySession, homeFor, type Role } from "@/lib/session";
+import { SESSION_COOKIE, sessionCookieOptions, signSession, verifySession, homeFor, type Role } from "@/lib/session";
 
 export class ActionError extends Error {}
 
@@ -12,17 +12,11 @@ export async function sessionCookie(user: { id: string; role: Role }) {
   return {
     name: SESSION_COOKIE,
     value: token,
-    options: {
-      httpOnly: true,
-      sameSite: "lax" as const,
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: SESSION_DAYS * 24 * 60 * 60,
-    },
+    options: sessionCookieOptions(),
   };
 }
 
-/** Create a 30-day session cookie for the user. */
+/** Create the long-lived session cookie for the user (renewed by proxy.ts while they use the app). */
 export async function startSession(user: { id: string; role: Role }) {
   const c = await sessionCookie(user);
   (await cookies()).set(c.name, c.value, c.options);
@@ -34,26 +28,31 @@ export async function endSession() {
   c.delete(SESSION_COOKIE);
 }
 
-/** Current user (fresh from DB) or null. Suspended/banned users count as logged out. */
+const findSessionUser = (id: string) =>
+  db.user.findUnique({
+    where: { id },
+    include: { city: true, driver: { include: { category: true, currentPlace: true } } },
+  });
+
+/**
+ * Current user (fresh from DB) or null. Null only when there is no valid session, the account no longer exists,
+ * or it is suspended/banned. A database hiccup is retried and never logs the person out: if the database stays
+ * unreachable the error is thrown (error page with "Try again") instead of sending them to the login page.
+ */
 export const getUser = cache(async () => {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  const session = await verifySession(token);
+  if (!session) return null;
+  let user: Awaited<ReturnType<typeof findSessionUser>>;
   try {
-    const token = (await cookies()).get(SESSION_COOKIE)?.value;
-    const session = await verifySession(token);
-    if (!session) return null;
-    const user = await db.user.findUnique({
-      where: { id: session.sub },
-      include: { city: true, driver: { include: { category: true, currentPlace: true } } },
-    });
-    if (!user || user.status !== "ACTIVE") return null;
-    return user;
+    user = await findSessionUser(session.sub);
   } catch (err) {
-    const e = err as { digest?: string; message?: string } | null;
-    if (e?.digest === "DYNAMIC_SERVER_USAGE" || e?.message?.includes("Dynamic server usage")) {
-      throw err;
-    }
-    console.error("getUser error:", err);
-    return null;
+    console.error("getUser: database error, retrying", err);
+    await new Promise((r) => setTimeout(r, 400));
+    user = await findSessionUser(session.sub);
   }
+  if (!user || user.status !== "ACTIVE") return null;
+  return user;
 });
 
 export type CurrentUser = NonNullable<Awaited<ReturnType<typeof getUser>>>;

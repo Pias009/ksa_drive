@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { SESSION_COOKIE, verifySession, homeFor, type Role } from "@/lib/session";
+import { SESSION_COOKIE, homeFor, needsRefresh, sessionCookieOptions, signSession, verifySession, type Role, type VerifiedSession } from "@/lib/session";
 
 const RULES: { prefix: string; roles: Role[] }[] = [
   { prefix: "/admin", roles: ["ADMIN", "SUPER_ADMIN"] },
@@ -9,7 +9,20 @@ const RULES: { prefix: string; roles: Role[] }[] = [
   { prefix: "/onboarding", roles: ["PASSENGER", "DRIVER", "ADMIN", "SUPER_ADMIN"] },
 ];
 
+/** Sliding session: while someone keeps using the app their cookie is renewed, so they never have to log in again. */
+async function withRenewal(res: NextResponse, session: VerifiedSession | null) {
+  if (session && needsRefresh(session)) {
+    res.cookies.set(SESSION_COOKIE, await signSession({ sub: session.sub, role: session.role }), sessionCookieOptions());
+  }
+  return res;
+}
+
 export async function proxy(request: NextRequest) {
+  const session = await verifySession(request.cookies.get(SESSION_COOKIE)?.value);
+  return withRenewal(await route(request, session), session);
+}
+
+async function route(request: NextRequest, session: VerifiedSession | null): Promise<NextResponse> {
   const { pathname, search } = request.nextUrl;
 
   if (pathname === "/admin/login") {
@@ -18,7 +31,10 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  const session = await verifySession(request.cookies.get(SESSION_COOKIE)?.value);
+  // already logged in: skip the welcome and sign-up screens and open the app
+  if (session && (pathname === "/" || pathname.startsWith("/join/"))) {
+    return NextResponse.redirect(new URL(homeFor(session.role), request.url));
+  }
 
   const rule = RULES.find((r) => pathname === r.prefix || pathname.startsWith(r.prefix + "/"));
   if (!rule) return NextResponse.next();
@@ -41,5 +57,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/admin/:path*", "/driver/:path*", "/ride/:path*", "/profile/:path*", "/onboarding/:path*", "/login", "/join/:path*"],
+  matcher: ["/", "/admin/:path*", "/driver/:path*", "/ride/:path*", "/profile/:path*", "/onboarding/:path*", "/login", "/join/:path*"],
 };
