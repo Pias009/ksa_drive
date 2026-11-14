@@ -100,9 +100,9 @@ model User {
   role         Role
   name         String
   email        String     @unique
-  phone        String?    // unique when set (partial index, scripts/mongo-indexes.ts)
+  phone        String? // unique when set (partial index, scripts/mongo-indexes.ts)
   passwordHash String?
-  googleId     String?    // unique when set (partial index, scripts/mongo-indexes.ts)
+  googleId     String? // unique when set (partial index, scripts/mongo-indexes.ts)
   cityId       String?
   city         City?      @relation(fields: [cityId], references: [id])
   country      String? // ISO 3166 code (e.g. "SA", "BD"); the phone number uses this country's dial code
@@ -136,7 +136,7 @@ model DriverProfile {
   carModel        String?
   carYear         Int?
   carColor        String?
-  plateNumber     String?      // unique when set (partial index, scripts/mongo-indexes.ts)
+  plateNumber     String? // unique when set (partial index, scripts/mongo-indexes.ts)
   categoryId      String?
   category        CarCategory? @relation(fields: [categoryId], references: [id])
   seats           Int          @default(4)
@@ -208,12 +208,12 @@ model City {
   lng     Float
   enabled Boolean @default(true)
 
-  places  Place[]
-  users   User[]
-  rides   Ride[]
-  fares   FareConfig[]
-  traffic TrafficWindow[]
-  zones   ServiceZone[]
+  places        Place[]
+  users         User[]
+  rides         Ride[]
+  fares         FareConfig[]
+  traffic       TrafficWindow[]
+  zones         ServiceZone[]
   categoryFares CategoryFare[]
 }
 
@@ -408,6 +408,10 @@ model Ride {
   notifications Notification[]
 
   @@index([status, cityId])
+  @@index([passengerId, status])
+  @@index([driverId, status])
+  @@index([tripType, status])
+  @@index([status, expiresAt])
 }
 
 model RideStop {
@@ -419,6 +423,8 @@ model RideStop {
   place        Place    @relation(fields: [placeId], references: [id])
   type         StopType
   breakMinutes Int      @default(0)
+
+  @@index([rideId])
 }
 
 /// Admin assigns a driver to a booking; the driver accepts or declines.
@@ -438,6 +444,7 @@ model Assignment {
   respondedAt DateTime?
 
   @@index([driverId, status])
+  @@index([rideId])
 }
 
 model Rating {
