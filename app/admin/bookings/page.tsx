@@ -61,7 +61,11 @@ export default async function BookingsQueue({ searchParams }: PageProps<"/admin/
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate font-medium">
-              {r.stops[0]?.place.nameEn} → {r.stops[r.stops.length - 1]?.place.nameEn}
+              {r.tripType === "HOURLY" ? (
+                <>{r.stops[0]?.place.nameEn} <span className="text-muted">· {Math.round(r.minutes / 60)} hours</span></>
+              ) : (
+                <>{r.stops[0]?.place.nameEn} → {r.stops[r.stops.length - 1]?.place.nameEn}</>
+              )}
               {r.stops.length > 2 && <span className="text-muted"> · +{r.stops.length - 2} stop(s)</span>}
             </p>
             <p className="text-xs text-muted">

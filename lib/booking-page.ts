@@ -4,6 +4,7 @@ import type { BookingInit, TripType } from "@/components/passenger/BookingFlow";
 import { requirePassenger } from "@/lib/auth";
 import { getActiveRide, getBookingConfig, getDestinationInit, getPinInit, getRebookInit } from "@/lib/booking";
 import { unratedRide } from "@/lib/ride-rules";
+import { getSettings } from "@/lib/settings";
 
 export const BOOK_PATH: Record<TripType, string> = { STANDARD: "/ride/book", RIYADH_DISTRICT: "/ride/book/district", HOURLY: "/ride/book/hourly" };
 
@@ -13,6 +14,8 @@ export const BOOK_PATH: Record<TripType, string> = { STANDARD: "/ride/book", RIY
  */
 export async function loadBookingPage(sp: Record<string, string | string[] | undefined>, tripType: TripType) {
   const user = await requirePassenger();
+  // admins can switch hourly booking off (Admin → Hourly bookings)
+  if (tripType === "HOURLY" && !(await getSettings()).hourlyEnabled) redirect(BOOK_PATH.RIYADH_DISTRICT);
 
   // One ride at a time, and the last ride must be rated first.
   const [active, toRate] = await Promise.all([getActiveRide(user.id), unratedRide(user.id)]);

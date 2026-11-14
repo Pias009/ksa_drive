@@ -55,6 +55,7 @@ export async function createRide(input: CreateRideInput): Promise<ActionState> {
     const d = createSchema.parse(input);
     const s = await getSettings();
     const isHourly = d.tripType === "HOURLY";
+    if (isHourly && !(await getSettings()).hourlyEnabled) throw new Error("Hourly booking isn't available right now.");
     if (isHourly ? d.placeIds.length !== 1 || !d.hours : d.placeIds.length < 2) {
       throw new Error(isHourly ? "Choose a pickup place and how many hours." : "Choose pickup and at least one destination.");
     }

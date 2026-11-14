@@ -10,15 +10,16 @@ import { sweepStale } from "@/lib/dispatch";
 export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   const me = await requireAdmin();
   await sweepStale();
-  const [waiting, pendingDrivers, pendingPlaces, openReports, liveRides, online] = await Promise.all([
+  const [waiting, hourlyWaiting, pendingDrivers, pendingPlaces, openReports, liveRides, online] = await Promise.all([
     db.ride.count({ where: { status: "OPEN" } }),
+    db.ride.count({ where: { status: "OPEN", tripType: "HOURLY" } }),
     db.driverProfile.count({ where: { verification: "PENDING" } }),
     db.place.count({ where: { status: "PENDING" } }),
     db.report.count({ where: { status: "OPEN" } }),
     db.ride.count({ where: { status: { in: ["ASSIGNED", "ACCEPTED", "DRIVER_ARRIVED", "STARTED"] } } }),
     db.driverProfile.count({ where: { availability: { in: ["ONLINE", "ON_TRIP"] } } }),
   ]);
-  const counts = { waiting, pendingDrivers, pendingPlaces, openReports, liveRides, online };
+  const counts = { waiting, hourlyWaiting, pendingDrivers, pendingPlaces, openReports, liveRides, online };
   const isSuper = me.role === "SUPER_ADMIN";
 
   return (

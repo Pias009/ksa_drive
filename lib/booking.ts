@@ -70,7 +70,7 @@ export async function getBookingConfig(user: { id: string; cityId: string | null
     intercityMinLeadMin: settings.intercityMinLeadMin,
     riyadhMinLeadMin: settings.riyadhMinLeadMin,
     hourlyMinLeadMin: settings.hourlyMinLeadMin,
-    hourly: { minHours: settings.hourlyMinHours, maxHours: settings.hourlyMaxHours, ratePerHour: settings.hourlyRate },
+    hourly: { enabled: settings.hourlyEnabled !== 0, minHours: settings.hourlyMinHours, maxHours: settings.hourlyMaxHours, ratePerHour: settings.hourlyRate },
     districts,
     categories: categories.map((c) => ({ id: c.id, key: c.key, name: c.name, seats: c.minSeats, multiplier: c.multiplier, photo: carPhoto(c.key) })),
     services: services.map((s) => ({ key: s.key, label: s.label })),

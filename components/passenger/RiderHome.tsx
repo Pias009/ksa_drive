@@ -33,7 +33,7 @@ export function RiderHome({
   minLeadMin: number;
   intercityMinLeadMin: number;
   riyadhMinLeadMin: number;
-  hourly: { minHours: number; maxHours: number; leadMin: number };
+  hourly: { enabled: boolean; minHours: number; maxHours: number; leadMin: number };
 }) {
   const [hello] = useState(greeting);
   const busy = Boolean(active);
@@ -121,9 +121,9 @@ export function RiderHome({
 
         <section aria-labelledby="svc">
           <h2 id="svc" className="mb-3 text-lg font-semibold">Ride options</h2>
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className={hourly.enabled ? "grid grid-cols-3 gap-2.5" : "grid grid-cols-2 gap-2.5"}>
             <ServiceTile href="/ride/book/district" icon="car" title="Riyadh" sub={`${leadLabel(riyadhMinLeadMin)}+ ahead`} disabled={busy} />
-            <ServiceTile href="/ride/book/hourly" icon="clock" title="Hourly" sub={`${leadLabel(hourly.leadMin)}+ ahead`} disabled={busy} />
+            {hourly.enabled && <ServiceTile href="/ride/book/hourly" icon="clock" title="Hourly" sub={`${leadLabel(hourly.leadMin)}+ ahead`} disabled={busy} />}
             <ServiceTile href="/ride/book" icon="route" title="City to city" sub={`${leadLabel(intercityMinLeadMin)}+ ahead`} disabled={busy} />
           </div>
         </section>

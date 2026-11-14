@@ -20,6 +20,12 @@ export async function zoneAt(p: Pt, cityId?: string | null) {
   return zones.find((z) => inZone(p, z)) ?? null;
 }
 
+/** Ids of the cities whose active zones contain this point (zones can overlap, e.g. Dammam and Khobar). */
+export async function citiesServing(p: Pt): Promise<string[]> {
+  const zones = await activeZones();
+  return [...new Set(zones.filter((z) => inZone(p, z)).map((z) => z.cityId))];
+}
+
 /**
  * Throws a passenger-friendly error unless every point is inside an active service zone of its own city.
  * Used by every quote, so it also guards ride creation.

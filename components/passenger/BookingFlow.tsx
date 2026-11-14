@@ -47,7 +47,7 @@ export type BookingConfig = {
   intercityMinLeadMin: number;
   riyadhMinLeadMin: number;
   hourlyMinLeadMin: number;
-  hourly: { minHours: number; maxHours: number; ratePerHour: number };
+  hourly: { enabled: boolean; minHours: number; maxHours: number; ratePerHour: number };
   districts: District[];
   categories: { id: string; key: string; name: string; seats: number; multiplier: number; photo: string | null }[];
   services: { key: string; label: string }[];
@@ -327,7 +327,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
 
       {step === "where" ? (
         <div key="where" className="otg-step no-scrollbar mx-auto flex w-full max-w-xl flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-32">
-          <ModeTabs active={tripType} leads={{ RIYADH_DISTRICT: cfg.riyadhMinLeadMin, HOURLY: cfg.hourlyMinLeadMin, STANDARD: cfg.intercityMinLeadMin }} />
+          <ModeTabs active={tripType} hourly={cfg.hourly.enabled} leads={{ RIYADH_DISTRICT: cfg.riyadhMinLeadMin, HOURLY: cfg.hourlyMinLeadMin, STANDARD: cfg.intercityMinLeadMin }} />
 
           <div className="space-y-2.5">
             {isDistrict ? (
@@ -578,10 +578,12 @@ const MODES: { type: TripType; href: string; label: string; icon: "car" | "clock
 /** 120 → "2h", 1440 → "1d", 30 → "30m" for the small badge on each tab. */
 const shortLead = (m: number) => (m >= 1440 && m % 1440 === 0 ? `${m / 1440}d` : m >= 60 && m % 60 === 0 ? `${m / 60}h` : `${m}m`);
 
-function ModeTabs({ active, leads }: { active: TripType; leads: Record<TripType, number> }) {
+function ModeTabs({ active, leads, hourly }: { active: TripType; leads: Record<TripType, number>; hourly: boolean }) {
+  // admins can switch hourly booking off
+  const modes = MODES.filter((m) => hourly || m.type !== "HOURLY");
   return (
-    <nav aria-label="Ride type" className="mb-4 grid grid-cols-3 gap-1 rounded-2xl bg-stone-100 p-1">
-      {MODES.map((m) => {
+    <nav aria-label="Ride type" className={cn("mb-4 grid gap-1 rounded-2xl bg-stone-100 p-1", modes.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
+      {modes.map((m) => {
         const on = m.type === active;
         return (
           <Link

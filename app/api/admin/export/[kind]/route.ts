@@ -25,6 +25,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/admin/ex
       where: {
         ...(status === "live" ? { status: { in: ["OPEN", "ASSIGNED", "ACCEPTED", "DRIVER_ARRIVED", "STARTED"] } } : status ? { status: status as "OPEN" } : {}),
         ...(sp.get("city") ? { cityId: sp.get("city")! } : {}),
+        ...(["HOURLY", "RIYADH_DISTRICT", "STANDARD"].includes(sp.get("type") ?? "") ? { tripType: sp.get("type") as "HOURLY" } : {}),
       },
       include: { passenger: true, driver: true, city: true, stops: { include: { place: true }, orderBy: { order: "asc" } } },
       orderBy: { createdAt: "desc" },

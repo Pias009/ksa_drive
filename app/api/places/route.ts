@@ -3,7 +3,7 @@ import { getUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { haversineKm } from "@/lib/geo";
 import { searchPlaces } from "@/lib/places";
-import { zoneAt } from "@/lib/zones";
+import { citiesServing } from "@/lib/zones";
 
 // GET /api/places?q=olaya&city=<cityId>[&exclude=district][&near=lat,lng] → autocomplete
 // GET /api/places?lat=24.7&lng=46.6&city=<cityId> → nearest stored place (one-time location, no tracking)
@@ -18,8 +18,14 @@ export async function GET(request: NextRequest) {
   if (sp.has("lat") && Number.isFinite(lat) && Number.isFinite(lng)) {
     const kind = sp.get("kind");
     const exclude = sp.get("exclude");
+    // A pin inside a service zone is labelled only by places of that zone's city. Otherwise a pin near the edge
+    // of one city (inside Dammam's zone, next to Khobar) took the nearest place of the other city and was then
+    // judged against that city's zone: "outside our service area" for a spot we serve.
+    const serving = (await citiesServing({ lat, lng })).filter((id) => !city || id === city);
+    const cityFilter = serving.length ? { cityId: { in: serving } } : city ? { cityId: city } : {};
+    const kindFilter = kind && exclude && kind !== exclude ? { kind } : kind ? { kind } : exclude ? { kind: { not: exclude } } : {};
     const places = await db.place.findMany({
-      where: { city: { enabled: true }, ...(city ? { cityId: city } : {}), ...(kind ? { kind, status: "APPROVED" as const } : {}), ...(exclude ? { kind: { not: exclude } } : {}) },
+      where: { city: { enabled: true }, ...cityFilter, ...kindFilter, ...(kind ? { status: "APPROVED" as const } : {}) },
       include: { city: true },
     });
     let best = null as (typeof places)[number] | null;
@@ -36,7 +42,7 @@ export async function GET(request: NextRequest) {
       place: { id: best.id, nameEn: best.nameEn, nameAr: best.nameAr, kind: best.kind, cityId: best.cityId, cityName: best.city.nameEn, status: best.status, lat: best.lat, lng: best.lng },
       distanceKm: Math.round(bestD * 10) / 10,
       // is the pin itself inside an active service zone of that city?
-      served: Boolean(await zoneAt({ lat, lng }, best.cityId)),
+      served: serving.includes(best.cityId),
     });
   }
 

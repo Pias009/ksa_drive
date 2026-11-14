@@ -541,6 +541,7 @@ export async function saveDispatch(_: ActionState, fd: FormData): Promise<Action
     await saveSettings(values);
     await audit(me.id, "UPDATE_DISPATCH", "settings", null, JSON.stringify(values));
     revalidatePath("/admin/dispatch");
+    revalidatePath("/admin/hourly");
     return { ok: "Dispatch settings saved." };
   });
 }
@@ -663,6 +664,30 @@ export async function removeAdmin(userId: string) {
   await db.user.update({ where: { id: userId }, data: { status: "SUSPENDED" } });
   await audit(me.id, "REMOVE_ADMIN", "user", userId, u.email);
   revalidatePath("/admin/admins");
+}
+
+/** Hourly chauffeur controls (Admin → Hourly bookings): on/off, rate, shortest/longest booking, lead time. */
+export async function saveHourly(_: ActionState, fd: FormData): Promise<ActionState> {
+  return safe(async () => {
+    const me = await admin();
+    const values = {
+      hourlyEnabled: fd.get("hourlyEnabled") === "on" ? 1 : 0,
+      hourlyRate: num(fd, "hourlyRate"),
+      hourlyMinHours: Math.round(num(fd, "hourlyMinHours")),
+      hourlyMaxHours: Math.round(num(fd, "hourlyMaxHours")),
+      hourlyMinLeadMin: Math.round(num(fd, "hourlyMinLeadMin")),
+    };
+    const s = await getSettings();
+    if (values.hourlyRate <= 0) throw new Error("Hourly rate must be more than 0.");
+    if (values.hourlyMinHours < 1 || values.hourlyMaxHours > 24 || values.hourlyMinHours > values.hourlyMaxHours) throw new Error("Shortest booking 1+ hours, longest up to 24, shortest ≤ longest.");
+    if (values.hourlyMinLeadMin < 0) throw new Error("Lead time can't be negative.");
+    if (values.hourlyMinLeadMin > s.intercityMinLeadMin) throw new Error("Hourly lead time should not be longer than the city to city minimum.");
+    await saveSettings(values);
+    await audit(me.id, "UPDATE_HOURLY", "settings", null, JSON.stringify(values));
+    revalidatePath("/admin/hourly");
+    revalidatePath("/admin/dispatch");
+    return { ok: values.hourlyEnabled ? "Hourly settings saved." : "Saved. Hourly booking is switched off for passengers." };
+  });
 }
 
 /**

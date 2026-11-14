@@ -19,6 +19,7 @@ export default async function AdminRides({ searchParams }: PageProps<"/admin/rid
   const s = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
   const status = s("status");
   const cityId = s("city");
+  const type = s("type");
   const q = s("q").trim();
   const from = s("from");
   const to = s("to");
@@ -28,6 +29,7 @@ export default async function AdminRides({ searchParams }: PageProps<"/admin/rid
   const where: Prisma.RideWhereInput = {
     ...(status === "live" ? { status: { in: ["OPEN", "ASSIGNED", "ACCEPTED", "DRIVER_ARRIVED", "STARTED"] } } : status ? { status: status as Prisma.EnumRideStatusFilter["equals"] } : {}),
     ...(cityId ? { cityId } : {}),
+    ...(type === "HOURLY" || type === "RIYADH_DISTRICT" || type === "STANDARD" ? { tripType: type } : {}),
     ...(from || to ? { createdAt: { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: new Date(to + "T23:59:59") } : {}) } } : {}),
     ...(q
       ? {
@@ -54,7 +56,7 @@ export default async function AdminRides({ searchParams }: PageProps<"/admin/rid
     db.ride.aggregate({ where: { ...where, status: "COMPLETED" }, _sum: { finalFare: true, commission: true } }),
   ]);
   const qs = (patch: Record<string, string | number>) => {
-    const p = new URLSearchParams({ status, city: cityId, q, from, to, page: String(page), ...Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, String(v)])) });
+    const p = new URLSearchParams({ status, city: cityId, type, q, from, to, page: String(page), ...Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, String(v)])) });
     for (const [k, v] of [...p.entries()]) if (!v) p.delete(k);
     return `?${p}`;
   };
@@ -67,11 +69,17 @@ export default async function AdminRides({ searchParams }: PageProps<"/admin/rid
         sub={`${total} rides · completed fares ${sar(Math.round(agg._sum.finalFare ?? 0))} · commission ${sar(Math.round(agg._sum.commission ?? 0))}`}
         action={<a href={`/api/admin/export/rides${qs({ page: "" })}`} download className="text-sm font-medium text-brand-700 hover:underline">Export CSV</a>}
       />
-      <form className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
+      <form className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-7">
         <input name="q" defaultValue={q} placeholder="Search name, phone, place, ride ID" className={`${inputCls} lg:col-span-2`} />
         <select name="status" defaultValue={status} className={inputCls}>
           <option value="">All statuses</option>
           {STATUSES.map((x) => <option key={x} value={x}>{x === "live" ? "Live (all active)" : RIDE_STATUS_LABEL[x]}</option>)}
+        </select>
+        <select name="type" defaultValue={type} className={inputCls} aria-label="Trip type">
+          <option value="">All trip types</option>
+          <option value="RIYADH_DISTRICT">Inside Riyadh</option>
+          <option value="HOURLY">Hourly</option>
+          <option value="STANDARD">City to city / other</option>
         </select>
         <select name="city" defaultValue={cityId} className={inputCls}>
           <option value="">All cities</option>
@@ -96,9 +104,9 @@ export default async function AdminRides({ searchParams }: PageProps<"/admin/rid
                 <td className="px-4 py-2.5 text-xs text-muted"><Link href={`/admin/rides/${r.id}`} className="hover:underline">{fmtDateTime(r.scheduledAt ?? r.createdAt)}</Link><br />{r.city.nameEn}</td>
                 <td className="max-w-72 px-4 py-2.5">
                   <Link href={`/admin/rides/${r.id}`} className="font-medium hover:underline">
-                    {r.stops[0]?.place.nameEn} → {r.stops[r.stops.length - 1]?.place.nameEn}
+                    {r.tripType === "HOURLY" ? `${r.stops[0]?.place.nameEn} · ${Math.round(r.minutes / 60)} hours` : `${r.stops[0]?.place.nameEn} → ${r.stops[r.stops.length - 1]?.place.nameEn}`}
                   </Link>
-                  <p className="text-xs text-muted">{r.km} km{r.stops.length > 2 ? ` · ${r.stops.length - 2} stop(s)` : ""}{r.breakMinutes ? ` · ${r.breakMinutes}m breaks` : ""}{r.scheduledAt ? " · scheduled" : ""}</p>
+                  <p className="text-xs text-muted">{r.tripType === "HOURLY" ? "Hourly · " : r.tripType === "RIYADH_DISTRICT" ? "Inside Riyadh · " : ""}{r.km} km{r.stops.length > 2 ? ` · ${r.stops.length - 2} stop(s)` : ""}{r.breakMinutes ? ` · ${r.breakMinutes}m breaks` : ""}{r.scheduledAt ? " · scheduled" : ""}</p>
                 </td>
                 <td className="px-4 py-2.5"><Link href={`/admin/users/${r.passengerId}`} className="hover:underline">{r.passenger.name}</Link></td>
                 <td className="px-4 py-2.5">{r.driver ? <Link href={`/admin/users/${r.driverId}`} className="hover:underline">{r.driver.name}</Link> : <span className="text-muted">—</span>}</td>
