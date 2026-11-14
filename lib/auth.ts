@@ -39,9 +39,10 @@ const findSessionUser = (id: string) =>
  * or it is suspended/banned. A database hiccup is retried and never logs the person out: if the database stays
  * unreachable the error is thrown (error page with "Try again") instead of sending them to the login page.
  */
+const getSession = cache(async () => verifySession((await cookies()).get(SESSION_COOKIE)?.value));
+
 export const getUser = cache(async () => {
-  const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  const session = await verifySession(token);
+  const session = await getSession();
   if (!session) return null;
   let user: Awaited<ReturnType<typeof findSessionUser>>;
   try {
@@ -63,10 +64,16 @@ export function isAdmin(role: string) {
   return ADMIN_ROLES.includes(role as Role);
 }
 
-/** For pages: redirect away if not logged in / wrong role. */
+/**
+ * For pages: redirect away if not logged in / wrong role.
+ * A cookie that no longer matches the account (deleted, suspended, role changed) goes to /auth/sync, which clears or
+ * re-issues it; otherwise proxy.ts (cookie role) and this check (database role) would bounce the person in a loop.
+ */
 export async function requireUser(roles?: Role[]): Promise<CurrentUser> {
+  const session = await getSession();
+  if (!session) redirect("/login");
   const user = await getUser();
-  if (!user) redirect("/login");
+  if (!user || user.role !== session.role) redirect("/auth/sync");
   if (roles && !roles.includes(user.role as Role) && !isAdmin(user.role)) {
     redirect(homeFor(user.role as Role));
   }
@@ -76,6 +83,15 @@ export async function requireUser(roles?: Role[]): Promise<CurrentUser> {
 export const requirePassenger = () => requireUser(["PASSENGER", ...ADMIN_ROLES]);
 export const requireDriver = () => requireUser(["DRIVER", ...ADMIN_ROLES]);
 export const requireAdmin = () => requireUser(ADMIN_ROLES);
+
+/**
+ * Home / sign-up screens: someone already logged in (checked against the database, so a stale cookie
+ * doesn't count) goes straight to their part of the app instead of signing up or logging in again.
+ */
+export async function redirectIfLoggedIn() {
+  const user = await getUser();
+  if (user) redirect(homeFor(user.role as Role));
+}
 
 /** For server actions / route handlers: throw instead of redirect. */
 export async function authUser(roles?: Role[]): Promise<CurrentUser> {

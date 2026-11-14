@@ -3,6 +3,7 @@ import { ChauffeurSignupForm } from "@/components/driver/ChauffeurSignupForm";
 import { Icon } from "@/components/icons";
 import { Logo } from "@/components/Logo";
 import { Skyline } from "@/components/Skyline";
+import { redirectIfLoggedIn } from "@/lib/auth";
 
 export const metadata = { title: "Join as a Chauffeur" };
 
@@ -16,7 +17,8 @@ const REQUIREMENTS = [
 const NEXT_STEPS = ["Your car", "Photos & documents", "Your usual routes", "Review & submit"];
 
 /** Chauffeur sign-up: its own page (not the shared customer card). Saudi Arabia only, no city. */
-export default function JoinDriver() {
+export default async function JoinDriver() {
+  await redirectIfLoggedIn();
   return (
     <div className="relative isolate flex min-h-dvh flex-col overflow-hidden bg-sand-light/40">
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-5 pt-5">

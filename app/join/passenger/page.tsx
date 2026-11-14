@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AccountForm } from "@/components/AccountForm";
 import { AuthShell } from "@/components/AuthShell";
 import { signupPassenger } from "@/lib/actions/auth";
+import { redirectIfLoggedIn } from "@/lib/auth";
 import { countryList } from "@/lib/phone";
 
 export const dynamic = "force-dynamic";
@@ -9,6 +10,7 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Join as a Customer" };
 
 export default async function JoinPassenger() {
+  await redirectIfLoggedIn();
   return (
     <AuthShell
       title="Join as a Customer"

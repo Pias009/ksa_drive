@@ -6,7 +6,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { notifyAdmins } from "@/lib/dispatch";
 import { authUser, endSession, startSession } from "@/lib/auth";
-import { homeFor, type Role } from "@/lib/session";
+import { landingFor, type Role } from "@/lib/session";
 import { normalizePhone, phoneFromIdentifier } from "@/lib/phone";
 import { normalizeSaudiPhone } from "@/lib/utils";
 import { DRIVER_LANGUAGES } from "@/lib/constants";
@@ -118,8 +118,7 @@ export async function login(_: ActionState, fd: FormData): Promise<ActionState> 
     return { error: "This account does not have admin privileges." };
   }
   await startSession({ id: user.id, role: user.role as Role });
-  const home = homeFor(user.role as Role);
-  redirect(next && next.startsWith(home) ? next : home);
+  redirect(landingFor(user.role as Role, next));
 }
 
 export async function logout() {

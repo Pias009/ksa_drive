@@ -1,13 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { SESSION_COOKIE, homeFor, needsRefresh, sessionCookieOptions, signSession, verifySession, type Role, type VerifiedSession } from "@/lib/session";
+import { SESSION_COOKIE, homeFor, needsRefresh, ruleFor, sessionCookieOptions, signSession, verifySession, type VerifiedSession } from "@/lib/session";
 
-const RULES: { prefix: string; roles: Role[] }[] = [
-  { prefix: "/admin", roles: ["ADMIN", "SUPER_ADMIN"] },
-  { prefix: "/driver", roles: ["DRIVER", "ADMIN", "SUPER_ADMIN"] },
-  { prefix: "/ride", roles: ["PASSENGER", "ADMIN", "SUPER_ADMIN"] },
-  { prefix: "/profile", roles: ["PASSENGER", "ADMIN", "SUPER_ADMIN"] },
-  { prefix: "/onboarding", roles: ["PASSENGER", "DRIVER", "ADMIN", "SUPER_ADMIN"] },
-];
+// The proxy only reads the signed cookie (no database). Whether the account still exists, is active and has the
+// role in the cookie is checked by the pages (requireUser / getUser) and fixed at /auth/sync.
 
 /** Sliding session: while someone keeps using the app their cookie is renewed, so they never have to log in again. */
 async function withRenewal(res: NextResponse, session: VerifiedSession | null) {
@@ -31,12 +26,7 @@ async function route(request: NextRequest, session: VerifiedSession | null): Pro
     return NextResponse.redirect(url);
   }
 
-  // already logged in: skip the welcome and sign-up screens and open the app
-  if (session && (pathname === "/" || pathname.startsWith("/join/"))) {
-    return NextResponse.redirect(new URL(homeFor(session.role), request.url));
-  }
-
-  const rule = RULES.find((r) => pathname === r.prefix || pathname.startsWith(r.prefix + "/"));
+  const rule = ruleFor(pathname);
   if (!rule) return NextResponse.next();
 
   if (!session) {
@@ -57,5 +47,5 @@ async function route(request: NextRequest, session: VerifiedSession | null): Pro
 }
 
 export const config = {
-  matcher: ["/", "/admin/:path*", "/driver/:path*", "/ride/:path*", "/profile/:path*", "/onboarding/:path*", "/login", "/join/:path*"],
+  matcher: ["/admin/:path*", "/driver/:path*", "/ride/:path*", "/profile/:path*", "/onboarding/:path*", "/login", "/join/:path*"],
 };

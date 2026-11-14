@@ -49,6 +49,33 @@ export function needsRefresh(session: VerifiedSession) {
   return Date.now() / 1000 - session.iat > REFRESH_AFTER_S;
 }
 
+/** Who may open which part of the app. Shared by proxy.ts, the pages and the login redirect. */
+export const ROUTE_RULES: { prefix: string; roles: Role[] }[] = [
+  { prefix: "/admin", roles: ["ADMIN", "SUPER_ADMIN"] },
+  { prefix: "/driver", roles: ["DRIVER", "ADMIN", "SUPER_ADMIN"] },
+  { prefix: "/ride", roles: ["PASSENGER", "ADMIN", "SUPER_ADMIN"] },
+  { prefix: "/profile", roles: ["PASSENGER", "ADMIN", "SUPER_ADMIN"] },
+  { prefix: "/onboarding", roles: ["PASSENGER", "DRIVER", "ADMIN", "SUPER_ADMIN"] },
+];
+
+export function ruleFor(pathname: string) {
+  return ROUTE_RULES.find((r) => pathname === r.prefix || pathname.startsWith(r.prefix + "/"));
+}
+
+/** A same-site path (no "//host" or "https://" tricks), or "" when it isn't one. */
+export function safePath(next: string | null | undefined) {
+  return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "";
+}
+
+/** Where to send this role after login / when the session is fixed: `next` if they may open it, else their home. */
+export function landingFor(role: Role, next?: string | null) {
+  const path = safePath(next);
+  // never land back on the home/login/sign-up screens once logged in
+  if (!path || /^\/(login|join|auth|forgot-password)?(\/|\?|$)/.test(path)) return homeFor(role);
+  const rule = ruleFor(path.split("?")[0]);
+  return !rule || rule.roles.includes(role) ? path : homeFor(role);
+}
+
 export function homeFor(role: Role) {
   if (role === "DRIVER") return "/driver";
   if (role === "ADMIN" || role === "SUPER_ADMIN") return "/admin";
