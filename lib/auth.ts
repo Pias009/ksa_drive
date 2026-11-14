@@ -46,8 +46,9 @@ export const getUser = cache(async () => {
     });
     if (!user || user.status !== "ACTIVE") return null;
     return user;
-  } catch (err: any) {
-    if (err?.digest === "DYNAMIC_SERVER_USAGE" || err?.message?.includes("Dynamic server usage")) {
+  } catch (err) {
+    const e = err as { digest?: string; message?: string } | null;
+    if (e?.digest === "DYNAMIC_SERVER_USAGE" || e?.message?.includes("Dynamic server usage")) {
       throw err;
     }
     console.error("getUser error:", err);

@@ -685,6 +685,7 @@ export async function saveHourly(_: ActionState, fd: FormData): Promise<ActionSt
     await saveSettings(values);
     await audit(me.id, "UPDATE_HOURLY", "settings", null, JSON.stringify(values));
     revalidatePath("/admin/hourly");
+    revalidatePath("/admin/fares");
     revalidatePath("/admin/dispatch");
     return { ok: values.hourlyEnabled ? "Hourly settings saved." : "Saved. Hourly booking is switched off for passengers." };
   });

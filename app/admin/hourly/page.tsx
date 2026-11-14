@@ -1,14 +1,13 @@
 import Link from "next/link";
-import { ActionForm, SubmitButton } from "@/components/forms";
+import { HourlySettingsForm } from "@/components/admin/HourlySettingsForm";
 import { LiveRefresh } from "@/components/LiveRefresh";
-import { Card, EmptyState, Field, inputCls, PageTitle, StatusPill } from "@/components/ui";
-import { saveHourly } from "@/lib/actions/admin";
+import { Card, EmptyState, PageTitle, StatusPill } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
 import { RIDE_STATUS_LABEL, RIDE_STATUS_TONE } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { sweepStale } from "@/lib/dispatch";
 import { getSettings } from "@/lib/settings";
-import { cn, fmtDateTime, ksaStartOfDay, leadLabel, nowMs, sar, timeAgo } from "@/lib/utils";
+import { cn, fmtDateTime, ksaStartOfDay, nowMs, sar, timeAgo } from "@/lib/utils";
 
 export const metadata = { title: "Hourly bookings" };
 
@@ -111,30 +110,12 @@ export default async function HourlyAdmin() {
       <Card className="p-5">
         <p className="font-semibold">Hourly settings</p>
         <p className="text-xs text-muted">Price = rate per hour × hours × car type (Fares &amp; traffic). VAT and the fare range apply as for trips.</p>
-        <ActionForm action={saveHourly} className="mt-4 space-y-4">
-          <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl bg-cream px-4 py-3">
-            <span>
-              <span className="block text-sm font-semibold">Passengers can book hourly</span>
-              <span className="block text-xs text-muted">Off hides the Hourly option in the app. Existing bookings stay.</span>
-            </span>
-            <input type="checkbox" name="hourlyEnabled" defaultChecked={on} className="size-6 accent-brand-600" />
-          </label>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="Rate per hour (SAR)" hint="Before VAT, Economy price">
-              <input name="hourlyRate" type="number" min={1} step="any" required defaultValue={s.hourlyRate} className={inputCls} />
-            </Field>
-            <Field label="Shortest booking (hours)">
-              <input name="hourlyMinHours" type="number" min={1} max={24} required defaultValue={s.hourlyMinHours} className={inputCls} />
-            </Field>
-            <Field label="Longest booking (hours)">
-              <input name="hourlyMaxHours" type="number" min={1} max={24} required defaultValue={s.hourlyMaxHours} className={inputCls} />
-            </Field>
-            <Field label="Book ahead (minutes)" hint={`Now: ${leadLabel(s.hourlyMinLeadMin)}`}>
-              <input name="hourlyMinLeadMin" type="number" min={0} required defaultValue={s.hourlyMinLeadMin} className={inputCls} />
-            </Field>
-          </div>
-          <SubmitButton>Save hourly settings</SubmitButton>
-        </ActionForm>
+        <div className="mt-4">
+          <HourlySettingsForm s={s} />
+        </div>
+        <p className="mt-3 text-xs text-muted">
+          Price list per car type: <Link href="/admin/fares?tab=hourly" className="text-brand-700 underline">Fares &amp; traffic → Hourly</Link>.
+        </p>
       </Card>
 
       <section>

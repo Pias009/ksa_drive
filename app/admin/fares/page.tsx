@@ -1,14 +1,15 @@
 import Link from "next/link";
 import { ActionButton } from "@/components/admin/ActionButton";
+import { HourlySettingsForm } from "@/components/admin/HourlySettingsForm";
 import { CategoryFareForm, FareConfigForm, FareSimulator, IntercityForm, TrafficWindowForm, ZoneManager } from "@/components/admin/FareAdmin";
 import { Card, PageTitle } from "@/components/ui";
 import { deleteTrafficWindow, resetCategoryFares, resetCityFare, setHighTraffic, toggleCity } from "@/lib/actions/admin";
 import { requireAdmin } from "@/lib/auth";
 import { DAY_NAMES } from "@/lib/constants";
 import { db } from "@/lib/db";
-import type { CategoryRates } from "@/lib/fare";
-import { getCategoryRates, getFareConfig, getIntercityRates } from "@/lib/settings";
-import { cn, parseJSON } from "@/lib/utils";
+import { computeHourly, type CategoryRates } from "@/lib/fare";
+import { getCategoryRates, getFareConfig, getIntercityRates, getSettings, ratesOf } from "@/lib/settings";
+import { cn, parseJSON, sar } from "@/lib/utils";
 
 export const metadata = { title: "Fares & traffic" };
 
@@ -16,6 +17,7 @@ const TABS = [
   { key: "zones", label: "Service zones" },
   { key: "incity", label: "In-city rides" },
   { key: "intercity", label: "City to city" },
+  { key: "hourly", label: "Hourly" },
 ] as const;
 type Tab = (typeof TABS)[number]["key"];
 
@@ -34,15 +36,15 @@ export default async function AdminFares({ searchParams }: PageProps<"/admin/far
 
   return (
     <div className="space-y-5">
-      <PageTitle title="Fares & traffic" sub="Where you serve, what each car type costs inside a city, and what trips between cities cost. Changes apply to new bookings immediately." />
+      <PageTitle title="Fares & traffic" sub="Where you serve, what each car type costs inside a city, between cities and by the hour. Changes apply to new bookings immediately." />
 
-      <nav aria-label="Fare sections" className="flex flex-wrap gap-1 rounded-2xl bg-white p-1 ring-1 ring-line">
+      <nav aria-label="Fare sections" className="grid grid-cols-2 gap-1 rounded-2xl bg-white p-1 ring-1 ring-line sm:grid-cols-4">
         {TABS.map((t) => (
           <Link
             key={t.key}
-            href={`?${new URLSearchParams({ tab: t.key, ...(cityId && t.key !== "intercity" ? { city: cityId } : {}) })}`}
+            href={`?${new URLSearchParams({ tab: t.key, ...(cityId && (t.key === "zones" || t.key === "incity") ? { city: cityId } : {}) })}`}
             aria-current={tab === t.key ? "page" : undefined}
-            className={cn("flex-1 rounded-xl px-4 py-2.5 text-center text-sm font-semibold transition", tab === t.key ? "bg-brand-600 text-white shadow" : "text-muted hover:bg-cream hover:text-ink")}
+            className={cn("rounded-xl px-3 py-2.5 text-center text-sm font-semibold transition", tab === t.key ? "bg-brand-600 text-white shadow" : "text-muted hover:bg-cream hover:text-ink")}
           >
             {t.label}
           </Link>
@@ -61,6 +63,73 @@ export default async function AdminFares({ searchParams }: PageProps<"/admin/far
           <Simulator cats={cats} />
         </div>
       )}
+      {tab === "hourly" && <HourlyTab cats={cats} />}
+    </div>
+  );
+}
+
+/** Hourly chauffeur: switch, rate and limits, plus what each car type costs for the allowed hours. */
+async function HourlyTab({ cats }: { cats: { id: string; name: string; multiplier: number }[] }) {
+  const s = await getSettings();
+  const global = (await db.fareConfig.findFirst({ where: { cityId: null } })) ?? (await db.fareConfig.create({ data: {} }));
+  const rates = ratesOf(global);
+  const span = s.hourlyMaxHours - s.hourlyMinHours;
+  const hours = [...new Set([s.hourlyMinHours, s.hourlyMinHours + Math.round(span / 2), s.hourlyMaxHours])].filter((h) => h >= 1);
+  const on = s.hourlyEnabled !== 0;
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
+      <Card className="p-5">
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <p className="font-semibold">Hourly bookings</p>
+            <p className="text-xs text-muted">Car and chauffeur booked by the hour from one pickup place. Price = rate per hour × hours × car type, then VAT and the fare range.</p>
+          </div>
+          <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", on ? "bg-emerald-100 text-emerald-800" : "bg-stone-200 text-stone-700")}>{on ? "Open for booking" : "Switched off"}</span>
+        </div>
+        <HourlySettingsForm s={s} />
+        <p className="mt-4 text-xs text-muted">
+          Hourly minimum fare, VAT and the allowed fare range are in <Link href="?tab=incity" className="text-brand-700 underline">In-city rides → General settings</Link> (a city&apos;s own settings win there). Car type multipliers are in{" "}
+          <Link href="?tab=intercity" className="text-brand-700 underline">City to city</Link>. Bookings: <Link href="/admin/hourly" className="text-brand-700 underline">Hourly bookings</Link>.
+        </p>
+      </Card>
+
+      <div className="lg:sticky lg:top-20 lg:self-start">
+        <Card className="p-5">
+          <p className="mb-1 font-semibold">What passengers pay</p>
+          <p className="mb-3 text-xs text-muted">Recommended price{rates.vatOn ? " incl. VAT" : ""}, default settings. Cities with their own minimum fare can differ.</p>
+          {cats.length === 0 ? (
+            <p className="text-sm text-muted">No car types switched on.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-xs text-muted">
+                    <th className="py-1.5 pr-2 font-medium">Car type</th>
+                    {hours.map((h) => (
+                      <th key={h} className="px-2 py-1.5 text-right font-medium">{h} h</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {cats.map((c) => (
+                    <tr key={c.id} className="border-t border-line">
+                      <td className="py-2 pr-2">
+                        {c.name} <span className="text-xs text-muted">×{c.multiplier}</span>
+                      </td>
+                      {hours.map((h) => (
+                        <td key={h} className="px-2 py-2 text-right font-semibold tabular-nums">
+                          {sar(computeHourly(rates, { hours: h, ratePerHour: s.hourlyRate, categoryMult: c.multiplier }).recommended)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      </div>
     </div>
   );
 }
