@@ -1,3 +1,4 @@
+import { stopPoint } from "@/lib/stop-point";
 import { ArrivalCard } from "@/components/ride/ArrivalCard";
 import { arrivalView } from "@/lib/ride-view";
 import Link from "next/link";
@@ -52,10 +53,9 @@ export default async function AssignBooking({ params }: PageProps<"/admin/bookin
           <MapView
             points={[
               ...r.stops.map((s, i) => ({
-                lat: i === 0 && r.pickupLat != null ? r.pickupLat : s.place.lat,
-                lng: i === 0 && r.pickupLng != null ? r.pickupLng : s.place.lng,
+                ...stopPoint(r, i, r.stops.length, s.place),
                 kind: (i === 0 ? "pickup" : i === r.stops.length - 1 ? "drop" : "stop") as "pickup" | "drop" | "stop",
-                label: i === 0 && r.pickupLat != null ? `${s.place.nameEn} (passenger GPS)` : s.place.nameEn,
+                label: stopPoint(r, i, r.stops.length, s.place).pinned ? `${s.place.nameEn} (passenger pin)` : s.place.nameEn,
               })),
               ...drivers
                 .filter((d) => !d.ineligible && d.availability !== "OFFLINE" && d.areaLat != null)

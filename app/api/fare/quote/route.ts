@@ -21,6 +21,7 @@ export async function POST(request: Request) {
       categoryId: body.categoryId || null,
       at: body.at ? new Date(body.at) : null,
       pickupPoint: validPoint(body.pickupPoint),
+      dropPoint: validPoint(body.dropPoint),
       hours: Number.isFinite(Number(body.hours)) && Number(body.hours) > 0 ? Number(body.hours) : null,
     });
     const at = body.at ? new Date(body.at) : new Date();

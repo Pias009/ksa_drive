@@ -2,20 +2,13 @@ import "dotenv/config";
 import fs from "node:fs";
 import path from "node:path";
 import bcrypt from "bcryptjs";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
-import { PrismaPg } from "@prisma/adapter-pg";
-import { Pool } from "pg";
-import { PrismaClient, type DocType } from "../lib/generated/prisma/client";
+import { withNullDefaults } from "../lib/prisma-nulls";
+import { PrismaClient, type DocType } from "@prisma/client";
 import { normalizePlaceName } from "../lib/geo";
 import { CITIES, CATEGORIES, RIYADH_DISTRICTS, SERVICES } from "./seed-data";
 import { setupZonesAndFares } from "./zones-fares";
 
-const url = process.env.DATABASE_URL ?? "file:./prisma/dev.db";
-const adapter = (url.startsWith("postgres://") || url.startsWith("postgresql://"))
-  ? new PrismaPg(new Pool({ connectionString: url }))
-  : new PrismaBetterSqlite3({ url });
-
-const db = new PrismaClient({ adapter });
+const db = withNullDefaults(new PrismaClient()); // DATABASE_URL (MongoDB) from .env; empty fields stored as null
 
 const DOCS: DocType[] = [
   "PHOTO", "NID_FRONT", "NID_BACK", "LICENSE_FRONT", "LICENSE_BACK",

@@ -35,6 +35,7 @@ const createSchema = z.object({
   when: z.union([z.object({ inMinutes: z.number().int().min(1).max(7 * 24 * 60) }), z.object({ at: z.string() })]),
   // exact pickup point the passenger pinned on the map (never read from GPS)
   pickupPoint: z.object({ lat: z.number().min(16).max(33), lng: z.number().min(34).max(56) }).nullable().optional(),
+  dropPoint: z.object({ lat: z.number().min(16).max(33), lng: z.number().min(34).max(56) }).nullable().optional(),
   // passenger is arriving by flight / train / bus / boat: tells the driver where and when to meet
   arrival: z
     .object({
@@ -99,7 +100,7 @@ export async function createRide(input: CreateRideInput): Promise<ActionState> {
     }
     if (d.arrival && !d.arrival.ref) throw new Error("Add your flight, train, bus or boat number so the chauffeur can find you.");
 
-    const q = await quoteTrip({ placeIds: d.placeIds, breaks: d.breaks, categoryId: d.categoryId, at: scheduledAt, pickupPoint: d.pickupPoint ?? null, hours: isHourly ? d.hours : null });
+    const q = await quoteTrip({ placeIds: d.placeIds, breaks: d.breaks, categoryId: d.categoryId, at: scheduledAt, pickupPoint: d.pickupPoint ?? null, dropPoint: isHourly ? null : d.dropPoint ?? null, hours: isHourly ? d.hours : null });
     const fare = Math.round(d.offeredFare);
     if (fare < q.min || fare > q.max) throw new Error(`Your fare must be between ${sar(q.min)} and ${sar(q.max)}.`);
     // only car types with a free chauffeur at that time can be booked
@@ -133,6 +134,8 @@ export async function createRide(input: CreateRideInput): Promise<ActionState> {
         pickupPlaceId: d.placeIds[0],
         pickupLat: d.pickupPoint?.lat ?? null,
         pickupLng: d.pickupPoint?.lng ?? null,
+        dropLat: isHourly ? null : d.dropPoint?.lat ?? null,
+        dropLng: isHourly ? null : d.dropPoint?.lng ?? null,
         pickupNote: d.pickupPoint ? "Exact spot pinned on map" : null,
         arrivalMode: d.arrival?.mode ?? null,
         arrivalRef: d.arrival?.ref || null,

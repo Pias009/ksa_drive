@@ -34,9 +34,9 @@ export async function searchPlaces(
       ...(term
         ? {
             OR: [
-              { nameEn: { contains: term } },
-              { nameAr: { contains: term } },
-              ...(norm ? [{ normalizedName: { contains: norm } }] : []),
+              { nameEn: { contains: term, mode: "insensitive" } },
+              { nameAr: { contains: term, mode: "insensitive" } },
+              ...(norm ? [{ normalizedName: { contains: norm, mode: "insensitive" as const } }] : []),
             ],
           }
         : {}),

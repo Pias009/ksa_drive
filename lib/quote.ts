@@ -12,6 +12,8 @@ export type QuoteRequest = {
   at?: Date | null;
   /** Exact pickup from the passenger's GPS (must be near the pickup place). */
   pickupPoint?: { lat: number; lng: number } | null;
+  /** Exact drop-off the passenger pinned (replaces the last place's point). */
+  dropPoint?: { lat: number; lng: number } | null;
   /** Hourly chauffeur: hours booked (then only the pickup place is needed). */
   hours?: number | null;
 };
@@ -54,8 +56,9 @@ export async function quoteTrip(req: QuoteRequest): Promise<QuoteResult> {
   const coords = ordered.map((p) => ({ lat: p.lat, lng: p.lng }));
   // an exact pin is priced from where it is, however far it is from the place that labels it
   if (req.pickupPoint) coords[0] = req.pickupPoint;
+  if (req.dropPoint) coords[coords.length - 1] = req.dropPoint;
   // only inside active service zones (pickup pin, every stop, drop-off)
-  await assertServed(ordered.map((p, i) => ({ ...coords[i], cityId: p.cityId, name: i === 0 && req.pickupPoint ? "Your pickup pin" : p.nameEn })));
+  await assertServed(ordered.map((p, i) => ({ ...coords[i], cityId: p.cityId, name: i === 0 && req.pickupPoint ? "Your pickup pin" : i === ordered.length - 1 && req.dropPoint ? "Your drop-off pin" : p.nameEn })));
 
   const cfg = await getFareConfig(cityId);
   const general = ratesOf(cfg);

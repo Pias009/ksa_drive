@@ -1,12 +1,13 @@
 // goti: ride-sharing data model
 
 generator client {
-  provider = "prisma-client"
-  output   = "../lib/generated/prisma"
+  provider = "prisma-client-js"
 }
 
+// MongoDB Atlas (Prisma 6: Prisma 7 has no MongoDB connector). Schema changes: `npx prisma db push`.
 datasource db {
-  provider = "sqlite"
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
 }
 
 enum Role {
@@ -95,13 +96,13 @@ enum ReportStatus {
 }
 
 model User {
-  id           String     @id @default(cuid())
+  id           String     @id @default(cuid()) @map("_id")
   role         Role
   name         String
   email        String     @unique
-  phone        String?    @unique
+  phone        String?    // unique when set (partial index, scripts/mongo-indexes.ts)
   passwordHash String?
-  googleId     String?    @unique
+  googleId     String?    // unique when set (partial index, scripts/mongo-indexes.ts)
   cityId       String?
   city         City?      @relation(fields: [cityId], references: [id])
   country      String? // ISO 3166 code (e.g. "SA", "BD"); the phone number uses this country's dial code
@@ -128,14 +129,14 @@ model User {
 }
 
 model DriverProfile {
-  id              String       @id @default(cuid())
+  id              String       @id @default(cuid()) @map("_id")
   userId          String       @unique
   user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   carMake         String?
   carModel        String?
   carYear         Int?
   carColor        String?
-  plateNumber     String?      @unique
+  plateNumber     String?      // unique when set (partial index, scripts/mongo-indexes.ts)
   categoryId      String?
   category        CarCategory? @relation(fields: [categoryId], references: [id])
   seats           Int          @default(4)
@@ -166,7 +167,7 @@ model DriverProfile {
 }
 
 model DriverDocument {
-  id        String        @id @default(cuid())
+  id        String        @id @default(cuid()) @map("_id")
   driverId  String
   driver    DriverProfile @relation(fields: [driverId], references: [id], onDelete: Cascade)
   type      DocType
@@ -179,7 +180,7 @@ model DriverDocument {
 }
 
 model DriverRoute {
-  id        String             @id @default(cuid())
+  id        String             @id @default(cuid()) @map("_id")
   driverId  String
   driver    DriverProfile      @relation(fields: [driverId], references: [id], onDelete: Cascade)
   days      String             @default("[0,1,2,3,4,5,6]") // JSON array, 0 = Sunday
@@ -191,7 +192,7 @@ model DriverRoute {
 }
 
 model DriverRoutePoint {
-  id      String      @id @default(cuid())
+  id      String      @id @default(cuid()) @map("_id")
   routeId String
   route   DriverRoute @relation(fields: [routeId], references: [id], onDelete: Cascade)
   order   Int
@@ -200,7 +201,7 @@ model DriverRoutePoint {
 }
 
 model City {
-  id      String  @id @default(cuid())
+  id      String  @id @default(cuid()) @map("_id")
   nameEn  String  @unique
   nameAr  String
   lat     Float
@@ -217,7 +218,7 @@ model City {
 }
 
 model CarCategory {
-  id         String  @id @default(cuid())
+  id         String  @id @default(cuid()) @map("_id")
   key        String  @unique
   name       String
   minSeats   Int     @default(4)
@@ -231,14 +232,14 @@ model CarCategory {
 }
 
 model Service {
-  id      String  @id @default(cuid())
+  id      String  @id @default(cuid()) @map("_id")
   key     String  @unique
   label   String
   enabled Boolean @default(true)
 }
 
 model Place {
-  id             String      @id @default(cuid())
+  id             String      @id @default(cuid()) @map("_id")
   nameEn         String
   nameAr         String?
   normalizedName String
@@ -264,7 +265,7 @@ model Place {
 }
 
 model SavedPlace {
-  id      String @id @default(cuid())
+  id      String @id @default(cuid()) @map("_id")
   userId  String
   user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   placeId String
@@ -275,7 +276,7 @@ model SavedPlace {
 }
 
 model FareConfig {
-  id              String  @id @default(cuid())
+  id              String  @id @default(cuid()) @map("_id")
   cityId          String? @unique // null row = global default
   city            City?   @relation(fields: [cityId], references: [id])
   base            Float   @default(10)
@@ -296,7 +297,7 @@ model FareConfig {
 /// Where a city is served: a circle (centre + radius). Bookings must start, stop and end inside
 /// an enabled zone of an enabled city.
 model ServiceZone {
-  id        String   @id @default(cuid())
+  id        String   @id @default(cuid()) @map("_id")
   cityId    String
   city      City     @relation(fields: [cityId], references: [id], onDelete: Cascade)
   name      String
@@ -311,7 +312,7 @@ model ServiceZone {
 
 /// In-city fare for one car type. cityId null = the default for every city without its own row.
 model CategoryFare {
-  id            String      @id @default(cuid())
+  id            String      @id @default(cuid()) @map("_id")
   cityId        String?
   city          City?       @relation(fields: [cityId], references: [id], onDelete: Cascade)
   categoryId    String
@@ -328,7 +329,7 @@ model CategoryFare {
 /// City-to-city fare (one row). Distance bands: [{ "upToKm": 100, "perKm": 1.6 }, …, { "upToKm": null, "perKm": 1.1 }],
 /// charged progressively (the first 100 km at the first rate, the next km at the next rate…).
 model IntercityFare {
-  id         String @id @default(cuid())
+  id         String @id @default(cuid()) @map("_id")
   base       Float  @default(30)
   minFare    Float  @default(100)
   waitPerMin Float  @default(0.5)
@@ -336,7 +337,7 @@ model IntercityFare {
 }
 
 model TrafficWindow {
-  id         String @id @default(cuid())
+  id         String @id @default(cuid()) @map("_id")
   cityId     String
   city       City   @relation(fields: [cityId], references: [id], onDelete: Cascade)
   days       String @default("[0,1,2,3,4]")
@@ -347,7 +348,7 @@ model TrafficWindow {
 }
 
 model Ride {
-  id              String       @id @default(cuid())
+  id              String       @id @default(cuid()) @map("_id")
   passengerId     String
   passenger       User         @relation("PassengerRides", fields: [passengerId], references: [id])
   driverId        String?
@@ -380,6 +381,8 @@ model Ride {
   pickupNote      String?
   pickupLat       Float?
   pickupLng       Float?
+  dropLat         Float? // exact drop-off the passenger pinned (on the nearest road); null = the destination place
+  dropLng         Float?
   arrivalMode     String? // FLIGHT | TRAIN | BUS | BOAT: passenger is arriving by this, pick them up there
   arrivalRef      String? // flight / train / bus / ferry number, e.g. "SV 1022"
   arrivalAt       DateTime? // scheduled arrival time
@@ -408,7 +411,7 @@ model Ride {
 }
 
 model RideStop {
-  id           String   @id @default(cuid())
+  id           String   @id @default(cuid()) @map("_id")
   rideId       String
   ride         Ride     @relation(fields: [rideId], references: [id], onDelete: Cascade)
   order        Int
@@ -420,7 +423,7 @@ model RideStop {
 
 /// Admin assigns a driver to a booking; the driver accepts or declines.
 model Assignment {
-  id          String           @id @default(cuid())
+  id          String           @id @default(cuid()) @map("_id")
   rideId      String
   ride        Ride             @relation(fields: [rideId], references: [id], onDelete: Cascade)
   driverId    String
@@ -438,7 +441,7 @@ model Assignment {
 }
 
 model Rating {
-  id         String   @id @default(cuid())
+  id         String   @id @default(cuid()) @map("_id")
   rideId     String
   ride       Ride     @relation(fields: [rideId], references: [id], onDelete: Cascade)
   fromUserId String
@@ -453,7 +456,7 @@ model Rating {
 }
 
 model Report {
-  id            String       @id @default(cuid())
+  id            String       @id @default(cuid()) @map("_id")
   rideId        String?
   ride          Ride?        @relation(fields: [rideId], references: [id])
   reporterId    String
@@ -468,7 +471,7 @@ model Report {
 }
 
 model Notification {
-  id        String   @id @default(cuid())
+  id        String   @id @default(cuid()) @map("_id")
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   rideId    String?
@@ -484,12 +487,12 @@ model Notification {
 }
 
 model Setting {
-  key   String @id
+  key   String @id @map("_id")
   value String
 }
 
 model AuditLog {
-  id         String   @id @default(cuid())
+  id         String   @id @default(cuid()) @map("_id")
   adminId    String
   admin      User     @relation(fields: [adminId], references: [id])
   action     String

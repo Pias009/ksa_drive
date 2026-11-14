@@ -1,3 +1,4 @@
+import { stopPoint } from "@/lib/stop-point";
 import { arrivalView } from "@/lib/ride-view";
 import { NextResponse } from "next/server";
 import { getUser } from "@/lib/auth";
@@ -42,8 +43,8 @@ export async function GET() {
       sub: [x.place.nameAr, x.place.city?.nameEn].filter(Boolean).join(" · ") || null,
       type: x.type,
       breakMinutes: x.breakMinutes,
-      lat: i === 0 && r.pickupLat != null ? r.pickupLat : x.place.lat,
-      lng: i === 0 && r.pickupLng != null ? r.pickupLng : x.place.lng,
+      lat: stopPoint(r, i, r.stops.length, x.place).lat,
+      lng: stopPoint(r, i, r.stops.length, x.place).lng,
     })),
     km: r.km,
     minutes: r.minutes,

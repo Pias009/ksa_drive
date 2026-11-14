@@ -14,7 +14,8 @@ const PinPickerMap = dynamic(() => import("@/components/map/PinPickerMap").then(
 
 const RIYADH = { lat: 24.7136, lng: 46.6753 };
 
-export type PinResult = { lat: number; lng: number; place: PlaceValue; distanceKm: number };
+/** `road` = nearest drivable road point (where the chauffeur stops / the route ends), null if not found. */
+export type PinResult = { lat: number; lng: number; place: PlaceValue; distanceKm: number; road: { lat: number; lng: number; name: string | null } | null };
 
 type Road = { name: string | null; lat: number; lng: number; distanceM: number };
 
@@ -27,6 +28,7 @@ type Road = { name: string | null; lat: number; lng: number; distanceM: number }
  */
 export function PinPicker({
   start,
+  mode = "pickup",
   kind,
   exclude,
   area,
@@ -35,6 +37,8 @@ export function PinPicker({
   onClose,
 }: {
   start: { lat: number; lng: number } | null;
+  /** pickup or drop-off: only changes the wording */
+  mode?: "pickup" | "drop";
   kind?: string;
   exclude?: string;
   /** city name used in messages, e.g. "Riyadh" */
@@ -95,7 +99,7 @@ export function PinPicker({
   const offRoad = !moving && !loading && road != null && road.distanceM > 15;
 
   return (
-    <div className="otg-step fixed inset-0 z-[1100] bg-white text-black" role="dialog" aria-modal="true" aria-label="Set pickup pin">
+    <div className="otg-step fixed inset-0 z-[1100] bg-white text-black" role="dialog" aria-modal="true" aria-label={mode === "drop" ? "Set drop-off pin" : "Set pickup pin"}>
       {/* map fills the whole screen; header and bottom panel float on top */}
       <div className="absolute inset-0">
         <PinPickerMap
@@ -126,7 +130,7 @@ export function PinPicker({
         <button onClick={onClose} className="pointer-events-auto flex size-11 items-center justify-center rounded-full bg-white shadow-lg ring-1 ring-black/10 transition active:scale-95" aria-label="Close">
           <Icon name="arrowLeft" size={22} />
         </button>
-        <p className="mx-auto rounded-full bg-white/95 px-4 py-2 text-sm font-medium shadow-lg ring-1 ring-black/10">Drag the map to your exact spot</p>
+        <p className="mx-auto rounded-full bg-white/95 px-4 py-2 text-sm font-medium shadow-lg ring-1 ring-black/10">{mode === "drop" ? "Drag the map to where you’re going" : "Drag the map to your exact spot"}</p>
         <span className="size-11" />
       </header>
 
@@ -149,7 +153,7 @@ export function PinPicker({
                 </p>
                 {offRoad && (
                   <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-[#0b6466]">
-                    <span aria-hidden className="tracking-[0.2em]">•••</span> {road.distanceM < 1000 ? `${road.distanceM} m` : `${(road.distanceM / 1000).toFixed(1)} km`} to the road · your chauffeur stops at the dot
+                    <span aria-hidden className="tracking-[0.2em]">•••</span> {road.distanceM < 1000 ? `${road.distanceM} m` : `${(road.distanceM / 1000).toFixed(1)} km`} to the road · {mode === "drop" ? "the ride ends at the dot" : "your chauffeur stops at the dot"}
                   </p>
                 )}
               </>
@@ -161,11 +165,11 @@ export function PinPicker({
           onClick={() => {
             if (!near) return;
             play("tap");
-            onConfirm({ lat: center.lat, lng: center.lng, place: near.place, distanceKm: near.distanceKm });
+            onConfirm({ lat: center.lat, lng: center.lng, place: near.place, distanceKm: near.distanceKm, road: road ? { lat: road.lat, lng: road.lng, name: road.name } : null });
           }}
           className="h-14 w-full rounded-2xl bg-black text-base font-semibold text-white transition active:scale-[0.98] disabled:bg-stone-200 disabled:text-black/40"
         >
-          Confirm pickup here
+          {mode === "drop" ? "Confirm drop-off here" : "Confirm pickup here"}
         </button>
       </div>
     </div>

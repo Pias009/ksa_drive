@@ -5,7 +5,7 @@ import { requireAdmin } from "@/lib/auth";
 import { RIDE_STATUS_LABEL, RIDE_STATUS_TONE } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { sweepStale } from "@/lib/dispatch";
-import type { Prisma } from "@/lib/generated/prisma/client";
+import type { Prisma } from "@prisma/client";
 import { fmtDateTime, sar } from "@/lib/utils";
 
 export const metadata = { title: "Rides" };
@@ -34,10 +34,10 @@ export default async function AdminRides({ searchParams }: PageProps<"/admin/rid
     ...(q
       ? {
           OR: [
-            { id: { contains: q } },
-            { passenger: { OR: [{ name: { contains: q } }, { phone: { contains: q } }] } },
-            { driver: { OR: [{ name: { contains: q } }, { phone: { contains: q } }] } },
-            { stops: { some: { place: { nameEn: { contains: q } } } } },
+            { id: { contains: q, mode: "insensitive" } },
+            { passenger: { OR: [{ name: { contains: q, mode: "insensitive" } }, { phone: { contains: q, mode: "insensitive" } }] } },
+            { driver: { OR: [{ name: { contains: q, mode: "insensitive" } }, { phone: { contains: q, mode: "insensitive" } }] } },
+            { stops: { some: { place: { nameEn: { contains: q, mode: "insensitive" } } } } },
           ],
         }
       : {}),

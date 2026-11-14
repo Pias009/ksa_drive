@@ -113,6 +113,9 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
     setPickupState(p);
     setPin(null);
   };
+  // exact drop-off the passenger pinned (snapped to the nearest road); belongs to the destination it was set on
+  const [dropPin, setDropPin] = useState<{ key: number; lat: number; lng: number } | null>(null);
+  const [dropPinOpen, setDropPinOpen] = useState(false);
   // optional flight number: the chauffeur meets the passenger at arrivals
   const [flightNo, setFlightNo] = useState("");
   const [dests, setDests] = useState<Dest[]>(
@@ -120,6 +123,9 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
       ? init.places.slice(1).map((p, i) => ({ key: keySeq++, place: p, breakMin: init.breaks?.[i + 1] ?? 0 }))
       : [{ key: keySeq++, place: init.destination ?? null, breakMin: 0 }],
   );
+  const lastDest = dests[dests.length - 1];
+  const lastKey = lastDest?.key;
+  const drop = useMemo(() => (tripType !== "HOURLY" && dropPin && lastKey === dropPin.key ? { lat: dropPin.lat, lng: dropPin.lng } : null), [tripType, dropPin, lastKey]);
   // Passengers don't pick seats; the car type (Economy / Business / SUV) sets the size.
   const seats = 1;
   // Economy / Business / SUV are offered; default to the first (Economy).
@@ -179,7 +185,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
         const res = await fetch("/api/fare/quote", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ placeIds, breaks, categoryId, at: pickupIso, pickupPoint: pin, hours: isHourly ? hours : undefined }),
+          body: JSON.stringify({ placeIds, breaks, categoryId, at: pickupIso, pickupPoint: pin, dropPoint: drop, hours: isHourly ? hours : undefined }),
           signal: ctrl.signal,
         });
         const data = await res.json();
@@ -207,7 +213,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [step, allSet, placeIds, breaks, categoryId, pickupIso, pin, isHourly, hours, now, cfg.categories]);
+  }, [step, allSet, placeIds, breaks, categoryId, pickupIso, pin, drop, isHourly, hours, now, cfg.categories]);
 
   const setDest = (i: number, patch: Partial<Dest>) => setDests((ds) => ds.map((d, j) => (j === i ? { ...d, ...patch } : d)));
 
@@ -225,10 +231,12 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
     const pk = pin ?? (pickup?.lat != null ? { lat: pickup.lat, lng: pickup.lng! } : null);
     if (pk) pts.push({ ...pk, kind: "pickup", label: pickup?.nameEn ?? "Pickup" });
     if (!isHourly) dests.forEach((d, i) => {
-      if (d.place?.lat != null) pts.push({ lat: d.place.lat, lng: d.place.lng!, kind: i === dests.length - 1 ? "drop" : "stop", label: d.place.nameEn });
+      const lastOne = i === dests.length - 1;
+      if (lastOne && drop) pts.push({ ...drop, kind: "drop", label: d.place?.nameEn ?? "Drop-off" });
+      else if (d.place?.lat != null) pts.push({ lat: d.place.lat, lng: d.place.lng!, kind: lastOne ? "drop" : "stop", label: d.place.nameEn });
     });
     return pts;
-  }, [pickup, dests, pin, isHourly]);
+  }, [pickup, dests, pin, drop, isHourly]);
 
   const fail = (m: string) => {
     setError(m);
@@ -273,6 +281,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
         note,
         when: { at: pickupIso },
         pickupPoint: pin,
+        dropPoint: drop,
         arrival: flight ? { mode: "FLIGHT", ref: flight, at: null, info: "" } : null,
       });
       if (res?.error) fail(res.error);
@@ -374,9 +383,9 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
                   <div className="flex items-center gap-2">
                     <div className="flex-1">
                       {isDistrict ? (
-                        <PlaceInput value={d.place} onChange={(p) => setDest(i, { place: p })} cityId={cfg.riyadhCityId} exclude="district" near={nearPt} allowCreate={false} dot={last ? "drop" : "stop"} placeholder={last ? "Where to? Mall, centre, place…" : `Stop ${i + 1}`} ariaLabel={label} />
+                        <PlaceInput value={d.place} onChange={(p) => { setDest(i, { place: p }); if (last) setDropPin(null); }} cityId={cfg.riyadhCityId} exclude="district" near={nearPt} allowCreate={false} dot={last ? "drop" : "stop"} placeholder={last ? "Where to? Mall, centre, place…" : `Stop ${i + 1}`} ariaLabel={label} />
                       ) : (
-                        <PlaceInput value={d.place} onChange={(p) => setDest(i, { place: p })} dot={last ? "drop" : "stop"} placeholder={last ? "Where to?" : `Stop ${i + 1}`} ariaLabel={label} autoFocus={i === 0 && Boolean(init.pin) && !d.place} />
+                        <PlaceInput value={d.place} onChange={(p) => { setDest(i, { place: p }); if (last) setDropPin(null); }} dot={last ? "drop" : "stop"} placeholder={last ? "Where to?" : `Stop ${i + 1}`} ariaLabel={label} autoFocus={i === 0 && Boolean(init.pin) && !d.place} />
                       )}
                     </div>
                     {dests.length > 1 && (
@@ -385,6 +394,18 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
                       </button>
                     )}
                   </div>
+                  {last && (drop ? (
+                    <div className="mt-2 flex min-h-11 items-center gap-2 rounded-xl bg-teal-50 px-3 text-sm text-teal-900 ring-1 ring-teal-200">
+                      <Icon name="pin" size={16} className="shrink-0" />
+                      <span className="min-w-0 flex-1 truncate">Exact drop-off pin set{d.place ? ` · near ${d.place.nameEn}` : ""}</span>
+                      <button onClick={() => setDropPinOpen(true)} className="h-9 rounded-lg px-2 font-medium underline-offset-2 hover:underline">Change</button>
+                      <button onClick={() => setDropPin(null)} className="grid size-9 place-items-center rounded-lg hover:bg-teal-100" aria-label="Remove drop-off pin"><Icon name="x" size={16} /></button>
+                    </div>
+                  ) : (
+                    <button onClick={() => setDropPinOpen(true)} className="mt-1 flex min-h-11 items-center gap-2 px-1 text-sm font-medium text-[#0b6466]">
+                      <Icon name="pin" size={16} /> {d.place ? "Set exact drop-off spot on map" : "Or drop a pin for your destination"}
+                    </button>
+                  ))}
                   {!last && (
                     <div className="no-scrollbar -mx-4 mt-2 flex gap-2 overflow-x-auto px-6">
                       {BREAK_OPTIONS.map((b) => (
@@ -453,6 +474,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
               <p key={d.key} className="flex items-center gap-3">
                 <span className={cn("size-2.5 rounded-full", i === dests.length - 1 ? "bg-[#12807F]" : "bg-amber-500")} />
                 <span className="truncate">{d.place?.nameEn}</span>
+                {drop && i === dests.length - 1 && <span className="shrink-0 text-xs text-teal-700">· exact pin</span>}
                 {d.breakMin > 0 && i < dests.length - 1 && <span className="text-xs text-amber-700">☕ {d.breakMin}m</span>}
               </p>
             ))}
@@ -526,6 +548,24 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
           </div>
           {error && <p className="mt-3 rounded-xl bg-rose-500/15 px-4 py-3 text-sm text-rose-700">{error}</p>}
         </div>
+      )}
+
+      {dropPinOpen && lastDest && (
+        <PinPicker
+          mode="drop"
+          start={drop ?? (lastDest.place?.lat != null ? { lat: lastDest.place.lat, lng: lastDest.place.lng! } : pin ?? (pickup?.lat != null ? { lat: pickup.lat, lng: pickup.lng! } : null))}
+          exclude={isDistrict ? "district" : undefined}
+          area={isDistrict ? "Riyadh" : undefined}
+          cityId={isDistrict ? cfg.riyadhCityId : null}
+          onClose={() => setDropPinOpen(false)}
+          onConfirm={(r) => {
+            // the route ends on the road next to the pin (where the chauffeur can stop)
+            const pt = r.road ?? { lat: r.lat, lng: r.lng };
+            setDest(dests.length - 1, { place: r.place });
+            setDropPin({ key: lastDest.key, lat: pt.lat, lng: pt.lng });
+            setDropPinOpen(false);
+          }}
+        />
       )}
 
       {pinOpen && (

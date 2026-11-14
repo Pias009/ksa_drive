@@ -4,7 +4,7 @@ import path from "node:path";
 import type { BookingConfig, BookingInit } from "@/components/passenger/BookingFlow";
 import type { PlaceValue } from "@/components/PlaceInput";
 import { db } from "@/lib/db";
-import type { RideStatus } from "@/lib/generated/prisma/enums";
+import type { RideStatus } from "@prisma/client";
 import { getRiyadh, getRiyadhDistricts } from "@/lib/riyadh";
 import { getSettings } from "@/lib/settings";
 import { parseJSON } from "@/lib/utils";

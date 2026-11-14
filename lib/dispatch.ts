@@ -4,7 +4,7 @@ import { getSettings, type DispatchSettings } from "@/lib/settings";
 import { haversineKm, inTimeWindow, ksaClock, pointToPolyline } from "@/lib/geo";
 import { notifyMany } from "@/lib/notify";
 import { parseJSON } from "@/lib/utils";
-import type { Prisma } from "@/lib/generated/prisma/client";
+import type { Prisma } from "@prisma/client";
 
 // Bookings go to the admin panel first. This module ranks drivers for the
 // admin (active first, best rating first) and keeps stale bookings tidy.

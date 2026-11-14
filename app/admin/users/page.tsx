@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Avatar, Card, inputCls, PageTitle } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import type { Prisma } from "@/lib/generated/prisma/client";
+import type { Prisma } from "@prisma/client";
 import { cn, fmtDate } from "@/lib/utils";
 
 export const metadata = { title: "Users" };
@@ -20,7 +20,7 @@ export default async function AdminUsers({ searchParams }: PageProps<"/admin/use
     role: role ? (role as "PASSENGER") : { in: ["PASSENGER", "DRIVER"] },
     ...(status ? { status: status as "ACTIVE" } : {}),
     ...(cityId ? { cityId } : {}),
-    ...(q ? { OR: [{ name: { contains: q } }, { email: { contains: q } }, { phone: { contains: q } }, { driver: { plateNumber: { contains: q.toUpperCase() } } }] } : {}),
+    ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" } }, { email: { contains: q, mode: "insensitive" } }, { phone: { contains: q, mode: "insensitive" } }, { driver: { plateNumber: { contains: q.toUpperCase(), mode: "insensitive" } } }] } : {}),
   };
   const [cities, users, total] = await Promise.all([
     db.city.findMany({ orderBy: { nameEn: "asc" } }),

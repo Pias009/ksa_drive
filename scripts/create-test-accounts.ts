@@ -1,10 +1,10 @@
 // One-off: add test accounts (an APPROVED chauffeur + a passenger). Safe to re-run (skips emails that exist).
 import "dotenv/config";
 import bcrypt from "bcryptjs";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
-import { PrismaClient } from "../lib/generated/prisma/client";
+import { withNullDefaults } from "../lib/prisma-nulls";
+import { PrismaClient } from "@prisma/client";
 
-const db = new PrismaClient({ adapter: new PrismaBetterSqlite3({ url: process.env.DATABASE_URL ?? "file:./prisma/dev.db" }) });
+const db = withNullDefaults(new PrismaClient()); // DATABASE_URL (MongoDB) from .env; empty fields stored as null
 const EMAIL = "chauffeur@goti.site";
 
 const CUSTOMER = "customer@goti.site";

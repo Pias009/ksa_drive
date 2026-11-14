@@ -6,7 +6,7 @@ import { importPlaces } from "@/lib/actions/admin";
 import { requireAdmin } from "@/lib/auth";
 import { PLACE_KINDS } from "@/lib/constants";
 import { db } from "@/lib/db";
-import type { Prisma } from "@/lib/generated/prisma/client";
+import type { Prisma } from "@prisma/client";
 import { cn, fmtDate } from "@/lib/utils";
 
 export const metadata = { title: "Places" };
@@ -22,7 +22,7 @@ export default async function AdminPlaces({ searchParams }: PageProps<"/admin/pl
   const page = Math.max(1, Number(s("page")) || 1);
   const take = 50;
   const where: Prisma.PlaceWhereInput = {
-    ...(q ? { OR: [{ nameEn: { contains: q } }, { nameAr: { contains: q } }] } : {}),
+    ...(q ? { OR: [{ nameEn: { contains: q, mode: "insensitive" } }, { nameAr: { contains: q, mode: "insensitive" } }] } : {}),
     ...(cityId ? { cityId } : {}),
     ...(status ? { status: status as "PENDING" } : {}),
     ...(kind ? { kind } : {}),
