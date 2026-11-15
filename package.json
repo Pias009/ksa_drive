@@ -5,10 +5,10 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "vercel-build": "prisma generate && next build",
+    "vercel-build": "prisma generate && node scripts/copy-maplibre-worker.mjs && next build",
     "start": "next start",
     "lint": "eslint",
-    "postinstall": "prisma generate",
+    "postinstall": "prisma generate && node scripts/copy-maplibre-worker.mjs",
     "db:push": "prisma db push",
     "db:deploy": "prisma db push && tsx scripts/mongo-indexes.ts",
     "db:reset": "prisma db push --force-reset && tsx scripts/mongo-indexes.ts && prisma db seed",

@@ -55,3 +55,6 @@ lib/embedded-db.ts
 uploads/
 
 !.env.example
+
+# maplibre worker, copied from node_modules on install (scripts/copy-maplibre-worker.mjs)
+/public/maplibre/

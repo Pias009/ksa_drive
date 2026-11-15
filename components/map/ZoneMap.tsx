@@ -1,6 +1,6 @@
 "use client";
 
-import * as maplibregl from "maplibre-gl";
+import { maplibregl } from "@/components/map/maplibre";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef } from "react";
 
