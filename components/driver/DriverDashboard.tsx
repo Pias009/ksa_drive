@@ -13,6 +13,7 @@ import { usePoll } from "@/components/usePoll";
 import { Alert, btn, Card, EmptyState } from "@/components/ui";
 import { goOffline, goOnline } from "@/lib/actions/driver";
 import { acceptOffer, driverOnTheWay, respondAssignment } from "@/lib/actions/ride";
+import { Icon } from "@/components/icons";
 
 type Item = Offer & { status: string };
 type Feed = { availability: "OFFLINE" | "ONLINE" | "ON_TRIP"; currentArea: string | null; adminMode: boolean; offers: Item[]; assignments: Item[]; upcoming: Item[]; active: Item[] };
@@ -99,7 +100,7 @@ export function DriverDashboard({ name, cityId, initialArea, routes, car }: { na
     <div className="space-y-5">
       {data?.active.map((r) => (
         <Link key={r.id} href={`/driver/ride/${r.id}`} className="flex items-center gap-3 rounded-2xl bg-sky-600 px-4 py-3 text-white shadow-lg">
-          <span className="text-xl">🚗</span>
+          <Icon name="car" size={22} className="shrink-0" />
           <span className="flex-1 text-sm"><b>Ride in progress</b> · {r.stops[0]?.name} → {r.stops[r.stops.length - 1]?.name}</span>
           <span className="font-semibold">Open →</span>
         </Link>
@@ -141,15 +142,15 @@ export function DriverDashboard({ name, cityId, initialArea, routes, car }: { na
                 {pending ? <Spinner /> : "●"} {changing ? "Update area" : "Go active"}
               </button>
               <button type="button" onClick={locateOnce} disabled={locating} className={btn("secondary", "lg")}>
-                {locating ? "Locating…" : "📍 Use my location once"}
+                <Icon name="locate" size={18} /> {locating ? "Locating…" : "Use my location once"}
               </button>
               {changing && <button onClick={() => setChanging(false)} className={btn("ghost", "lg")}>Cancel</button>}
             </div>
           </div>
         )}
         <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-line px-5 py-2.5 text-xs text-muted">
-          <span>🚘 {car}</span>
-          {routes.length > 0 ? <span>🛣 {routes.join(" | ")}</span> : <Link href="/driver/routes" className="text-brand-700 underline">Add your routes</Link>}
+          <span className="flex items-center gap-1.5"><Icon name="car" size={14} className="shrink-0" /> {car}</span>
+          {routes.length > 0 ? <span className="flex items-start gap-1.5"><Icon name="route" size={14} className="mt-0.5 shrink-0" /> {routes.join(" | ")}</span> : <Link href="/driver/routes" className="text-brand-700 underline">Add your routes</Link>}
         </div>
       </Card>
 
@@ -181,7 +182,7 @@ export function DriverDashboard({ name, cityId, initialArea, routes, car }: { na
           <span className="flex items-center gap-1.5 text-xs text-muted"><span className="size-1.5 animate-pulse rounded-full bg-emerald-500" /> Live</span>
         </div>
         {!data ? null : data.assignments.length === 0 ? (
-          <EmptyState title="No new assignments" icon={<span className="text-3xl">🛣</span>}>
+          <EmptyState title="No new assignments" icon={<Icon name="route" size={30} />}>
             The team assigns bookings to active chauffeurs. Keep this page open. You&apos;ll hear a ring and get a popup when a ride is assigned (turn sound on with the speaker button).
           </EmptyState>
         ) : (

@@ -70,7 +70,7 @@ export default async function AssignBooking({ params }: PageProps<"/admin/bookin
           <div className="pointer-events-none absolute left-3 top-3 z-[500] flex flex-wrap gap-2">
             <span className="rounded-full bg-white/95 px-3 py-1.5 text-sm font-semibold shadow">{r.tripType === "HOURLY" ? tripSize(r) : `${r.km} km`}</span>
             <span className="rounded-full bg-brand-700 px-3 py-1.5 text-sm font-semibold text-white shadow">{sar(r.finalFare ?? r.offeredFare)}</span>
-            <span className="rounded-full bg-white/95 px-3 py-1.5 text-sm shadow">🕒 {fmtDateTime(r.scheduledAt)}</span>
+            <span className="rounded-full bg-white/95 px-3 py-1.5 text-sm shadow">{fmtDateTime(r.scheduledAt)}</span>
           </div>
         </div>
       </Card>
@@ -84,7 +84,7 @@ export default async function AssignBooking({ params }: PageProps<"/admin/bookin
                 <li key={s.id} className="flex items-center gap-2">
                   <span className={cn("size-2.5 rounded-full", s.type === "PICKUP" ? "bg-emerald-500" : s.type === "DROPOFF" ? "bg-brand-700" : "bg-amber-500")} />
                   <span className="flex-1">{s.place.nameEn}</span>
-                  {s.breakMinutes > 0 && <span className="text-xs text-amber-700">☕ {s.breakMinutes}m</span>}
+                  {s.breakMinutes > 0 && <span className="text-xs text-amber-700">{s.breakMinutes}m break</span>}
                 </li>
               ))}
             </ol>

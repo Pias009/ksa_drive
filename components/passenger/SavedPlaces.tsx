@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { PlaceInput, type PlaceValue } from "@/components/PlaceInput";
 import { btn, Card, EmptyState, inputCls } from "@/components/ui";
 import { removeSavedPlace, savePlaceForUser } from "@/lib/actions/places";
+import { Icon } from "@/components/icons";
 
 export function SavedPlaces({ cityId, saved, recent }: { cityId: string | null; saved: { id: string; label: string; name: string; city: string }[]; recent: PlaceValue[] }) {
   const router = useRouter();
@@ -22,12 +23,12 @@ export function SavedPlaces({ cityId, saved, recent }: { cityId: string | null; 
   return (
     <div className="space-y-5">
       {saved.length === 0 ? (
-        <EmptyState title="No saved places yet" icon={<span className="text-3xl">📍</span>}>Save Home and Work for one-tap booking.</EmptyState>
+        <EmptyState title="No saved places yet" icon={<Icon name="pin" size={30} />}>Save Home and Work for one-tap booking.</EmptyState>
       ) : (
         <ul className="space-y-2">
           {saved.map((s) => (
             <li key={s.id} className="flex items-center gap-3 rounded-2xl bg-white px-4 py-3 ring-1 ring-line">
-              <span className="text-xl">{s.label === "Home" ? "🏠" : s.label === "Work" ? "💼" : "⭐"}</span>
+              <Icon name={s.label === "Home" ? "home" : s.label === "Work" ? "briefcase" : "star"} size={20} className="shrink-0 text-brand-700" />
               <div className="min-w-0 flex-1">
                 <p className="font-medium">{s.label}</p>
                 <p className="truncate text-sm text-muted">{s.name} · {s.city}</p>

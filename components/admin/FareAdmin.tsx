@@ -177,8 +177,8 @@ const CAT_COLS: { k: keyof CategoryRates; label: string; hint: string; step: str
 export function CategoryFareForm({ cityId, cats, rates }: { cityId: string | null; cats: { id: string; name: string }[]; rates: Record<string, CategoryRates> }) {
   return (
     <ActionForm action={saveCategoryFares.bind(null, cityId)} className="space-y-4">
-      <div className="-mx-5 overflow-x-auto px-5">
-        <table className="w-full min-w-[40rem] text-sm">
+      <div className="sm:-mx-5 sm:overflow-x-auto sm:px-5">
+        <table className="stack-sm w-full text-sm sm:min-w-[40rem]">
           <thead>
             <tr className="text-left text-xs text-muted">
               <th className="pb-2 pr-3 font-medium">Car type</th>
@@ -192,10 +192,10 @@ export function CategoryFareForm({ cityId, cats, rates }: { cityId: string | nul
           </thead>
           <tbody>
             {cats.map((cat) => (
-              <tr key={cat.id} className="border-t border-line">
-                <td className="py-2 pr-3 font-semibold">{cat.name}</td>
+              <tr key={cat.id} className="border-t border-line max-sm:my-3 max-sm:rounded-xl max-sm:border max-sm:bg-cream/50">
+                <td data-label="" className="py-2 pr-3 font-semibold max-sm:text-base">{cat.name}</td>
                 {CAT_COLS.map((c) => (
-                  <td key={c.k} className="py-2 pr-2">
+                  <td key={c.k} data-label={`${c.label} (${c.hint})`} className="py-2 pr-2 max-sm:items-center">
                     <input
                       name={`${cat.id}.${c.k}`}
                       type="number"
@@ -204,7 +204,7 @@ export function CategoryFareForm({ cityId, cats, rates }: { cityId: string | nul
                       required
                       defaultValue={rates[cat.id]?.[c.k] ?? 0}
                       aria-label={`${cat.name} ${c.label}`}
-                      className={`${inputCls} h-10 w-full min-w-20`}
+                      className={`${inputCls} h-10 w-full min-w-20 max-sm:w-28 max-sm:shrink-0`}
                     />
                   </td>
                 ))}

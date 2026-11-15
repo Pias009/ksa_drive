@@ -93,7 +93,7 @@ export default async function AdminRides({ searchParams }: PageProps<"/admin/rid
       </form>
 
       <Card className="overflow-x-auto">
-        <table className="w-full min-w-[900px] text-sm">
+        <table className="w-full sm:min-w-[900px] text-sm stack-sm">
           <thead className="bg-cream text-left text-xs text-muted">
             <tr><th className="px-4 py-2.5">Pickup</th><th className="px-4">Route</th><th className="px-4">Passenger</th><th className="px-4">Chauffeur</th><th className="px-4 text-right">Fare</th><th className="px-4 text-center">Assignments</th><th className="px-4">Status</th></tr>
           </thead>
@@ -101,18 +101,18 @@ export default async function AdminRides({ searchParams }: PageProps<"/admin/rid
             {rides.length === 0 && <tr><td colSpan={7} className="px-4 py-10 text-center text-muted">No rides match.</td></tr>}
             {rides.map((r) => (
               <tr key={r.id} className="border-t border-line hover:bg-cream/60">
-                <td className="px-4 py-2.5 text-xs text-muted"><Link href={`/admin/rides/${r.id}`} className="hover:underline">{fmtDateTime(r.scheduledAt ?? r.createdAt)}</Link><br />{r.city.nameEn}</td>
-                <td className="max-w-72 px-4 py-2.5">
+                <td data-label="" className="px-4 py-2.5 text-xs text-muted"><Link href={`/admin/rides/${r.id}`} className="hover:underline">{fmtDateTime(r.scheduledAt ?? r.createdAt)}</Link><br />{r.city.nameEn}</td>
+                <td data-label="Route" className="max-w-72 px-4 py-2.5">
                   <Link href={`/admin/rides/${r.id}`} className="font-medium hover:underline">
                     {r.tripType === "HOURLY" ? `${r.stops[0]?.place.nameEn} · ${Math.round(r.minutes / 60)} hours` : `${r.stops[0]?.place.nameEn} → ${r.stops[r.stops.length - 1]?.place.nameEn}`}
                   </Link>
                   <p className="text-xs text-muted">{r.tripType === "HOURLY" ? `Hourly · ${tripSize(r)}` : `${r.tripType === "RIYADH_DISTRICT" ? "Inside Riyadh · " : ""}${r.km} km`}{r.tripType !== "HOURLY" && r.stops.length > 2 ? ` · ${r.stops.length - 2} stop(s)` : ""}{r.tripType !== "HOURLY" && r.breakMinutes ? ` · ${r.breakMinutes}m breaks` : ""}{r.scheduledAt ? " · scheduled" : ""}</p>
                 </td>
-                <td className="px-4 py-2.5"><Link href={`/admin/users/${r.passengerId}`} className="hover:underline">{r.passenger.name}</Link></td>
-                <td className="px-4 py-2.5">{r.driver ? <Link href={`/admin/users/${r.driverId}`} className="hover:underline">{r.driver.name}</Link> : <span className="text-muted">—</span>}</td>
-                <td className="px-4 py-2.5 text-right">{sar(r.finalFare ?? r.offeredFare)}<p className="text-[11px] text-muted">{sar(r.minFare)}–{sar(r.maxFare)}</p></td>
-                <td className="px-4 py-2.5 text-center">{r._count.assignments}</td>
-                <td className="px-4 py-2.5"><StatusPill status={r.status} label={RIDE_STATUS_LABEL[r.status]} tone={RIDE_STATUS_TONE[r.status]} /></td>
+                <td data-label="Passenger" className="px-4 py-2.5"><Link href={`/admin/users/${r.passengerId}`} className="hover:underline">{r.passenger.name}</Link></td>
+                <td data-label="Chauffeur" className="px-4 py-2.5">{r.driver ? <Link href={`/admin/users/${r.driverId}`} className="hover:underline">{r.driver.name}</Link> : <span className="text-muted">—</span>}</td>
+                <td data-label="Fare" className="px-4 py-2.5 text-right">{sar(r.finalFare ?? r.offeredFare)}<p className="text-[11px] text-muted">{sar(r.minFare)}–{sar(r.maxFare)}</p></td>
+                <td data-label="Assignments" className="px-4 py-2.5 text-center">{r._count.assignments}</td>
+                <td data-label="Status" className="px-4 py-2.5"><StatusPill status={r.status} label={RIDE_STATUS_LABEL[r.status]} tone={RIDE_STATUS_TONE[r.status]} /></td>
               </tr>
             ))}
           </tbody>

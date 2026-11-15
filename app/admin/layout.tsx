@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { AdminNav } from "@/components/admin/AdminNav";
 import { sweepStale } from "@/lib/dispatch";
 import { INTERCITY_WHERE, RIYADH_WHERE } from "@/components/admin/TripBookings";
+import { Icon } from "@/components/icons";
 
 export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   const me = await requireAdmin();
@@ -40,7 +41,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-cream/90 px-4 backdrop-blur">
           <details className="relative lg:hidden">
-            <summary className="flex size-10 cursor-pointer list-none items-center justify-center rounded-lg text-xl text-brand-700 hover:bg-brand-50" aria-label="Menu">☰</summary>
+            <summary className="flex size-10 cursor-pointer list-none items-center justify-center rounded-lg text-xl text-brand-700 hover:bg-brand-50" aria-label="Menu"><Icon name="menu" size={22} /></summary>
             <div className="absolute left-0 mt-2 max-h-[80dvh] w-64 overflow-y-auto rounded-2xl bg-brand-800 p-3 shadow-2xl">
               <AdminNav counts={counts} isSuper={isSuper} />
               <form action={logout} className="mt-2 border-t border-white/10 pt-2"><button className="px-3 py-1 text-sm text-white/70">Log out</button></form>

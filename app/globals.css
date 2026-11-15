@@ -248,3 +248,65 @@ button, a, summary, [role="button"] { touch-action: manipulation; }
 @media (prefers-reduced-motion: reduce) {
   .auth-blob, .auth-car, .auth-dash, .auth-shimmer, .auth-tab-in, .auth-stagger > * { animation: none !important; }
 }
+
+/* Mobile safety net: grid children may shrink below their content width, so a wide table or a long name
+   scrolls or wraps inside its own box instead of stretching the whole page off the side of a phone.
+   (base layer: any min-w-* utility on an element still wins) */
+@layer base {
+  .grid > * {
+    min-width: 0;
+  }
+}
+
+/* Tables that become cards on phones: add `stack-sm` to the <table> and `data-label` to each cell.
+   Below 640px every row is a card with "label: value" lines, so no column is cut off or needs side-scrolling. */
+@media (max-width: 639px) {
+  table.stack-sm,
+  table.stack-sm > tbody,
+  table.stack-sm > tbody > tr,
+  table.stack-sm > tbody > tr > td {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  table.stack-sm > thead {
+    display: none;
+  }
+  table.stack-sm > tbody > tr {
+    padding: 0.75rem 1rem;
+  }
+  table.stack-sm > tbody > tr > td {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    max-width: none;
+    padding: 0.2rem 0 !important;
+    white-space: normal;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  table.stack-sm > tbody > tr > td[data-label]::before {
+    content: attr(data-label);
+    flex: 0 1 auto; /* long labels wrap instead of pushing the value off-screen */
+    min-width: 0;
+    color: var(--color-muted);
+    font-size: 0.75rem;
+    font-weight: 500;
+    text-align: left;
+  }
+  /* first cell = the row's title: full width, left aligned, no label */
+  table.stack-sm > tbody > tr > td[data-label=""] {
+    display: block;
+    text-align: left;
+    padding-bottom: 0.35rem !important;
+  }
+  table.stack-sm > tbody > tr > td[data-label=""]::before {
+    content: none;
+  }
+  /* "No results" rows */
+  table.stack-sm > tbody > tr > td[colspan] {
+    display: block;
+    text-align: center;
+  }
+}

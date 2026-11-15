@@ -143,7 +143,8 @@ export function MapLibreMap({ points, route = false, live = false, onLocate, onR
       pitchWithRotate: false,
     });
     m.touchZoomRotate.disableRotation();
-    m.addControl(new maplibregl.AttributionControl({ compact: true }), "top-left");
+    // the stats chip (km · price) sits top-left, so the map credits move to the bottom-left when it is shown
+    m.addControl(new maplibregl.AttributionControl({ compact: true }), stats ? "bottom-left" : "top-left");
     if (zoomButtons ?? theme === "light") m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
     m.on("load", () => {
       // keep the (required) map credit collapsed to its small "i" button

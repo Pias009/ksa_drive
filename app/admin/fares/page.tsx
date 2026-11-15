@@ -201,7 +201,7 @@ async function InCityTab({ cities, cityId, href, cats }: { cities: CityRow[]; ci
           <Link key={c.id} href={href({ city: c.id })} className={cn("rounded-full px-3 py-1.5 text-sm ring-1", city?.id === c.id ? "bg-brand-600 text-white ring-brand-600" : "bg-white ring-line")}>
             {c.nameEn}
             {c.categoryFares.length ? " •" : ""}
-            {c.fares[0]?.highTrafficNow ? " 🚦" : ""}
+            {c.fares[0]?.highTrafficNow ? " · traffic" : ""}
           </Link>
         ))}
       </div>
@@ -229,7 +229,7 @@ async function InCityTab({ cities, cityId, href, cats }: { cities: CityRow[]; ci
                   <p className="text-xs text-muted">During these hours trips are slower by the multiplier; each extra minute costs the car type&apos;s traffic charge. The highest matching window applies (Saudi time).</p>
                 </div>
                 <ActionButton action={setHighTraffic.bind(null, city.id, !current.highTrafficNow)} variant={current.highTrafficNow ? "danger" : "sand"}>
-                  {current.highTrafficNow ? `🚦 High traffic ON (×${current.highTrafficMult}): turn off` : "Turn on “High traffic now”"}
+                  {current.highTrafficNow ? `High traffic ON (×${current.highTrafficMult}): turn off` : "Turn on “High traffic now”"}
                 </ActionButton>
               </div>
               <ul className="mb-4 space-y-2">

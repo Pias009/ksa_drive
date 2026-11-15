@@ -96,7 +96,7 @@ export function DriverPicker({ rideId, currentDriverId, drivers }: { rideId: str
                       </p>
                       <div className="mt-1 flex flex-wrap gap-1.5 text-[11px]">
                         <span className={cn("rounded-full px-2 py-0.5 font-semibold", d.matchType === "ROUTE" ? "bg-brand-600 text-white" : d.matchType === "NEAR" ? "bg-emerald-100 text-emerald-800" : "bg-stone-100 text-stone-700")}>
-                          {d.matchType === "ROUTE" ? "🛣 Drives this route" : d.distanceKm != null ? `📍 ${d.distanceKm} km from pickup` : "City"}
+                          {d.matchType === "ROUTE" ? "Drives this route" : d.distanceKm != null ? `${d.distanceKm} km from pickup` : "City"}
                         </span>
                         {d.currentArea && <span className="rounded-full bg-cream px-2 py-0.5 ring-1 ring-line">near {d.currentArea}</span>}
                         {d.conflicts.map((c) => <span key={c.rideId} className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">⚠ busy {c.at}</span>)}

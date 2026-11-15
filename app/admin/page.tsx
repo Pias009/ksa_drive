@@ -7,6 +7,7 @@ import { RIDE_STATUS_LABEL, RIDE_STATUS_TONE } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { sweepStale } from "@/lib/dispatch";
 import { ksaStartOfDay, nowMs, sar, timeAgo } from "@/lib/utils";
+import { Icon } from "@/components/icons";
 
 export const metadata = { title: "Admin dashboard" };
 
@@ -77,9 +78,9 @@ export default async function AdminDashboard() {
 
       {(openReq > 0 || pending > 0 || pendingPlaces > 0) && (
         <div className="flex flex-wrap gap-3">
-          {openReq > 0 && <Link href="/admin/bookings" className="rounded-xl bg-rose-100 px-4 py-2 text-sm font-semibold text-rose-900">📋 {openReq} booking{openReq > 1 ? "s" : ""} waiting for a chauffeur: assign now →</Link>}
-          {pending > 0 && <Link href="/admin/verification" className="rounded-xl bg-amber-100 px-4 py-2 text-sm font-medium text-amber-900">⚠ {pending} chauffeur{pending > 1 ? "s" : ""} waiting for verification →</Link>}
-          {pendingPlaces > 0 && <Link href="/admin/places?status=PENDING" className="rounded-xl bg-sand-light px-4 py-2 text-sm font-medium text-brand-800 ring-1 ring-sand">📍 {pendingPlaces} new place name{pendingPlaces > 1 ? "s" : ""} to review →</Link>}
+          {openReq > 0 && <Link href="/admin/bookings" className="flex items-center gap-2 rounded-xl bg-rose-100 px-4 py-2 text-sm font-semibold text-rose-900"><Icon name="clipboard" size={16} className="shrink-0" /> {openReq} booking{openReq > 1 ? "s" : ""} waiting for a chauffeur: assign now →</Link>}
+          {pending > 0 && <Link href="/admin/verification" className="flex items-center gap-2 rounded-xl bg-amber-100 px-4 py-2 text-sm font-medium text-amber-900"><Icon name="alert" size={16} className="shrink-0" /> {pending} chauffeur{pending > 1 ? "s" : ""} waiting for verification →</Link>}
+          {pendingPlaces > 0 && <Link href="/admin/places?status=PENDING" className="flex items-center gap-2 rounded-xl bg-sand-light px-4 py-2 text-sm font-medium text-brand-800 ring-1 ring-sand"><Icon name="pin" size={16} className="shrink-0" /> {pendingPlaces} new place name{pendingPlaces > 1 ? "s" : ""} to review →</Link>}
         </div>
       )}
 

@@ -48,7 +48,7 @@ export default async function DriverEarnings() {
         <BarChart data={[...byDay.entries()].map(([k, v]) => ({ label: k.slice(8), value: Math.round(v) }))} />
       </Card>
       <Card className="overflow-x-auto">
-        <table className="w-full min-w-[560px] text-sm">
+        <table className="w-full sm:min-w-[560px] text-sm stack-sm">
           <thead className="bg-cream text-left text-xs text-muted">
             <tr><th className="px-4 py-2.5">Completed</th><th className="px-4">Route</th><th className="px-4 text-right">Fare</th><th className="px-4 text-right">Commission + VAT</th><th className="px-4 text-right">You earned</th></tr>
           </thead>
@@ -56,11 +56,11 @@ export default async function DriverEarnings() {
             {rides.length === 0 && <tr><td colSpan={5} className="px-4 py-8 text-center text-muted">No completed rides in the last 30 days.</td></tr>}
             {rides.map((r) => (
               <tr key={r.id} className="border-t border-line">
-                <td className="px-4 py-2.5 text-muted">{fmtDateTime(r.completedAt)}</td>
-                <td className="px-4">{r.stops[0]?.place.nameEn} → {r.stops[r.stops.length - 1]?.place.nameEn}</td>
-                <td className="px-4 text-right">{sar(r.finalFare)}</td>
-                <td className="px-4 text-right text-muted">{sar(Math.round((r.commission + r.vat) * 100) / 100)}</td>
-                <td className="px-4 text-right font-semibold">{sar(Math.round(net(r) * 100) / 100)}</td>
+                <td data-label="" className="px-4 py-2.5 text-muted">{fmtDateTime(r.completedAt)}</td>
+                <td data-label="Route" className="px-4">{r.stops[0]?.place.nameEn} → {r.stops[r.stops.length - 1]?.place.nameEn}</td>
+                <td data-label="Fare" className="px-4 text-right">{sar(r.finalFare)}</td>
+                <td data-label="Commission + VAT" className="px-4 text-right text-muted">{sar(Math.round((r.commission + r.vat) * 100) / 100)}</td>
+                <td data-label="You earned" className="px-4 text-right font-semibold">{sar(Math.round(net(r) * 100) / 100)}</td>
               </tr>
             ))}
           </tbody>

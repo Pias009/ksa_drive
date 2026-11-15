@@ -65,7 +65,7 @@ export default async function AdminPlaces({ searchParams }: PageProps<"/admin/pl
       </form>
 
       <Card className="overflow-x-auto">
-        <table className="w-full min-w-[900px] text-sm">
+        <table className="w-full sm:min-w-[900px] text-sm stack-sm">
           <thead className="bg-cream text-left text-xs text-muted">
             <tr><th className="px-4 py-2.5">Name</th><th className="px-4">City</th><th className="px-4">Kind</th><th className="px-4">Coordinates</th><th className="px-4 text-right">Used</th><th className="px-4">Added</th><th className="px-4">Actions</th></tr>
           </thead>
@@ -73,18 +73,18 @@ export default async function AdminPlaces({ searchParams }: PageProps<"/admin/pl
             {places.length === 0 && <tr><td colSpan={7} className="px-4 py-10 text-center text-muted">No places match.</td></tr>}
             {places.map((p) => (
               <tr key={p.id} className={cn("border-t border-line align-top", p.status === "PENDING" && "bg-amber-50/50")}>
-                <td className="px-4 py-2.5">
+                <td data-label="" className="px-4 py-2.5">
                   <p className="font-medium">{p.nameEn} {p.status === "PENDING" && <span className="ml-1 rounded-full bg-amber-100 px-1.5 text-[10px] font-semibold text-amber-800">NEW</span>}</p>
                   {p.nameAr && <p className="text-xs text-muted" dir="rtl">{p.nameAr}</p>}
                 </td>
-                <td className="px-4 py-2.5">{p.city.nameEn}</td>
-                <td className="px-4 py-2.5 text-xs">{p.kind}</td>
-                <td className="px-4 py-2.5 font-mono text-xs">
+                <td data-label="City" className="px-4 py-2.5">{p.city.nameEn}</td>
+                <td data-label="Kind" className="px-4 py-2.5 text-xs">{p.kind}</td>
+                <td data-label="Coordinates" className="px-4 py-2.5 font-mono text-xs">
                   <a href={`https://www.google.com/maps?q=${p.lat},${p.lng}`} target="_blank" rel="noreferrer" className="hover:underline">{p.lat.toFixed(4)}, {p.lng.toFixed(4)}</a>
                 </td>
-                <td className="px-4 py-2.5 text-right tabular-nums">{p.usageCount}</td>
-                <td className="px-4 py-2.5 text-xs text-muted">{p.createdBy ? `${p.createdBy.name}` : "seed"}<br />{fmtDate(p.createdAt)}</td>
-                <td className="px-4 py-2.5">
+                <td data-label="Used" className="px-4 py-2.5 text-right tabular-nums">{p.usageCount}</td>
+                <td data-label="Added" className="px-4 py-2.5 text-xs text-muted">{p.createdBy ? `${p.createdBy.name}` : "seed"}<br />{fmtDate(p.createdAt)}</td>
+                <td data-label="Actions" className="px-4 py-2.5">
                   <PlaceRowActions
                     place={{ id: p.id, nameEn: p.nameEn, nameAr: p.nameAr, cityId: p.cityId, kind: p.kind, lat: p.lat, lng: p.lng, status: p.status }}
                     cities={cityOpts}

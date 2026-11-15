@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Avatar, Stars } from "@/components/ui";
 import { cn, fmtDateTime, whatsappLink } from "@/lib/utils";
+import { Icon } from "@/components/icons";
 
 export type Stop = { order: number; type: string; name: string; nameAr?: string | null; breakMinutes: number };
 
@@ -21,7 +22,7 @@ export function RouteList({ stops, compact }: { stops: Stop[]; compact?: boolean
           <div className="min-w-0">
             <p className={cn("truncate font-medium text-ink", compact ? "text-sm" : "text-[15px]")}>{s.name}</p>
             {!compact && s.nameAr && <p className="text-xs text-muted" dir="rtl">{s.nameAr}</p>}
-            {s.breakMinutes > 0 && <p className="text-xs font-medium text-amber-700">☕ {s.breakMinutes} min break</p>}
+            {s.breakMinutes > 0 && <p className="flex items-center gap-1 text-xs font-medium text-amber-700"><Icon name="coffee" size={13} /> {s.breakMinutes} min break</p>}
           </div>
         </li>
       ))}
@@ -33,7 +34,7 @@ export function ContactButtons({ phone, name }: { phone: string; name: string })
   return (
     <div className="grid grid-cols-2 gap-2">
       <a href={`tel:${phone}`} className="flex h-11 items-center justify-center gap-2 rounded-xl bg-brand-600 text-sm font-semibold text-white hover:bg-brand-700">
-        📞 Call {name.split(" ")[0]}
+        <Icon name="phone" size={16} /> Call {name.split(" ")[0]}
       </a>
       <a href={whatsappLink(phone)} target="_blank" rel="noreferrer" className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[#25D366] text-sm font-semibold text-white hover:brightness-95">
         WhatsApp

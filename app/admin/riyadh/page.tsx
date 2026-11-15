@@ -71,7 +71,7 @@ export default async function RiyadhAdmin() {
                 <p className="text-xs text-muted">During these hours trips are slower by the multiplier; each extra minute costs the car type&apos;s traffic charge (Saudi time).</p>
               </div>
               <ActionButton action={setHighTraffic.bind(null, riyadh.id, !cfg.highTrafficNow)} variant={cfg.highTrafficNow ? "danger" : "sand"}>
-                {cfg.highTrafficNow ? `🚦 High traffic ON (×${cfg.highTrafficMult}): turn off` : "Turn on “High traffic now”"}
+                {cfg.highTrafficNow ? `High traffic ON (×${cfg.highTrafficMult}): turn off` : "Turn on “High traffic now”"}
               </ActionButton>
             </div>
             <ul className="mb-4 space-y-2">

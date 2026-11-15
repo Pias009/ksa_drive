@@ -4,11 +4,13 @@ import { useEffect, useId, useRef, useState } from "react";
 import { addPlace } from "@/lib/actions/places";
 import { inputCls } from "@/components/ui";
 import { cn } from "@/lib/utils";
+import { Icon } from "@/components/icons";
 
 export type PlaceValue = { id: string; nameEn: string; nameAr?: string | null; kind?: string; cityId?: string; cityName?: string; status?: string; lat?: number; lng?: number };
 
+// icon per place type in the search results (SVG icons, not emoji)
 const KIND_ICON: Record<string, string> = {
-  airport: "✈", mall: "🛍", university: "🎓", hospital: "✚", station: "🚆", district: "◎", landmark: "★", custom: "📍",
+  airport: "plane", mall: "building", university: "building", hospital: "plus", station: "train", district: "pin", landmark: "star", custom: "pin",
 };
 
 /**
@@ -183,7 +185,7 @@ export function PlaceInput({
               onClick={() => pick(r)}
               className={cn("flex w-full items-start gap-3 rounded-lg px-3 py-2 text-left", i === active && "bg-brand-50")}
             >
-              <span className="mt-0.5 w-5 text-center text-sm text-brand-500">{KIND_ICON[r.kind ?? "landmark"] ?? "•"}</span>
+              <Icon name={KIND_ICON[r.kind ?? "landmark"] ?? "pin"} size={18} className="mt-0.5 shrink-0 text-brand-500" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium text-ink">{r.nameEn}</span>
                 <span className="block truncate text-xs text-muted">

@@ -98,7 +98,7 @@ export function ExtendTrip({ r, onChange }: { r: PassengerView; onChange: () => 
         <ul className="mt-3 space-y-1 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
           {accepted.map((e) => (
             <li key={e.id} className="flex justify-between gap-2">
-              <span>✔ {e.label}</span>
+              <span className="flex items-center gap-1"><Icon name="check" size={14} /> {e.label}</span>
               <span className="font-semibold tabular-nums">+{sar(e.amount)}</span>
             </li>
           ))}

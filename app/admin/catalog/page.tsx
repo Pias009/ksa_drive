@@ -21,16 +21,16 @@ export default async function CatalogPage() {
 
       <Card className="overflow-x-auto">
         <p className="px-5 pt-4 font-semibold">Cities</p>
-        <table className="mt-2 w-full min-w-[560px] text-sm">
+        <table className="mt-2 w-full sm:min-w-[560px] text-sm stack-sm">
           <thead className="bg-cream text-left text-xs text-muted"><tr><th className="px-5 py-2">City</th><th className="px-4">Places</th><th className="px-4">Users</th><th className="px-4">Rides</th><th className="px-4">Status</th></tr></thead>
           <tbody>
             {cities.map((c) => (
               <tr key={c.id} className="border-t border-line">
-                <td className="px-5 py-2"><b>{c.nameEn}</b> <span className="text-muted">{c.nameAr}</span></td>
-                <td className="px-4">{c._count.places}</td>
-                <td className="px-4">{c._count.users}</td>
-                <td className="px-4">{c._count.rides}</td>
-                <td className="px-4 py-2">
+                <td data-label="" className="px-5 py-2"><b>{c.nameEn}</b> <span className="text-muted">{c.nameAr}</span></td>
+                <td data-label="Places" className="px-4">{c._count.places}</td>
+                <td data-label="Users" className="px-4">{c._count.users}</td>
+                <td data-label="Rides" className="px-4">{c._count.rides}</td>
+                <td data-label="Status" className="px-4 py-2">
                   <ActionButton action={toggleCity.bind(null, c.id, !c.enabled)} variant={c.enabled ? "secondary" : "primary"}>
                     {c.enabled ? "Enabled · disable" : "Disabled · enable"}
                   </ActionButton>

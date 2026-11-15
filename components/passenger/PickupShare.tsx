@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { PlaceInput, type PlaceValue } from "@/components/PlaceInput";
 import { Alert, btn, inputCls } from "@/components/ui";
 import { sharePickup } from "@/lib/actions/ride";
+import { Icon } from "@/components/icons";
 
 /** Passenger tells the driver exactly where they're waiting. One-time location only, never tracked. */
 export function PickupShare({ rideId, current, onSaved }: { rideId: string; current: { place: string | null; note: string | null; lat: number | null; lng: number | null }; onSaved: () => void }) {
@@ -40,7 +41,7 @@ export function PickupShare({ rideId, current, onSaved }: { rideId: string; curr
       <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="e.g. Gate 3, next to Starbucks, white abaya" className={inputCls} />
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" onClick={locateOnce} disabled={locating} className={btn("secondary", "sm")}>
-          {locating ? "Locating…" : pin ? "📍 Pin added. Update" : "📍 Share my current spot once"}
+          <Icon name="locate" size={16} /> {locating ? "Locating…" : pin ? "Pin added. Update" : "Share my current spot once"}
         </button>
         {pin && (
           <a href={`https://www.google.com/maps?q=${pin.lat},${pin.lng}`} target="_blank" rel="noreferrer" className="text-xs text-brand-700 underline">

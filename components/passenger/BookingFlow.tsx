@@ -458,7 +458,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
                     <div className="no-scrollbar -mx-4 mt-2 flex gap-2 overflow-x-auto px-6">
                       {BREAK_OPTIONS.map((b) => (
                         <button key={b} onClick={() => setDest(i, { breakMin: b })} className={cn("press h-9 shrink-0 rounded-full px-3.5 text-[13px]", d.breakMin === b ? "bg-amber-500 text-black" : "bg-stone-200 text-black/70")}>
-                          {b === 0 ? "No break" : `☕ ${b}m`}
+                          {b === 0 ? "No break" : <span className="flex items-center gap-1"><Icon name="coffee" size={13} /> {b}m</span>}
                         </button>
                       ))}
                     </div>
@@ -523,7 +523,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
                 <span className={cn("size-2.5 rounded-full", i === dests.length - 1 ? "bg-[#12807F]" : "bg-amber-500")} />
                 <span className="truncate">{d.place?.nameEn}</span>
                 {drop && i === dests.length - 1 && <span className="shrink-0 text-xs text-teal-700">· exact pin</span>}
-                {d.breakMin > 0 && i < dests.length - 1 && <span className="text-xs text-amber-700">☕ {d.breakMin}m</span>}
+                {d.breakMin > 0 && i < dests.length - 1 && <span className="flex items-center gap-1 text-xs text-amber-700"><Icon name="coffee" size={12} /> {d.breakMin}m</span>}
               </p>
             ))}
             {pickupIso && (

@@ -21,17 +21,17 @@ export default async function AuditPage({ searchParams }: PageProps<"/admin/audi
     <div>
       <PageTitle title="Audit log" sub="Every admin action, newest first." />
       <Card className="overflow-x-auto">
-        <table className="w-full min-w-[720px] text-sm">
+        <table className="w-full sm:min-w-[720px] text-sm stack-sm">
           <thead className="bg-cream text-left text-xs text-muted"><tr><th className="px-4 py-2.5">When</th><th className="px-4">Admin</th><th className="px-4">Action</th><th className="px-4">Target</th><th className="px-4">Details</th></tr></thead>
           <tbody>
             {logs.length === 0 && <tr><td colSpan={5} className="px-4 py-10 text-center text-muted">No admin actions yet.</td></tr>}
             {logs.slice(0, 50).map((l) => (
               <tr key={l.id} className="border-t border-line align-top">
-                <td className="whitespace-nowrap px-4 py-2 text-xs text-muted">{fmtDateTime(l.createdAt)}</td>
-                <td className="px-4 py-2">{l.admin.name}</td>
-                <td className="px-4 py-2 font-mono text-xs">{l.action}</td>
-                <td className="px-4 py-2 text-xs">{l.targetId && LINK[l.targetType] ? <Link href={LINK[l.targetType](l.targetId)} className="text-brand-700 underline">{l.targetType}</Link> : l.targetType}</td>
-                <td className="max-w-md truncate px-4 py-2 text-xs text-muted" title={l.details ?? ""}>{l.details}</td>
+                <td data-label="" className="whitespace-nowrap px-4 py-2 text-xs text-muted">{fmtDateTime(l.createdAt)}</td>
+                <td data-label="Admin" className="px-4 py-2">{l.admin.name}</td>
+                <td data-label="Action" className="px-4 py-2 font-mono text-xs">{l.action}</td>
+                <td data-label="Target" className="px-4 py-2 text-xs">{l.targetId && LINK[l.targetType] ? <Link href={LINK[l.targetType](l.targetId)} className="text-brand-700 underline">{l.targetType}</Link> : l.targetType}</td>
+                <td data-label="Details" className="max-w-md truncate px-4 py-2 text-xs text-muted" title={l.details ?? ""}>{l.details}</td>
               </tr>
             ))}
           </tbody>

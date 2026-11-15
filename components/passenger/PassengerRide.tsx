@@ -86,7 +86,7 @@ export function PassengerRide({ id }: { id: string }) {
 
         {r.scheduledAt && ["OPEN", "ASSIGNED", "ACCEPTED"].includes(r.status) && (
           <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white px-4 py-3 ring-1 ring-line">
-            <span className="text-2xl">🕒</span>
+            <Icon name="clock" size={26} className="shrink-0" />
             <div>
               <p className="text-xs uppercase tracking-wider text-muted">Pickup time</p>
               <p className="text-lg font-semibold">{fmtDateTime(r.scheduledAt)}</p>
@@ -142,7 +142,7 @@ export function PassengerRide({ id }: { id: string }) {
         {r.status === "STARTED" && (
           <Card className="flex items-center justify-between gap-3 bg-emerald-50 p-4 ring-emerald-200">
             <div>
-              <p className="font-semibold text-emerald-900">Chauffeur confirmed you: ride started ✔</p>
+              <p className="font-semibold text-emerald-900">Chauffeur confirmed you: ride started</p>
               <p className="text-sm text-emerald-800/80">Have a safe trip.</p>
             </div>
             <a href="tel:911" className="shrink-0 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-bold text-white shadow hover:bg-rose-700">SOS 911</a>
@@ -166,7 +166,7 @@ export function PassengerRide({ id }: { id: string }) {
 
         {r.status === "COMPLETED" && r.driver && (
           <Card className="p-5">
-            <p className="text-lg font-semibold">You&apos;ve arrived 🎉</p>
+            <p className="text-lg font-semibold">You&apos;ve arrived</p>
             {!r.myRating && <p className="mt-1 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Please rate this ride. It&apos;s required before your next booking.</p>}
             <p className="mb-4 text-sm text-muted">
               Paid {sar(r.fare.final)} in cash to {r.driver.name}.{r.waiting?.charge ? ` Includes ${sar(r.waiting.charge)} waiting (${r.waiting.chargedMin} min).` : ""}

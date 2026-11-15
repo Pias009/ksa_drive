@@ -41,7 +41,7 @@ export default async function VerificationQueue({ searchParams }: PageProps<"/ad
         ))}
       </div>
       {drivers.length === 0 ? (
-        <EmptyState title={tab === "PENDING" ? "No chauffeurs waiting 🎉" : "Nothing here"} />
+        <EmptyState title={tab === "PENDING" ? "No chauffeurs waiting" : "Nothing here"} />
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {drivers.map((d) => {
@@ -57,7 +57,7 @@ export default async function VerificationQueue({ searchParams }: PageProps<"/ad
                     </p>
                     <p className="text-xs text-muted">
                       {d._count.documents} docs · {d._count.routes} routes · {d.submittedAt ? `submitted ${timeAgo(d.submittedAt)}` : "not submitted"}
-                      {expiring && <span className="ml-1 font-medium text-amber-700">· ⚠ document expiring</span>}
+                      {expiring && <span className="ml-1 font-medium text-amber-700">· document expiring</span>}
                     </p>
                   </div>
                   <span className="text-xs text-muted">{fmtDateTime(d.submittedAt)}</span>

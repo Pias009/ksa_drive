@@ -4,6 +4,7 @@ import { Card, EmptyState, PageTitle } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { cn, fmtDateTime } from "@/lib/utils";
+import { Icon } from "@/components/icons";
 
 export const metadata = { title: "Reports" };
 
@@ -30,7 +31,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/re
             <Card key={r.id} className="p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <p className="font-semibold text-rose-700">⚑ {r.category}</p>
+                  <p className="flex items-center gap-1.5 font-semibold text-rose-700"><Icon name="flag" size={15} /> {r.category}</p>
                   <p className="text-xs text-muted">
                     By <Link href={`/admin/users/${r.reporterId}`} className="underline">{r.reporter.name}</Link>
                     {r.againstUser && <> against <Link href={`/admin/users/${r.againstUserId}`} className="underline">{r.againstUser.name}</Link></>}

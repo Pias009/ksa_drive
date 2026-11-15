@@ -58,7 +58,7 @@ export default async function AdminUsers({ searchParams }: PageProps<"/admin/use
         </div>
       </form>
       <Card className="overflow-x-auto">
-        <table className="w-full min-w-[820px] text-sm">
+        <table className="w-full sm:min-w-[820px] text-sm stack-sm">
           <thead className="bg-cream text-left text-xs text-muted">
             <tr><th className="px-4 py-2.5">User</th><th className="px-4">Role</th><th className="px-4">City</th><th className="px-4">Trips</th><th className="px-4">Rating</th><th className="px-4">Reports</th><th className="px-4">Status</th><th className="px-4">Joined</th></tr>
           </thead>
@@ -66,22 +66,22 @@ export default async function AdminUsers({ searchParams }: PageProps<"/admin/use
             {users.length === 0 && <tr><td colSpan={8} className="px-4 py-10 text-center text-muted">No users match.</td></tr>}
             {users.map((u) => (
               <tr key={u.id} className="border-t border-line hover:bg-cream/60">
-                <td className="px-4 py-2.5">
+                <td data-label="" className="px-4 py-2.5">
                   <Link href={`/admin/users/${u.id}`} className="flex items-center gap-2 hover:underline">
                     <Avatar name={u.name} src={u.photo} size={30} />
                     <span><span className="block font-medium">{u.name}</span><span className="text-xs text-muted">{u.email} · {u.phone ?? "no phone"}</span></span>
                   </Link>
                 </td>
-                <td className="px-4 text-xs">
+                <td data-label="Role" className="px-4 text-xs">
                   {u.role === "DRIVER" ? "Chauffeur" : "Passenger"}
                   {u.driver && <span className="block text-muted">{u.driver.verification.toLowerCase()} · {u.driver.plateNumber}</span>}
                 </td>
-                <td className="px-4">{u.city?.nameEn ?? "—"}</td>
-                <td className="px-4">{u.role === "DRIVER" ? u._count.ridesAsDriver : u._count.ridesAsPassenger}</td>
-                <td className={cn("px-4", u.ratingCount && u.avgRating < 3.5 && "font-semibold text-rose-600")}>{u.ratingCount ? `★ ${u.avgRating.toFixed(1)} (${u.ratingCount})` : "—"}</td>
-                <td className={cn("px-4", u._count.reportsAgainst > 0 && "font-semibold text-rose-600")}>{u._count.reportsAgainst}</td>
-                <td className="px-4"><span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", u.status === "ACTIVE" ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800")}>{u.status.toLowerCase()}</span></td>
-                <td className="px-4 text-xs text-muted">{fmtDate(u.createdAt)}</td>
+                <td data-label="City" className="px-4">{u.city?.nameEn ?? "—"}</td>
+                <td data-label="Trips" className="px-4">{u.role === "DRIVER" ? u._count.ridesAsDriver : u._count.ridesAsPassenger}</td>
+                <td data-label="Rating" className={cn("px-4", u.ratingCount && u.avgRating < 3.5 && "font-semibold text-rose-600")}>{u.ratingCount ? `★ ${u.avgRating.toFixed(1)} (${u.ratingCount})` : "—"}</td>
+                <td data-label="Reports" className={cn("px-4", u._count.reportsAgainst > 0 && "font-semibold text-rose-600")}>{u._count.reportsAgainst}</td>
+                <td data-label="Status" className="px-4"><span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", u.status === "ACTIVE" ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800")}>{u.status.toLowerCase()}</span></td>
+                <td data-label="Joined" className="px-4 text-xs text-muted">{fmtDate(u.createdAt)}</td>
               </tr>
             ))}
           </tbody>

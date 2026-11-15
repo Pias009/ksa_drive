@@ -103,7 +103,7 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
                 <li key={s.id} className="flex items-center gap-3 text-sm">
                   <span className={cn("size-2.5 rounded-full", s.type === "PICKUP" ? "bg-emerald-500" : s.type === "DROPOFF" ? "bg-brand-700" : "bg-amber-500")} />
                   <span className="flex-1">{s.place.nameEn} <span className="text-xs text-muted">{s.place.nameAr}</span></span>
-                  {s.breakMinutes > 0 && <span className="text-xs font-medium text-amber-700">☕ {s.breakMinutes} min</span>}
+                  {s.breakMinutes > 0 && <span className="text-xs font-medium text-amber-700">{s.breakMinutes} min break</span>}
                   <span className="text-xs text-muted">{s.type.toLowerCase()}</span>
                 </li>
               ))}
@@ -124,18 +124,18 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
               <p className="font-semibold">Chauffeur assignments ({r.assignments.length})</p>
               {["OPEN", "ASSIGNED", "ACCEPTED"].includes(r.status) && <Link href={`/admin/bookings/${r.id}`} className="text-sm font-medium text-brand-700 underline">{r.status === "OPEN" ? "Assign a chauffeur →" : "Re-assign →"}</Link>}
             </div>
-            <table className="mt-2 w-full min-w-[560px] text-sm">
+            <table className="mt-2 w-full sm:min-w-[560px] text-sm stack-sm">
               <thead className="bg-cream text-left text-xs text-muted"><tr><th className="px-5 py-2">Chauffeur</th><th className="px-4">Assigned by</th><th className="px-4">Match</th><th className="px-4">Status</th><th className="px-4">Sent</th><th className="px-4">Answered</th></tr></thead>
               <tbody>
                 {r.assignments.length === 0 && <tr><td colSpan={6} className="px-5 py-4 text-muted">Not assigned yet.</td></tr>}
                 {r.assignments.map((a) => (
                   <tr key={a.id} className="border-t border-line">
-                    <td className="px-5 py-2">{a.driver.name} <span className="text-xs text-amber-600">★ {a.driver.avgRating.toFixed(1)}</span></td>
-                    <td className="px-4 text-xs">{a.admin.name}</td>
-                    <td className="px-4 text-xs">{a.matchType ?? "–"}{a.distanceKm != null ? ` · ${a.distanceKm} km` : ""}</td>
-                    <td className={cn("px-4 text-xs font-medium", a.status === "ACCEPTED" && "text-emerald-700", (a.status === "DECLINED" || a.status === "EXPIRED") && "text-rose-600")}>{a.status.toLowerCase()}{a.note ? ` · ${a.note}` : ""}</td>
-                    <td className="px-4 text-xs text-muted">{fmtDateTime(a.createdAt)}</td>
-                    <td className="px-4 text-xs text-muted">{fmtDateTime(a.respondedAt)}</td>
+                    <td data-label="" className="px-5 py-2">{a.driver.name} <span className="text-xs text-amber-600">★ {a.driver.avgRating.toFixed(1)}</span></td>
+                    <td data-label="Assigned by" className="px-4 text-xs">{a.admin.name}</td>
+                    <td data-label="Match" className="px-4 text-xs">{a.matchType ?? "–"}{a.distanceKm != null ? ` · ${a.distanceKm} km` : ""}</td>
+                    <td data-label="Status" className={cn("px-4 text-xs font-medium", a.status === "ACCEPTED" && "text-emerald-700", (a.status === "DECLINED" || a.status === "EXPIRED") && "text-rose-600")}>{a.status.toLowerCase()}{a.note ? ` · ${a.note}` : ""}</td>
+                    <td data-label="Sent" className="px-4 text-xs text-muted">{fmtDateTime(a.createdAt)}</td>
+                    <td data-label="Answered" className="px-4 text-xs text-muted">{fmtDateTime(a.respondedAt)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -211,7 +211,7 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
             <Card className="space-y-2 p-5 text-sm">
               <p className="font-semibold">Ratings & reports</p>
               {r.ratings.map((x) => <p key={x.id}><span className="text-amber-500">{"★".repeat(x.stars)}</span> by {x.fromUser.name}{x.comment ? `: “${x.comment}”` : ""}</p>)}
-              {r.reports.map((x) => <p key={x.id} className="text-rose-700">⚑ {x.category} by {x.reporter.name}: {x.text} ({x.status.toLowerCase()})</p>)}
+              {r.reports.map((x) => <p key={x.id} className="text-rose-700">Report: {x.category} by {x.reporter.name}: {x.text} ({x.status.toLowerCase()})</p>)}
             </Card>
           )}
 
