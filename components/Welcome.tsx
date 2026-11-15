@@ -88,22 +88,6 @@ export async function Welcome() {
             </Link>
           </p>
         ) : null}
-
-        <section aria-labelledby="admin-panel" className="mt-6 flex flex-wrap items-center gap-4 rounded-3xl bg-brand-900 p-5 text-white sm:max-w-md">
-          <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-white/10 text-sand">
-            <Icon name="lock" size={22} />
-          </span>
-          <div className="min-w-0 flex-1">
-            <h2 id="admin-panel" className="font-semibold">Admin Panel</h2>
-            <p className="text-sm text-white/70">For our team only: bookings, chauffeurs and settings.</p>
-          </div>
-          <Link
-            href={user && (user.role === "ADMIN" || user.role === "SUPER_ADMIN") ? "/admin" : "/login?admin=1"}
-            className="rounded-full bg-sand px-4 py-2 text-sm font-semibold text-brand-900 transition hover:bg-white"
-          >
-            Open →
-          </Link>
-        </section>
       </main>
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-44 sm:h-56">
