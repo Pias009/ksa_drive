@@ -12,7 +12,7 @@ import { ActionForm, SubmitButton } from "@/components/forms";
 import { Card, inputCls, PageTitle, StatusPill } from "@/components/ui";
 import { adminCancelRide, unassignDriver } from "@/lib/actions/admin";
 import { requireAdmin } from "@/lib/auth";
-import { RIDE_STATUS_LABEL, RIDE_STATUS_TONE, tripLabel } from "@/lib/constants";
+import { RIDE_STATUS_LABEL, RIDE_STATUS_TONE, tripLabel, tripSize } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { rankDriversForRide } from "@/lib/dispatch";
 import { cn, fmtDateTime, parseJSON, sar } from "@/lib/utils";
@@ -68,7 +68,7 @@ export default async function AssignBooking({ params }: PageProps<"/admin/bookin
             className="h-72 sm:h-96"
           />
           <div className="pointer-events-none absolute left-3 top-3 z-[500] flex flex-wrap gap-2">
-            <span className="rounded-full bg-white/95 px-3 py-1.5 text-sm font-semibold shadow">{r.km} km</span>
+            <span className="rounded-full bg-white/95 px-3 py-1.5 text-sm font-semibold shadow">{r.tripType === "HOURLY" ? tripSize(r) : `${r.km} km`}</span>
             <span className="rounded-full bg-brand-700 px-3 py-1.5 text-sm font-semibold text-white shadow">{sar(r.finalFare ?? r.offeredFare)}</span>
             <span className="rounded-full bg-white/95 px-3 py-1.5 text-sm shadow">🕒 {fmtDateTime(r.scheduledAt)}</span>
           </div>
@@ -91,7 +91,7 @@ export default async function AssignBooking({ params }: PageProps<"/admin/bookin
             <dl className="mt-4 space-y-1 border-t border-line pt-3 text-sm">
               <div className="flex justify-between"><dt className="text-muted">Passenger</dt><dd><Link href={`/admin/users/${r.passengerId}`} className="hover:underline">{r.passenger.name}</Link></dd></div>
               <div className="flex justify-between"><dt className="text-muted">Phone</dt><dd>{r.passenger.phone}</dd></div>
-              <div className="flex justify-between"><dt className="text-muted">Distance</dt><dd>{r.km} km · ~{r.minutes} min</dd></div>
+              <div className="flex justify-between"><dt className="text-muted">{r.tripType === "HOURLY" ? "Booked" : "Distance"}</dt><dd>{r.tripType === "HOURLY" ? tripSize(r) : `${r.km} km · ~${r.minutes} min`}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">Needs</dt><dd className="text-right">{r.seats} seat(s) · {r.category?.name ?? "any car"}{r.womenOnly ? " · women-only" : ""}</dd></div>
               {svc.length > 0 && <div className="flex justify-between"><dt className="text-muted">Services</dt><dd className="text-right">{svc.join(", ")}</dd></div>}
             </dl>

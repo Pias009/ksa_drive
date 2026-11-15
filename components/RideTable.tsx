@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { StatusPill } from "@/components/ui";
-import { RIDE_STATUS_LABEL, RIDE_STATUS_TONE } from "@/lib/constants";
+import { RIDE_STATUS_LABEL, RIDE_STATUS_TONE, tripSize } from "@/lib/constants";
 import { fmtDateTime, sar } from "@/lib/utils";
 
 type Row = {
@@ -10,6 +10,8 @@ type Row = {
   finalFare: number | null;
   offeredFare: number;
   km: number;
+  tripType?: string;
+  minutes?: number;
   stops: { place: { nameEn: string } }[];
   other?: string | null;
 };
@@ -28,7 +30,7 @@ export function RideTable({ rides, hrefBase, otherLabel }: { rides: Row[]; hrefB
                 {r.stops.length > 2 && <span className="text-muted"> · +{r.stops.length - 2} stop{r.stops.length > 3 ? "s" : ""}</span>}
               </p>
               <p className="text-xs text-muted">
-                {fmtDateTime(r.createdAt)} · {r.km} km{otherLabel && r.other ? ` · ${otherLabel} ${r.other}` : ""}
+                {fmtDateTime(r.createdAt)} · {r.tripType === "HOURLY" ? tripSize({ tripType: "HOURLY", km: r.km, minutes: r.minutes ?? 0 }) : `${r.km} km`}{otherLabel && r.other ? ` · ${otherLabel} ${r.other}` : ""}
               </p>
             </div>
             <span className="font-semibold">{sar(r.finalFare ?? r.offeredFare)}</span>

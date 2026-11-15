@@ -10,7 +10,7 @@ import { MapView } from "@/components/map/MapView";
 import { Avatar, Card, inputCls, PageTitle, StatusPill } from "@/components/ui";
 import { adminCancelRide } from "@/lib/actions/admin";
 import { requireAdmin } from "@/lib/auth";
-import { RIDE_STATUS_LABEL, RIDE_STATUS_TONE, tripLabel } from "@/lib/constants";
+import { RIDE_STATUS_LABEL, RIDE_STATUS_TONE, tripLabel, tripSize } from "@/lib/constants";
 import { db } from "@/lib/db";
 import type { FareQuote } from "@/lib/fare";
 import { cn, fmtDateTime, parseJSON, sar } from "@/lib/utils";
@@ -36,7 +36,7 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
     },
   });
   if (!r) notFound();
-  const fb = parseJSON<Partial<FareQuote & { km: number; extensions: { label: string; amount: number }[]; overtime: { overMin: number; chargedMin: number; perMin: number; charge: number } | null }>>(r.fareBreakdown, {});
+  const fb = parseJSON<Partial<FareQuote & { km: number; extensions: { label: string; amount: number }[]; overtime: { overMin: number; chargedMin: number; perMin: number; charge: number } | null; hours: number; ratePerHour: number }>>(r.fareBreakdown, {});
   const services = parseJSON<string[]>(r.services, []);
   const live = ["OPEN", "ASSIGNED", "ACCEPTED", "DRIVER_ARRIVED", "STARTED"].includes(r.status);
 
@@ -91,7 +91,7 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
               className="h-72"
             />
             <div className="pointer-events-none absolute left-3 top-3 z-[500] flex gap-2">
-              <span className="rounded-full bg-white/95 px-3 py-1.5 text-sm font-semibold shadow">{r.km} km</span>
+              <span className="rounded-full bg-white/95 px-3 py-1.5 text-sm font-semibold shadow">{r.tripType === "HOURLY" ? tripSize(r) : `${r.km} km`}</span>
               <span className="rounded-full bg-brand-700 px-3 py-1.5 text-sm font-semibold text-white shadow">{sar(r.finalFare ?? r.offeredFare)}</span>
             </div>
           </Card>
@@ -113,7 +113,7 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
               {r.pickupLat != null && <a className="text-xs text-brand-700 underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${r.pickupLat},${r.pickupLng}`}>Passenger shared a one-time pin</a>}
             </div>
             <p className="mt-3 text-xs text-muted">
-              {r.km} km · ~{r.minutes} min · {r.seats} seat(s) · {r.category?.name ?? "any car"}{r.womenOnly ? " · women-only" : ""}{services.length ? ` · ${services.join(", ")}` : ""}
+              {r.tripType === "HOURLY" ? tripSize(r) : `${r.km} km · ~${r.minutes} min`} · {r.seats} seat(s) · {r.category?.name ?? "any car"}{r.womenOnly ? " · women-only" : ""}{services.length ? ` · ${services.join(", ")}` : ""}
             </p>
             <ArrivalCard arrival={arrivalView(r)} className="mt-2" />
             {r.note && <p className="mt-1 text-xs text-muted">Note: “{r.note}”</p>}
@@ -167,6 +167,14 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
               <Row k="Commission" v={sar(r.commission)} />
             </dl>
             <div className="mt-3 space-y-0.5 border-t border-line pt-3 text-xs text-muted">
+              {r.tripType === "HOURLY" ? (
+                <>
+                  <Row k="Rate per hour" v={sar(fb.ratePerHour)} />
+                  <Row k="Hours" v={String(fb.hours ?? Math.round(r.minutes / 60))} />
+                  <Row k="Fixed price" v="No km, stops or traffic" />
+                </>
+              ) : (
+                <>
               <Row k="Base" v={sar(fb.base)} />
               <Row k={`Distance ${r.km} km`} v={sar(fb.kmCost)} />
               <Row k="Extra stops" v={sar(fb.stopCost)} />
@@ -175,6 +183,8 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
                 <Row k={`Traffic${fb.trafficLabel ? ` (${fb.trafficLabel})` : ""}`} v={sar(fb.trafficCost)} />
               ) : (
                 <Row k="Traffic ×" v={`${fb.trafficMult ?? 1}${fb.trafficLabel ? ` (${fb.trafficLabel})` : ""}`} />
+              )}
+                </>
               )}
               {(fb.categoryMult ?? 1) !== 1 && <Row k="Car type ×" v={String(fb.categoryMult)} />}
               {fb.kind && <Row k="Priced as" v={fb.kind === "intercity" ? "City to city" : fb.kind === "hourly" ? "Hourly" : "In city"} />}

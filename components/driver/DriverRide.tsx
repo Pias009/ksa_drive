@@ -17,7 +17,7 @@ import { MapView } from "@/components/map/MapView";
 import { Alert, Avatar, ButtonLink, Card, StatusPill } from "@/components/ui";
 import { cancelRide, completeRide, driverOnTheWay, driverPickup, respondAssignment, respondExtension, verifyCode } from "@/lib/actions/ride";
 import { haversineKm } from "@/lib/geo";
-import { RIDE_STATUS_TONE, tripLabel } from "@/lib/constants";
+import { RIDE_STATUS_TONE, tripLabel, tripSize } from "@/lib/constants";
 import { cn, sar, whatsappLink } from "@/lib/utils";
 
 export function DriverRide({ id }: { id: string }) {
@@ -170,7 +170,7 @@ export function DriverRide({ id }: { id: string }) {
               <StopList stops={stops} />
 
               <div className="mt-4 flex items-end justify-between gap-3">
-                <span className="text-sm text-black/55">{r.km} km · {r.minutes} min est.</span>
+                <span className="text-sm text-black/55">{tripSize({ ...r, breakMinutes: 0 }, "min est.")}</span>
                 <span className="text-right">
                   <span className="block text-xl font-semibold tabular-nums">{sar((r.fare.final ?? r.fare.offered) + r.extensionsTotal)}</span>
                   <span className="block text-xs text-black/50">{r.extensionsTotal ? `incl. ${sar(r.extensionsTotal)} extensions · cash` : "collect in cash"}</span>
@@ -368,7 +368,7 @@ export function DriverRide({ id }: { id: string }) {
       {!onTrip && (
         <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
           <Card className="p-4">
-            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">Route · {r.km} km</p>
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">{r.tripType === "HOURLY" ? `Pickup · ${tripSize(r)}` : `Route · ${r.km} km`}</p>
             <StopList stops={stops} />
           </Card>
           <Card className="p-4">

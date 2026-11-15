@@ -99,6 +99,12 @@ export const DRIVER_EXPERIENCE = [
 ] as const;
 
 /** Short label for the special trip types ("Riyadh district trip", "Hourly · 4 h"); null for a normal trip. */
+/** Size of a trip for lists and cards. Hourly bookings are a fixed price for the hours: no km, stops or traffic. */
+export function tripSize(r: { tripType: string; km: number; minutes: number; breakMinutes?: number | null }, est = "min"): string {
+  if (r.tripType === "HOURLY") return `${Math.round(r.minutes / 60)} h · fixed price`;
+  return `${r.km} km · ${r.minutes} ${est}${r.breakMinutes ? ` · ${r.breakMinutes} min breaks` : ""}`;
+}
+
 export function tripLabel(tripType: string, minutes?: number | null): string | null {
   if (tripType === "RIYADH_DISTRICT") return "Inside Riyadh";
   if (tripType === "HOURLY") return `Hourly · ${Math.round((minutes ?? 0) / 60)} h`;

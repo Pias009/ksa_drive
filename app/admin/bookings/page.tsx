@@ -3,7 +3,7 @@ import { DispatchSwitch } from "@/components/admin/DispatchSwitch";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import { Card, EmptyState, PageTitle, StatusPill } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
-import { RIDE_STATUS_LABEL, RIDE_STATUS_TONE, tripLabel } from "@/lib/constants";
+import { RIDE_STATUS_LABEL, RIDE_STATUS_TONE, tripLabel, tripSize } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { sweepStale } from "@/lib/dispatch";
 import { getSettings } from "@/lib/settings";
@@ -70,7 +70,7 @@ export default async function BookingsQueue({ searchParams }: PageProps<"/admin/
             </p>
             <p className="text-xs text-muted">
               {`${tripLabel(r.tripType, r.minutes) ?? r.city.nameEn} · `}
-              {r.passenger.name} · {r.km} km · {r.seats} seat(s){r.womenOnly ? " · women-only" : ""} · booked {timeAgo(r.createdAt)}
+              {r.passenger.name} · {r.tripType === "HOURLY" ? tripSize(r) : `${r.km} km`} · {r.seats} seat(s){r.womenOnly ? " · women-only" : ""} · booked {timeAgo(r.createdAt)}
               {r.driver ? ` · chauffeur ${r.driver.name}` : ""}
             </p>
           </div>

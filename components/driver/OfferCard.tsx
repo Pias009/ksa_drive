@@ -5,7 +5,7 @@ import { Spinner } from "@/components/forms";
 import { Icon } from "@/components/icons";
 import { MapView } from "@/components/map/MapView";
 import { play } from "@/components/feedback/sound";
-import { arrivalMode } from "@/lib/constants";
+import { arrivalMode, tripSize } from "@/lib/constants";
 import { cn, sar } from "@/lib/utils";
 
 export type OfferStop = { name: string; sub?: string | null; type: string; breakMinutes: number; lat: number; lng: number };
@@ -113,7 +113,7 @@ export function OfferCard({
           </div>
         ) : (
           <p className="mt-4 text-sm text-black/55">
-            {it.km} km · {it.minutes} min est.{it.breakMinutes ? ` · ${it.breakMinutes} min breaks` : ""}
+            {tripSize(it, "min est.")}
           </p>
         )}
 

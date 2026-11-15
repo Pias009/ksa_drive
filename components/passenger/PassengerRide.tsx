@@ -16,7 +16,7 @@ import { useStatusAlert } from "@/components/feedback/useStatusAlert";
 import { usePoll } from "@/components/usePoll";
 import { Alert, btn, ButtonLink, Card, StatusPill } from "@/components/ui";
 import { cancelRide } from "@/lib/actions/ride";
-import { RIDE_STATUS_TONE, tripLabel } from "@/lib/constants";
+import { RIDE_STATUS_TONE, tripLabel, tripSize } from "@/lib/constants";
 import { Icon } from "@/components/icons";
 import { cn, fmtDateTime, sar } from "@/lib/utils";
 
@@ -52,7 +52,6 @@ export function PassengerRide({ id }: { id: string }) {
       refresh();
     });
 
-  // Passengers can cancel only until a driver is assigned; after that, support handles it.
   // the passenger can cancel at any stage until the trip is finished
   const canCancel = ["OPEN", "ASSIGNED", "ACCEPTED", "DRIVER_ARRIVED", "STARTED"].includes(r.status);
   const withDriver = r.status !== "OPEN";
@@ -66,7 +65,7 @@ export function PassengerRide({ id }: { id: string }) {
             <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{headline(r.status)}</h1>
             <p className="text-sm text-muted">
               {tripLabel(r.tripType, r.minutes) ? `${tripLabel(r.tripType, r.minutes)} · ` : ""}
-              {r.km} km · ~{r.minutes} min · {r.city}
+              {r.tripType === "HOURLY" ? tripSize(r) : `${r.km} km · ~${r.minutes} min`} · {r.city}
             </p>
           </div>
           <StatusPill status={r.status} label={r.statusLabel} tone={RIDE_STATUS_TONE[r.status]} />
@@ -245,7 +244,7 @@ export function PassengerRide({ id }: { id: string }) {
           <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">Trip</p>
           <RouteList stops={r.stops} />
           <div className="mt-4 grid grid-cols-3 gap-2 border-t border-line pt-3 text-center text-xs">
-            <div><p className="font-semibold text-ink">{sar(r.fare.final ?? r.fare.offered)}</p><p className="text-muted">{r.fare.final ? "final" : "your offer"}</p></div>
+            <div><p className="font-semibold text-ink">{sar(r.fare.final ?? r.fare.offered)}</p><p className="text-muted">{r.tripType === "HOURLY" ? "fixed price" : r.fare.final ? "final" : "your offer"}</p></div>
             <div><p className="font-semibold text-ink">{r.category ?? "Any car"}</p><p className="text-muted">car type</p></div>
             <div><p className="font-semibold text-ink">Cash</p><p className="text-muted">payment</p></div>
           </div>

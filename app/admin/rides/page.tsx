@@ -2,7 +2,7 @@ import Link from "next/link";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import { Card, inputCls, PageTitle, StatusPill } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
-import { RIDE_STATUS_LABEL, RIDE_STATUS_TONE } from "@/lib/constants";
+import { RIDE_STATUS_LABEL, RIDE_STATUS_TONE, tripSize } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { sweepStale } from "@/lib/dispatch";
 import type { Prisma } from "@prisma/client";
@@ -106,7 +106,7 @@ export default async function AdminRides({ searchParams }: PageProps<"/admin/rid
                   <Link href={`/admin/rides/${r.id}`} className="font-medium hover:underline">
                     {r.tripType === "HOURLY" ? `${r.stops[0]?.place.nameEn} · ${Math.round(r.minutes / 60)} hours` : `${r.stops[0]?.place.nameEn} → ${r.stops[r.stops.length - 1]?.place.nameEn}`}
                   </Link>
-                  <p className="text-xs text-muted">{r.tripType === "HOURLY" ? "Hourly · " : r.tripType === "RIYADH_DISTRICT" ? "Inside Riyadh · " : ""}{r.km} km{r.stops.length > 2 ? ` · ${r.stops.length - 2} stop(s)` : ""}{r.breakMinutes ? ` · ${r.breakMinutes}m breaks` : ""}{r.scheduledAt ? " · scheduled" : ""}</p>
+                  <p className="text-xs text-muted">{r.tripType === "HOURLY" ? `Hourly · ${tripSize(r)}` : `${r.tripType === "RIYADH_DISTRICT" ? "Inside Riyadh · " : ""}${r.km} km`}{r.tripType !== "HOURLY" && r.stops.length > 2 ? ` · ${r.stops.length - 2} stop(s)` : ""}{r.tripType !== "HOURLY" && r.breakMinutes ? ` · ${r.breakMinutes}m breaks` : ""}{r.scheduledAt ? " · scheduled" : ""}</p>
                 </td>
                 <td className="px-4 py-2.5"><Link href={`/admin/users/${r.passengerId}`} className="hover:underline">{r.passenger.name}</Link></td>
                 <td className="px-4 py-2.5">{r.driver ? <Link href={`/admin/users/${r.driverId}`} className="hover:underline">{r.driver.name}</Link> : <span className="text-muted">—</span>}</td>

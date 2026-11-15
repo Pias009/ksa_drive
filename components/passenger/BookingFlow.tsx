@@ -238,7 +238,8 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
         } else {
           setQuoteErr("");
           setQuote(data.quote);
-          setFare((f) => (f == null || f < data.quote.min || f > data.quote.max ? data.quote.recommended : f));
+          // hourly: always the fixed price; other trips keep the passenger's offer while it stays in range
+          setFare((f) => (isHourly || f == null || f < data.quote.min || f > data.quote.max ? data.quote.recommended : f));
           const av: Availability = data.availability ?? {};
           setAvail(av);
           // the chosen car type just got fully booked: move to the first type that still has a free car
@@ -579,6 +580,12 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
               <p className="text-sm text-rose-600">{quoteErr}</p>
             ) : !quote || fare == null ? (
               <div className="flex justify-center py-4 text-black/60"><Spinner className="size-6" /></div>
+            ) : isHourly ? (
+              <div className="text-center">
+                <p className="text-xs font-semibold uppercase tracking-wider text-black/50">Fixed price</p>
+                <p className="mt-1 text-3xl font-semibold tabular-nums" aria-live="polite">{sar(quote.recommended)}</p>
+                <p className="mt-1 text-xs text-black/50">{hours} h with your chauffeur · cash · no km or traffic charges</p>
+              </div>
             ) : (
               <>
                 <div className="flex items-center justify-between">
@@ -590,7 +597,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
                   <button onClick={() => { play("tap"); setFare(Math.min(quote.max, fare + step5)); }} disabled={fare >= quote.max} className="press size-12 rounded-full bg-stone-200 text-2xl disabled:opacity-40" aria-label="Raise fare">+</button>
                 </div>
                 <input type="range" min={quote.min} max={quote.max} value={fare} onChange={(e) => setFare(Number(e.target.value))} className="mt-4 h-8 w-full accent-black" aria-label="Fare" />
-                <p className="mt-1 text-center text-xs text-black/40">{isHourly ? `${hours} h` : `${quote.km} km`} · cash</p>
+                <p className="mt-1 text-center text-xs text-black/40">{quote.km} km · cash</p>
               </>
             )}
           </div>
