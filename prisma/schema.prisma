@@ -260,6 +260,7 @@ model Place {
   routePoints DriverRoutePoint[]
   driversHere DriverProfile[]
   pickupRides Ride[]
+  extensions  RideExtension[]
 
   @@unique([normalizedName, cityId])
 }
@@ -402,6 +403,7 @@ model Ride {
   cancelledAt     DateTime?
 
   stops         RideStop[]
+  extensions    RideExtension[]
   assignments   Assignment[]
   ratings       Rating[]
   reports       Report[]
@@ -412,6 +414,26 @@ model Ride {
   @@index([driverId, status])
   @@index([tripType, status])
   @@index([status, expiresAt])
+}
+
+/// The passenger asks during the trip to extend it; the chauffeur accepts or declines. Accepted amounts are added
+/// to the fare when the trip ends. HOURS = hourly booking, STOP = extra stop before the drop-off, WAIT = extra waiting.
+model RideExtension {
+  id          String    @id @default(cuid()) @map("_id")
+  rideId      String
+  ride        Ride      @relation(fields: [rideId], references: [id], onDelete: Cascade)
+  kind        String // HOURS | STOP | WAIT
+  hours       Int       @default(0)
+  minutes     Int       @default(0) // WAIT: extra waiting minutes; all kinds: minutes added to the trip
+  km          Float     @default(0) // STOP: extra distance
+  placeId     String?
+  place       Place?    @relation(fields: [placeId], references: [id])
+  amount      Float // SAR the passenger pays for it (same rates as the booking)
+  status      String    @default("PENDING") // PENDING | ACCEPTED | DECLINED | CANCELLED
+  createdAt   DateTime  @default(now())
+  respondedAt DateTime?
+
+  @@index([rideId, status])
 }
 
 model RideStop {

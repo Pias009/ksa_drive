@@ -29,7 +29,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/rides/[id]/r
   if (!ride || (ride.passengerId !== user.id && ride.driverId !== user.id && !isAdmin)) return new Response("Receipt not found.", { status: 404 });
   if (ride.status !== "COMPLETED") return new Response("The receipt is ready once the ride is completed.", { status: 409 });
 
-  const fb = parseJSON<{ tripFare?: number; waiting?: { chargedMin: number; charge: number } }>(ride.fareBreakdown, {});
+  const fb = parseJSON<{ tripFare?: number; waiting?: { chargedMin: number; charge: number }; extensions?: { label: string; amount: number }[]; extTotal?: number }>(ride.fareBreakdown, {});
   const total = ride.finalFare ?? ride.offeredFare;
   const mins = ride.startedAt && ride.completedAt ? Math.max(1, Math.round((ride.completedAt.getTime() - ride.startedAt.getTime()) / 60_000)) : ride.minutes;
   const hourly = ride.tripType === "HOURLY";
@@ -54,8 +54,9 @@ export async function GET(request: Request, ctx: RouteContext<"/api/rides/[id]/r
     endedAt: when(ride.completedAt),
     duration: `${Math.floor(mins / 60) ? `${Math.floor(mins / 60)} h ` : ""}${mins % 60} min`,
     distance: hourly ? null : `${ride.km} km`,
-    tripFare: fb.tripFare ?? total - (fb.waiting?.charge ?? 0),
+    tripFare: fb.tripFare ?? total - (fb.waiting?.charge ?? 0) - (fb.extTotal ?? 0),
     waiting: fb.waiting ? { minutes: fb.waiting.chargedMin, charge: fb.waiting.charge } : null,
+    extensions: fb.extensions ?? [],
     vat: ride.vat,
     total,
     payment: "Cash",

@@ -14,7 +14,7 @@ import { usePoll } from "@/components/usePoll";
 import { Icon } from "@/components/icons";
 import { MapView } from "@/components/map/MapView";
 import { Alert, Avatar, ButtonLink, Card, StatusPill } from "@/components/ui";
-import { cancelRide, completeRide, driverOnTheWay, driverPickup, respondAssignment, verifyCode } from "@/lib/actions/ride";
+import { cancelRide, completeRide, driverOnTheWay, driverPickup, respondAssignment, respondExtension, verifyCode } from "@/lib/actions/ride";
 import { haversineKm } from "@/lib/geo";
 import { RIDE_STATUS_TONE, tripLabel } from "@/lib/constants";
 import { cn, sar, whatsappLink } from "@/lib/utils";
@@ -83,6 +83,13 @@ export function DriverRide({ id }: { id: string }) {
             label={`Waiting${r.waiting ? ` · ${r.waiting.waitedMin} min (${r.waiting.chargedMin} charged × ${sar(r.waiting.perMin)})` : ""}`}
             value={r.waiting?.charge ? `+ ${sar(r.waiting.charge)}` : "No charge"}
           />
+          {r.extensionsTotal > 0 && (
+            <SummaryRow
+              icon="plus"
+              label={`Extensions · ${r.extensions.filter((e) => e.status === "ACCEPTED").map((e) => e.label).join(", ")}`}
+              value={`+ ${sar(r.extensionsTotal)}`}
+            />
+          )}
           <SummaryRow icon="cash" label="Final fare (cash)" value={sar(earning)} big last />
         </section>
         {r.receiptUrl && (
@@ -161,8 +168,8 @@ export function DriverRide({ id }: { id: string }) {
               <div className="mt-4 flex items-end justify-between gap-3">
                 <span className="text-sm text-black/55">{r.km} km · {r.minutes} min est.</span>
                 <span className="text-right">
-                  <span className="block text-xl font-semibold tabular-nums">{sar(r.fare.final ?? r.fare.offered)}</span>
-                  <span className="block text-xs text-black/50">collect in cash</span>
+                  <span className="block text-xl font-semibold tabular-nums">{sar((r.fare.final ?? r.fare.offered) + r.extensionsTotal)}</span>
+                  <span className="block text-xs text-black/50">{r.extensionsTotal ? `incl. ${sar(r.extensionsTotal)} extensions · cash` : "collect in cash"}</span>
                 </span>
               </div>
 
@@ -290,11 +297,26 @@ export function DriverRide({ id }: { id: string }) {
                   </>
                 );
               })()}
+              {r.status === "STARTED" && (() => {
+                const req = r.extensions.find((e) => e.status === "PENDING");
+                if (!req) return null;
+                return (
+                  <div className="rounded-2xl bg-amber-50 p-4 ring-2 ring-amber-300" role="alert">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-amber-800">Passenger wants to extend</p>
+                    <p className="mt-1 text-lg font-semibold">{req.label}</p>
+                    <p className="text-sm text-amber-900">{sar(req.amount)} extra, added to the fare you collect at the end.</p>
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      <button type="button" disabled={pending} onClick={() => act(() => respondExtension(req.id, false), "tap")} className="h-12 rounded-xl bg-white font-semibold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-50 disabled:opacity-60">Decline</button>
+                      <button type="button" disabled={pending} onClick={() => act(() => respondExtension(req.id, true))} className="h-12 rounded-xl bg-emerald-500 font-semibold text-white hover:bg-emerald-600 disabled:opacity-60">Accept</button>
+                    </div>
+                  </div>
+                );
+              })()}
               {r.status === "STARTED" && (
                 <button
                   disabled={pending}
                   onClick={async () => {
-                    if (await confirmSheet({ title: "End this trip?", body: "Make sure you've reached the drop-off. The final fare, including any waiting charge, is shown next.", confirmLabel: "End trip", icon: "check" })) act(() => completeRide(r.id), "complete");
+                    if (await confirmSheet({ title: "End this trip?", body: "Make sure you've reached the drop-off. The final fare, including any waiting charge and extensions, is shown next.", confirmLabel: "End trip", icon: "check" })) act(() => completeRide(r.id), "complete");
                   }}
                   className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 text-base font-semibold text-white shadow-sm transition hover:bg-emerald-600 active:scale-[0.98] disabled:opacity-60"
                 >

@@ -5,6 +5,7 @@ import { sweepStale } from "@/lib/dispatch";
 import { getSettings } from "@/lib/settings";
 import { arrivalMode, RIDE_STATUS_LABEL } from "@/lib/constants";
 import { parseJSON } from "@/lib/utils";
+import { extensionLabel, WAIT_OPTIONS } from "@/lib/ride-extension";
 import type { CurrentUser } from "@/lib/auth";
 
 const CONTACT_STATUSES = ["ACCEPTED", "DRIVER_ARRIVED", "STARTED"];
@@ -85,6 +86,9 @@ export async function getRideView(rideId: string, user: CurrentUser) {
     waiting: parseJSON<{ waiting?: { waitedMin: number; chargedMin: number; perMin: number; charge: number } }>(ride.fareBreakdown, {}).waiting ?? null,
     tripFare: parseJSON<{ tripFare?: number }>(ride.fareBreakdown, {}).tripFare ?? ride.finalFare ?? ride.offeredFare,
     receiptUrl: ride.status === "COMPLETED" ? `/api/rides/${ride.id}/receipt` : null,
+    /** Trip extensions asked for during the trip (newest last); accepted amounts are added when the trip ends. */
+    extensions: ride.extensions.map((e) => ({ id: e.id, kind: e.kind, label: extensionLabel(e), amount: e.amount, status: e.status, createdAt: e.createdAt })),
+    extensionsTotal: Math.round(ride.extensions.filter((e) => e.status === "ACCEPTED").reduce((a, e) => a + e.amount, 0) * 100) / 100,
     myRating: ride.ratings.find((r) => r.fromUserId === user.id) ?? null,
   };
 
@@ -95,6 +99,18 @@ export async function getRideView(rideId: string, user: CurrentUser) {
       role: "passenger" as const,
       code: ride.status === "DRIVER_ARRIVED" ? ride.code : null,
       driver: d && ride.status !== "OPEN" ? driverCard(d, svcLabel, contactsOpen) : null,
+      // what the passenger may add while the trip is on
+      extend:
+        ride.status === "STARTED"
+          ? {
+              cityId: ride.cityId,
+              hourly: ride.tripType === "HOURLY",
+              hoursBooked: Math.round(ride.minutes / 60),
+              maxHours: s.hourlyMaxHours,
+              canAddStop: ride.stops.length - 1 < s.maxDestinations,
+              waitOptions: [...WAIT_OPTIONS],
+            }
+          : null,
     };
   }
 
@@ -155,6 +171,7 @@ function loadRide(id: string) {
       passenger: true,
       driver: { include: { driver: { include: { category: true, currentPlace: true } } } },
       stops: { include: { place: true }, orderBy: { order: "asc" } },
+      extensions: { include: { place: { select: { nameEn: true } } }, orderBy: { createdAt: "asc" } },
       assignments: { orderBy: { createdAt: "asc" } },
       ratings: true,
     },

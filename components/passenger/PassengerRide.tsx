@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Spinner } from "@/components/forms";
 import { MapView } from "@/components/map/MapView";
+import { ExtendTrip } from "@/components/passenger/ExtendTrip";
 import { PickupShare } from "@/components/passenger/PickupShare";
 import { RateAndReport } from "@/components/ride/RateAndReport";
 import { ContactButtons, Countdown, DriverSummary, RouteList, TimelineList } from "@/components/ride/parts";
@@ -148,6 +149,8 @@ export function PassengerRide({ id }: { id: string }) {
           </Card>
         )}
 
+        {r.status === "STARTED" && <ExtendTrip r={r} onChange={refresh} />}
+
         {(r.status === "ACCEPTED" || (["OPEN", "ASSIGNED"].includes(r.status) && showPickup)) && (
           <Card className="p-4 sm:p-5">
             <p className="mb-3 font-semibold">Where exactly are you waiting?</p>
@@ -166,6 +169,7 @@ export function PassengerRide({ id }: { id: string }) {
             {!r.myRating && <p className="mt-1 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Please rate this ride. It&apos;s required before your next booking.</p>}
             <p className="mb-4 text-sm text-muted">
               Paid {sar(r.fare.final)} in cash to {r.driver.name}.{r.waiting?.charge ? ` Includes ${sar(r.waiting.charge)} waiting (${r.waiting.chargedMin} min).` : ""}
+              {r.extensionsTotal ? ` Includes ${sar(r.extensionsTotal)} for extending the trip (${r.extensions.filter((e) => e.status === "ACCEPTED").map((e) => e.label).join(", ")}).` : ""}
             </p>
             {r.receiptUrl && (
               <div className="mb-5 rounded-2xl bg-brand-50 p-3 ring-1 ring-brand-100">

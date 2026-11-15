@@ -36,7 +36,7 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
     },
   });
   if (!r) notFound();
-  const fb = parseJSON<Partial<FareQuote & { km: number }>>(r.fareBreakdown, {});
+  const fb = parseJSON<Partial<FareQuote & { km: number; extensions: { label: string; amount: number }[] }>>(r.fareBreakdown, {});
   const services = parseJSON<string[]>(r.services, []);
   const live = ["OPEN", "ASSIGNED", "ACCEPTED", "DRIVER_ARRIVED", "STARTED"].includes(r.status);
 
@@ -178,6 +178,7 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
               )}
               {(fb.categoryMult ?? 1) !== 1 && <Row k="Car type ×" v={String(fb.categoryMult)} />}
               {fb.kind && <Row k="Priced as" v={fb.kind === "intercity" ? "City to city" : fb.kind === "hourly" ? "Hourly" : "In city"} />}
+              {fb.extensions?.map((e, i) => <Row key={i} k={`Extension: ${e.label}`} v={`+ ${sar(e.amount)}`} />)}
             </div>
           </Card>
 

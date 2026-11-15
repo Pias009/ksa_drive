@@ -12,7 +12,8 @@ import { notify, notifyMany } from "@/lib/notify";
 import { quoteTrip } from "@/lib/quote";
 import { allInRiyadh } from "@/lib/riyadh";
 import { unratedRide } from "@/lib/ride-rules";
-import { getCategoryRates, getFareConfig, getIntercityRates, getSettings } from "@/lib/settings";
+import { extensionLabel, priceExtension, waitRatePerMin, type ExtensionInput } from "@/lib/ride-extension";
+import { getFareConfig, getSettings } from "@/lib/settings";
 import { fmtDateTime, leadLabel, sar } from "@/lib/utils";
 import { safe, type ActionState } from "@/lib/action-state";
 
@@ -377,21 +378,21 @@ export async function completeRide(rideId: string): Promise<ActionState> {
     // waiting charge: from the later of pickup time and arrival, after the free minutes, until the trip started
     const s = await getSettings();
     // the rate: city to city uses the intercity waiting rate, otherwise the car type's in-city rate (Fares & traffic)
-    const cityCount = new Set((await db.rideStop.findMany({ where: { rideId }, select: { place: { select: { cityId: true } } } })).map((x) => x.place.cityId)).size;
-    const perMin = cityCount > 1
-      ? (await getIntercityRates()).waitPerMin
-      : ride.categoryId
-        ? ((await getCategoryRates(ride.cityId)).get(ride.categoryId)?.waitPerMin ?? 0)
-        : 0;
+    const perMin = await waitRatePerMin(ride);
     const waitFrom = Math.max(ride.arrivedAt?.getTime() ?? 0, ride.scheduledAt?.getTime() ?? 0);
     const waitedMin = ride.startedAt && waitFrom ? Math.max(0, Math.floor((ride.startedAt.getTime() - waitFrom) / 60_000)) : 0;
     const chargedMin = Math.max(0, waitedMin - s.waitFreeMin);
     const waitCharge = Math.round(chargedMin * perMin * 100) / 100;
     const tripFare = ride.finalFare ?? ride.offeredFare;
-    const total = tripFare + waitCharge;
+    // extensions the chauffeur accepted during the trip; an unanswered request is dropped
+    await db.rideExtension.updateMany({ where: { rideId, status: "PENDING" }, data: { status: "CANCELLED", respondedAt: new Date() } });
+    const accepted = await db.rideExtension.findMany({ where: { rideId, status: "ACCEPTED" }, include: { place: { select: { nameEn: true } } }, orderBy: { createdAt: "asc" } });
+    const extensions = accepted.map((e) => ({ label: extensionLabel(e), amount: e.amount }));
+    const extTotal = Math.round(extensions.reduce((a, e) => a + e.amount, 0) * 100) / 100;
+    const total = tripFare + waitCharge + extTotal;
     const cfg = await getFareConfig(ride.cityId);
     const split = splitFare(total, cfg.vatOn, cfg.commissionPct);
-    const breakdown = { ...JSON.parse(ride.fareBreakdown || "{}"), waiting: { waitedMin, freeMin: s.waitFreeMin, chargedMin, perMin, charge: waitCharge }, tripFare };
+    const breakdown = { ...JSON.parse(ride.fareBreakdown || "{}"), waiting: { waitedMin, freeMin: s.waitFreeMin, chargedMin, perMin, charge: waitCharge }, tripFare, extensions, extTotal };
     const earning = total - split.vat - split.commission;
     const completedAt = new Date();
     await db.$transaction([
@@ -403,10 +404,122 @@ export async function completeRide(rideId: string): Promise<ActionState> {
       rideId,
       type: "RIDE_COMPLETED",
       title: "You've arrived 🎉 Please rate your ride",
-      body: `Ride completed · ${sar(total)} (cash)${waitCharge ? ` incl. ${sar(waitCharge)} waiting` : ""}. Your receipt is on the ride page. Rate your chauffeur to book your next ride.`,
+      body: `Ride completed · ${sar(total)} (cash)${waitCharge ? ` incl. ${sar(waitCharge)} waiting` : ""}${extTotal ? `${waitCharge ? " and" : " incl."} ${sar(extTotal)} extensions` : ""}. Your receipt is on the ride page. Rate your chauffeur to book your next ride.`,
       url: `/ride/${rideId}`,
     });
-    return { ok: waitCharge ? `Trip ended · collect ${sar(total)} (incl. ${sar(waitCharge)} waiting).` : `Trip ended · collect ${sar(total)}.` };
+    const extras = [waitCharge ? `${sar(waitCharge)} waiting` : "", extTotal ? `${sar(extTotal)} extensions` : ""].filter(Boolean).join(", ");
+    return { ok: extras ? `Trip ended · collect ${sar(total)} (incl. ${extras}).` : `Trip ended · collect ${sar(total)}.` };
+  });
+}
+
+/* ---------- Extend the trip: the passenger asks during the trip, the chauffeur accepts ---------- */
+
+const extensionSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("HOURS"), hours: z.number().int().min(1).max(24) }),
+  z.object({ kind: z.literal("STOP"), placeId: z.string().min(1) }),
+  z.object({ kind: z.literal("WAIT"), minutes: z.number().int().min(1).max(240) }),
+]);
+
+async function passengerTrip(rideId: string) {
+  const user = await authUser(["PASSENGER"]);
+  const ride = await db.ride.findUnique({ where: { id: rideId } });
+  if (!ride || ride.passengerId !== user.id) throw new Error("Ride not found.");
+  if (ride.status !== "STARTED") throw new Error("You can extend the trip once it has started.");
+  return ride;
+}
+
+/** Price preview before the passenger sends the request. */
+export async function quoteExtension(rideId: string, input: ExtensionInput): Promise<ActionState & { amount?: number; minutes?: number; km?: number }> {
+  try {
+    const ride = await passengerTrip(rideId);
+    const price = await priceExtension(ride, extensionSchema.parse(input));
+    return { amount: price.amount, minutes: price.minutes, km: price.km };
+  } catch (e) {
+    return { error: e instanceof z.ZodError ? "Check the details and try again." : e instanceof Error ? e.message : "Something went wrong." };
+  }
+}
+
+export async function requestExtension(rideId: string, input: ExtensionInput): Promise<ActionState> {
+  return safe(async () => {
+    const ride = await passengerTrip(rideId);
+    if (!ride.driverId) throw new Error("No chauffeur on this trip.");
+    if (await db.rideExtension.findFirst({ where: { rideId, status: "PENDING" }, select: { id: true } })) throw new Error("Your chauffeur hasn't answered your last request yet.");
+    const data = extensionSchema.parse(input);
+    const price = await priceExtension(ride, data);
+    const ext = await db.rideExtension.create({
+      data: { rideId, kind: data.kind, hours: price.hours, minutes: price.minutes, km: price.km, placeId: price.placeId, amount: price.amount },
+      include: { place: { select: { nameEn: true } } },
+    });
+    await notify({
+      userId: ride.driverId,
+      rideId,
+      type: "EXTENSION_REQUEST",
+      title: `Passenger wants to extend: ${extensionLabel(ext)}`,
+      body: `${sar(price.amount)} extra. Accept or decline on the trip screen.`,
+      url: `/driver/ride/${rideId}`,
+    });
+    return { ok: "Request sent. Waiting for your chauffeur to accept." };
+  });
+}
+
+/** The passenger takes back a request the chauffeur hasn't answered. */
+export async function cancelExtension(rideId: string): Promise<ActionState> {
+  return safe(async () => {
+    const user = await authUser(["PASSENGER"]);
+    const ride = await db.ride.findUnique({ where: { id: rideId }, select: { passengerId: true } });
+    if (!ride || ride.passengerId !== user.id) throw new Error("Ride not found.");
+    const res = await db.rideExtension.updateMany({ where: { rideId, status: "PENDING" }, data: { status: "CANCELLED", respondedAt: new Date() } });
+    if (!res.count) throw new Error("Nothing to cancel: your chauffeur already answered.");
+    return { ok: "Request cancelled." };
+  });
+}
+
+/** Chauffeur accepts or declines. Accepting adds the time / stop to the trip; the amount is added when the trip ends. */
+export async function respondExtension(extensionId: string, accept: boolean): Promise<ActionState> {
+  return safe(async () => {
+    const user = await authUser(["DRIVER"]);
+    const ext = await db.rideExtension.findUnique({ where: { id: extensionId }, include: { ride: true, place: { select: { nameEn: true } } } });
+    if (!ext || ext.ride.driverId !== user.id) throw new Error("Request not found.");
+    if (ext.status !== "PENDING") throw new Error("This request was already answered or cancelled.");
+    const ride = ext.ride;
+    const label = extensionLabel(ext);
+    const respondedAt = new Date();
+
+    if (!accept) {
+      await db.rideExtension.update({ where: { id: ext.id }, data: { status: "DECLINED", respondedAt } });
+      await notify({ userId: ride.passengerId, rideId: ride.id, type: "EXTENSION_DECLINED", title: "Chauffeur can't extend the trip", body: `${label} was declined. Your trip and fare stay the same.`, url: `/ride/${ride.id}` });
+      return { ok: "Declined. The passenger has been told." };
+    }
+
+    if (ride.status !== "STARTED") throw new Error("The trip isn't in progress any more.");
+    // more time on the road must not run into the chauffeur's next booking
+    if (ext.minutes && ride.scheduledAt) {
+      const clash = await clashingRide(user.id, ride.scheduledAt, ride.minutes + ext.minutes, ride.id);
+      if (clash && clash.status !== "STARTED" && clash.status !== "DRIVER_ARRIVED") {
+        throw new Error(`You have another booking at ${fmtDateTime(clash.scheduledAt)}. Decline, or ask the team to move it.`);
+      }
+    }
+
+    if (ext.kind === "STOP" && ext.placeId) {
+      const last = await db.rideStop.findFirst({ where: { rideId: ride.id }, orderBy: { order: "desc" } });
+      if (!last) throw new Error("This trip has no drop-off.");
+      await db.$transaction([
+        db.rideStop.update({ where: { id: last.id }, data: { order: last.order + 1 } }),
+        db.rideStop.create({ data: { rideId: ride.id, order: last.order, placeId: ext.placeId, type: "STOP" } }),
+        db.ride.update({ where: { id: ride.id }, data: { km: { increment: ext.km }, minutes: { increment: ext.minutes } } }),
+        db.rideExtension.update({ where: { id: ext.id }, data: { status: "ACCEPTED", respondedAt } }),
+      ]);
+    } else {
+      await db.$transaction([
+        db.ride.update({
+          where: { id: ride.id },
+          data: { minutes: { increment: ext.minutes }, ...(ext.kind === "WAIT" ? { breakMinutes: { increment: ext.minutes } } : {}) },
+        }),
+        db.rideExtension.update({ where: { id: ext.id }, data: { status: "ACCEPTED", respondedAt } }),
+      ]);
+    }
+    await notify({ userId: ride.passengerId, rideId: ride.id, type: "EXTENSION_ACCEPTED", title: `Trip extended: ${label}`, body: `${sar(ext.amount)} is added to your fare (cash at the end).`, url: `/ride/${ride.id}` });
+    return { ok: `Accepted · ${sar(ext.amount)} added to the fare.` };
   });
 }
 
