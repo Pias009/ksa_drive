@@ -1,0 +1,8 @@
+# keep local data and dev files out of Vercel uploads (CLI deploys)
+*.db
+*.db-journal
+uploads/
+lib/embedded-db.ts
+docs/
+.env*
+!.env.example

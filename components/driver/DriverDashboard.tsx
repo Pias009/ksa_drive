@@ -1,6 +1,7 @@
 "use client";
 
 import { OfferCard, type Offer } from "@/components/driver/OfferCard";
+import { StartTripCard } from "@/components/driver/StartTripCard";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -11,8 +12,7 @@ import { Spinner } from "@/components/forms";
 import { usePoll } from "@/components/usePoll";
 import { Alert, btn, Card, EmptyState } from "@/components/ui";
 import { goOffline, goOnline } from "@/lib/actions/driver";
-import { acceptOffer, respondAssignment } from "@/lib/actions/ride";
-import { fmtDateTime, sar } from "@/lib/utils";
+import { acceptOffer, driverOnTheWay, respondAssignment } from "@/lib/actions/ride";
 
 type Item = Offer & { status: string };
 type Feed = { availability: "OFFLINE" | "ONLINE" | "ON_TRIP"; currentArea: string | null; adminMode: boolean; offers: Item[]; assignments: Item[]; upcoming: Item[]; active: Item[] };
@@ -198,15 +198,10 @@ export function DriverDashboard({ name, cityId, initialArea, routes, car }: { na
         {!data?.upcoming.length ? (
           <p className="rounded-2xl border border-dashed border-line bg-white/60 px-4 py-6 text-center text-sm text-muted">Rides you accept appear here with their pickup time.</p>
         ) : (
-          <ul className="space-y-2">
+          <ul className="space-y-3">
             {data.upcoming.map((r) => (
               <li key={r.id}>
-                <Link href={`/driver/ride/${r.id}`} className="press flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-2xl bg-white px-4 py-3 ring-1 ring-line hover:ring-brand-300">
-                  <span className="rounded-lg bg-brand-50 px-2.5 py-1 text-sm font-semibold text-brand-800">🕒 {fmtDateTime(r.scheduledAt)}</span>
-                  <span className="min-w-0 flex-1 truncate font-medium">{r.stops[0]?.name} → {r.stops[r.stops.length - 1]?.name}</span>
-                  <span className="font-semibold">{sar(r.fare)}</span>
-                  <span className="text-sm text-brand-700">Open →</span>
-                </Link>
+                <UpcomingCard it={r} />
               </li>
             ))}
           </ul>
@@ -255,4 +250,26 @@ function OfferItem({ it, onSkip, onDone }: { it: Item; onSkip: () => void; onDon
       }),
     );
   return <OfferCard it={it} pending={pending} onAccept={accept} onDecline={onSkip} quickDecline="Skip" />;
+}
+
+/** Accepted ride on the home screen: "Start Trip" tells the passenger you're on the way and opens the ride. */
+function UpcomingCard({ it }: { it: Item }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  return (
+    <StartTripCard
+      ride={{ scheduledAt: it.scheduledAt, tripType: it.tripType, km: it.km, minutes: it.minutes, fare: it.fare, stops: it.stops, phone: it.passenger.phone ?? null }}
+      pending={pending}
+      onStart={() =>
+        start(async () => {
+          const r = await driverOnTheWay(it.id);
+          if (r?.error) toast.error(r.error);
+          else {
+            toast({ title: "You're on the way", body: "The passenger has been told.", tone: "success", sound: "pop" });
+            router.push(`/driver/ride/${it.id}`);
+          }
+        })
+      }
+    />
+  );
 }

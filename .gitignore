@@ -47,3 +47,11 @@ next-env.d.ts
 /prisma/dev.db-shm
 /uploads
 .env
+
+# never commit databases or data dumps (user emails, phones, password hashes)
+*.db
+*.db-journal
+lib/embedded-db.ts
+uploads/
+
+!.env.example

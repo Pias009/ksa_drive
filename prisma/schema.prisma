@@ -531,3 +531,12 @@ model AuditLog {
   details    String?
   createdAt  DateTime @default(now())
 }
+
+/// Failed login counter (per account and per IP) to stop password guessing.
+model LoginAttempt {
+  id          String    @id @default(cuid()) @map("_id")
+  key         String    @unique // "id:<email or phone>" or "ip:<address>"
+  count       Int       @default(0)
+  firstAt     DateTime  @default(now())
+  lockedUntil DateTime?
+}

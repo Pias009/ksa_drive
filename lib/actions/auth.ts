@@ -12,6 +12,7 @@ import { normalizeSaudiPhone } from "@/lib/utils";
 import { DRIVER_LANGUAGES } from "@/lib/constants";
 import { safe, type ActionState } from "@/lib/action-state";
 import { getRiyadh } from "@/lib/riyadh";
+import { assertLoginAllowed, clearLoginFailures, recordLoginFailure } from "@/lib/login-guard";
 
 const baseAccount = {
   name: z.string().trim().min(3, "Enter your full name."),
@@ -108,11 +109,19 @@ export async function login(_: ActionState, fd: FormData): Promise<ActionState> 
   const password = String(fd.get("password") ?? "");
   const next = String(fd.get("next") ?? "");
   if (!id || !password) return { error: "Enter your email/phone and password." };
+  if (password.length > 200) return { error: "Wrong email/phone or password." };
+  try {
+    await assertLoginAllowed(id);
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Too many attempts. Try again later." };
+  }
   const phone = phoneFromIdentifier(id);
   const user = await db.user.findFirst({ where: { OR: [{ email: id }, ...(phone ? [{ phone }] : [])] } });
   if (!user || !user.passwordHash || !(await bcrypt.compare(password, user.passwordHash))) {
+    await recordLoginFailure(id);
     return { error: "Wrong email/phone or password." };
   }
+  await clearLoginFailures(id);
   if (user.status !== "ACTIVE") return { error: `Your account is ${user.status.toLowerCase()}. Contact support.` };
   if (next.startsWith("/admin") && !["ADMIN", "SUPER_ADMIN"].includes(user.role)) {
     return { error: "This account does not have admin privileges." };

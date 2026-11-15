@@ -1,5 +1,7 @@
 "use client";
 
+import { StartTripCard } from "@/components/driver/StartTripCard";
+import { EndTripCard } from "@/components/driver/EndTripCard";
 import { ArrivalLine, OfferCard, StopList, dayLabel, timeOnly } from "@/components/driver/OfferCard";
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
@@ -61,6 +63,8 @@ export function DriverRide({ id }: { id: string }) {
 
   const earning = r.fare.final != null ? r.fare.final : r.fare.offered;
   const onTrip = ["ACCEPTED", "DRIVER_ARRIVED", "STARTED"].includes(r.status);
+  // accepted but not set off yet: the "Start Trip" card (tells the passenger the chauffeur is on the way)
+  const readyToStart = r.status === "ACCEPTED" && !r.onTheWay;
   const stops = r.stops.map((st) => ({ ...st, sub: st.nameAr }));
 
   if (r.status === "COMPLETED") {
@@ -148,6 +152,41 @@ export function DriverRide({ id }: { id: string }) {
 
         {onTrip && (
           <>
+            {readyToStart ? (
+              <StartTripCard
+                ride={{ scheduledAt: r.scheduledAt, tripType: r.tripType, km: r.km, minutes: r.minutes, fare: (r.fare.final ?? r.fare.offered) + r.extensionsTotal, stops, phone: r.passenger.phone }}
+                pending={pending}
+                onStart={() => act(() => driverOnTheWay(r.id), "pop")}
+              />
+            ) : r.status === "STARTED" ? (
+              <EndTripCard
+                ride={{ scheduledAt: r.scheduledAt, tripType: r.tripType, km: r.km, minutes: r.minutes, fare: (r.fare.final ?? r.fare.offered) + r.extensionsTotal, stops, phone: r.passenger.phone }}
+                fareNote={r.extensionsTotal ? `incl. ${sar(r.extensionsTotal)} extensions · cash` : "collect in cash"}
+                navHref={navUrl(r.stops, r.status)}
+                navLabel={r.stops.length > 2 ? `Directions · ${r.stops.length - 2} stop(s), then drop-off` : "Directions to drop-off"}
+                pending={pending}
+                onEnd={async () => {
+                  if (await confirmSheet({ title: "End this trip?", body: "Make sure you've reached the drop-off. The final fare, including any waiting, extensions and overtime, is shown next.", confirmLabel: "End trip", icon: "check" })) act(() => completeRide(r.id), "complete");
+                }}
+              >
+                <TripClock r={r} role="driver" onChange={refresh} />
+                {(() => {
+                  const req = r.extensions.find((e) => e.status === "PENDING");
+                  if (!req) return null;
+                  return (
+                    <div className="rounded-2xl bg-amber-50 p-4 ring-2 ring-amber-300" role="alert">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-amber-800">Passenger wants to extend</p>
+                      <p className="mt-1 text-lg font-semibold">{req.label}</p>
+                      <p className="text-sm text-amber-900">{sar(req.amount)} extra, added to the fare you collect at the end.</p>
+                      <div className="mt-3 grid grid-cols-2 gap-2">
+                        <button type="button" disabled={pending} onClick={() => act(() => respondExtension(req.id, false), "tap")} className="h-12 rounded-xl bg-white font-semibold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-50 disabled:opacity-60">Decline</button>
+                        <button type="button" disabled={pending} onClick={() => act(() => respondExtension(req.id, true))} className="h-12 rounded-xl bg-emerald-500 font-semibold text-white hover:bg-emerald-600 disabled:opacity-60">Accept</button>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </EndTripCard>
+            ) : (
             <section className="rounded-3xl bg-white p-4 ring-1 ring-black/10">
               <div className="flex items-center gap-3">
                 <Avatar name={r.passenger.name} src={r.passenger.photo} size={44} />
@@ -190,6 +229,7 @@ export function DriverRide({ id }: { id: string }) {
                 </div>
               )}
             </section>
+            )}
 
             {r.status !== "STARTED" && (r.arrival?.info || r.pickup.note) && (
               <div className="space-y-1 rounded-2xl bg-sky-50 px-4 py-3 text-sm text-sky-950 ring-1 ring-sky-200">
@@ -199,15 +239,7 @@ export function DriverRide({ id }: { id: string }) {
             )}
             {r.note && <p className="rounded-2xl bg-stone-100 px-4 py-3 text-sm text-black/70">“{r.note}”</p>}
 
-            {r.status === "ACCEPTED" && !r.onTheWay ? (
-              <button
-                disabled={pending}
-                onClick={() => act(() => driverOnTheWay(r.id), "pop")}
-                className="flex h-16 w-full items-center justify-center gap-3 rounded-2xl bg-black text-lg font-semibold text-white shadow-lg transition active:scale-[0.98] disabled:opacity-60"
-              >
-                {pending ? <Spinner /> : <Icon name="navigation" size={22} />} On the way
-              </button>
-            ) : (
+            {readyToStart || r.status === "STARTED" ? null : (
             <>
             <a
               href={navUrl(r.stops, r.status)}
@@ -218,7 +250,7 @@ export function DriverRide({ id }: { id: string }) {
               <span className="grid size-9 place-items-center rounded-full bg-emerald-500 text-white"><Icon name="navigation" size={18} /></span>
               <span className="flex flex-col leading-tight">
                 <span className="flex items-center gap-1.5"><GoogleMapsMark /> Google Maps</span>
-                <span className="text-xs font-medium text-emerald-800/80">{r.status === "STARTED" ? (r.stops.length > 2 ? `Through ${r.stops.length - 2} stop(s) to the drop-off` : "To the drop-off") : "To the pickup point"}</span>
+                <span className="text-xs font-medium text-emerald-800/80">To the pickup point</span>
               </span>
               <Icon name="chevronRight" size={20} className="ml-auto text-emerald-700" />
             </a>
@@ -301,34 +333,7 @@ export function DriverRide({ id }: { id: string }) {
                   </>
                 );
               })()}
-              {r.status === "STARTED" && <TripClock r={r} role="driver" onChange={refresh} />}
-              {r.status === "STARTED" && (() => {
-                const req = r.extensions.find((e) => e.status === "PENDING");
-                if (!req) return null;
-                return (
-                  <div className="rounded-2xl bg-amber-50 p-4 ring-2 ring-amber-300" role="alert">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-amber-800">Passenger wants to extend</p>
-                    <p className="mt-1 text-lg font-semibold">{req.label}</p>
-                    <p className="text-sm text-amber-900">{sar(req.amount)} extra, added to the fare you collect at the end.</p>
-                    <div className="mt-3 grid grid-cols-2 gap-2">
-                      <button type="button" disabled={pending} onClick={() => act(() => respondExtension(req.id, false), "tap")} className="h-12 rounded-xl bg-white font-semibold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-50 disabled:opacity-60">Decline</button>
-                      <button type="button" disabled={pending} onClick={() => act(() => respondExtension(req.id, true))} className="h-12 rounded-xl bg-emerald-500 font-semibold text-white hover:bg-emerald-600 disabled:opacity-60">Accept</button>
-                    </div>
-                  </div>
-                );
-              })()}
-              {r.status === "STARTED" && (
-                <button
-                  disabled={pending}
-                  onClick={async () => {
-                    if (await confirmSheet({ title: "End this trip?", body: "Make sure you've reached the drop-off. The final fare, including any waiting, extensions and overtime, is shown next.", confirmLabel: "End trip", icon: "check" })) act(() => completeRide(r.id), "complete");
-                  }}
-                  className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 text-base font-semibold text-white shadow-sm transition hover:bg-emerald-600 active:scale-[0.98] disabled:opacity-60"
-                >
-                  {pending && <Spinner />} End trip
-                </button>
-              )}
-              {r.status === "ACCEPTED" && !r.onTheWay && <p className="text-center text-xs text-black/50">Tap “On the way” when you set off: the passenger is told, and you get maps and their number.</p>}
+              {readyToStart && <p className="text-center text-xs text-black/50">Tap “Start Trip” when you set off: the passenger is told you&apos;re on the way and you get directions.</p>}
               {(r.status === "ACCEPTED" || r.status === "DRIVER_ARRIVED" || r.status === "STARTED") && (
                 <button
                   disabled={pending}
@@ -347,9 +352,14 @@ export function DriverRide({ id }: { id: string }) {
                     )
                       act(() => cancelRide(r.id, started ? "Chauffeur cancelled during the trip" : "Chauffeur couldn't make it"), "tap");
                   }}
-                  className="h-14 w-full rounded-2xl bg-rose-500 text-base font-semibold text-white transition hover:bg-rose-600 active:scale-[0.98] disabled:opacity-60"
+                  className={cn(
+                    "w-full transition active:scale-[0.98] disabled:opacity-60",
+                    r.status === "STARTED"
+                      ? "h-11 rounded-xl text-sm font-semibold text-rose-600 hover:bg-rose-50"
+                      : "h-14 rounded-2xl bg-rose-500 text-base font-semibold text-white hover:bg-rose-600",
+                  )}
                 >
-                  Cancel ride
+                  {r.status === "STARTED" ? "Cancel trip" : "Cancel ride"}
                 </button>
               )}
             </div>

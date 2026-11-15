@@ -11,7 +11,17 @@ export type Role = "PASSENGER" | "DRIVER" | "ADMIN" | "SUPER_ADMIN";
 export type SessionPayload = { sub: string; role: Role };
 export type VerifiedSession = SessionPayload & { iat: number };
 
-const key = () => new TextEncoder().encode(process.env.AUTH_SECRET || "dev-secret-change-me");
+/**
+ * Session signing key. In production a missing, short or placeholder AUTH_SECRET is refused (anyone who knows
+ * the fallback could forge an admin session). Generate one with: openssl rand -base64 48
+ */
+const key = () => {
+  const s = process.env.AUTH_SECRET ?? "";
+  if (process.env.NODE_ENV === "production" && (s.length < 32 || /change|secret|example/i.test(s))) {
+    throw new Error("AUTH_SECRET must be set to a random value of at least 32 characters in production.");
+  }
+  return new TextEncoder().encode(s || "dev-only-secret-not-for-production");
+};
 
 export async function signSession(payload: SessionPayload) {
   return new SignJWT({ role: payload.role })

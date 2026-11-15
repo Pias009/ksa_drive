@@ -4,7 +4,6 @@ import { Icon } from "@/components/icons";
 import { Avatar } from "@/components/ui";
 import { logout } from "@/lib/actions/auth";
 import { requireDriver } from "@/lib/auth";
-import { BRAND } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { nowMs } from "@/lib/utils";
 
@@ -30,7 +29,6 @@ export default async function DriverYou() {
     { href: "/driver/routes", icon: "route", label: "Your routes" },
     { href: "/driver/earnings", icon: "wallet", label: "Earnings" },
     { href: "/support", icon: "help", label: "Help center" },
-    { href: `tel:${BRAND.supportPhone.replace(/\s/g, "")}`, icon: "phone", label: `Call ${BRAND.name} support` },
     { href: "/terms", icon: "shield", label: "Legal" },
   ];
 

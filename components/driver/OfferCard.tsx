@@ -25,7 +25,7 @@ export type Offer = {
   services: string[];
   note: string | null;
   arrival?: { mode: string; ref: string | null; at: string | null; info: string | null } | null;
-  passenger: { name: string; rating: number; ratingCount: number };
+  passenger: { name: string; rating: number; ratingCount: number; phone?: string | null };
 };
 
 const TZ = "Asia/Riyadh";

@@ -23,7 +23,7 @@ export async function GET() {
     where: { OR: [{ driverId: user.id, status: { in: ["ASSIGNED", "ACCEPTED", "DRIVER_ARRIVED", "STARTED"] } }, { id: { in: offerIds } }] },
     include: {
       stops: { include: { place: { include: { city: { select: { nameEn: true } } } } }, orderBy: { order: "asc" } },
-      passenger: { select: { name: true, avgRating: true, ratingCount: true } },
+      passenger: { select: { name: true, avgRating: true, ratingCount: true, phone: true } },
       category: true,
     },
     orderBy: { scheduledAt: "asc" },
@@ -57,7 +57,13 @@ export async function GET() {
     services: parseJSON<string[]>(r.services, []).map(label),
     note: r.note,
     arrival: arrivalView(r),
-    passenger: { name: r.passenger.name.split(" ")[0], rating: r.passenger.avgRating, ratingCount: r.passenger.ratingCount },
+    passenger: {
+      name: r.passenger.name.split(" ")[0],
+      rating: r.passenger.avgRating,
+      ratingCount: r.passenger.ratingCount,
+      // contact only once this chauffeur has accepted the ride (same rule as the ride page)
+      phone: r.driverId === user.id && r.status === "ACCEPTED" ? r.passenger.phone : null,
+    },
   });
 
   return NextResponse.json(

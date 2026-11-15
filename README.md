@@ -13,23 +13,14 @@ No live GPS: distances come from stored place coordinates.
 
 ```bash
 npm install            # also generates the Prisma client
-npx prisma migrate dev # creates prisma/dev.db (SQLite)
-npx prisma db seed     # 10 cities, ~120 places, demo users
+npx prisma db push     # creates collections + indexes in MongoDB (DATABASE_URL)
+npm run db:indexes     # "unique when set" indexes (phone, Google ID, plate)
 npm run dev            # http://localhost:3000
 ```
 
-Demo accounts (password login):
-
-| Role | Email | Password |
-|---|---|---|
-| Super admin | admin@goti.site | admin12345 |
-| Passenger | passenger@goti.site | password123 |
-| Driver (Riyadh, ★4.8, route Olaya → KAFD) | driver@goti.site | password123 |
-| Driver (female, SUV, ★4.9) | noura@goti.site | password123 |
-| Driver (Economy, ★4.2) | saad@goti.site | password123 |
-| Driver (pending verification) | omar@goti.site | password123 |
-
-`npm run db:reset` wipes and reseeds the database. `npm run db:studio` opens a DB browser.
+`npm run db:seed` fills an EMPTY development database with demo cities, places and demo users. Never run it (or
+`npm run db:reset`, which wipes everything) against the production database. Demo passwords are not published:
+create real admin accounts in Admin → Admin accounts and change any demo password before going live.
 
 ## Configuration (.env)
 
