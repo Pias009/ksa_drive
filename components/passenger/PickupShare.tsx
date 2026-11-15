@@ -43,11 +43,6 @@ export function PickupShare({ rideId, current, onSaved }: { rideId: string; curr
         <button type="button" onClick={locateOnce} disabled={locating} className={btn("secondary", "sm")}>
           <Icon name="locate" size={16} /> {locating ? "Locating…" : pin ? "Pin added. Update" : "Share my current spot once"}
         </button>
-        {pin && (
-          <a href={`https://www.google.com/maps?q=${pin.lat},${pin.lng}`} target="_blank" rel="noreferrer" className="text-xs text-brand-700 underline">
-            Check on map
-          </a>
-        )}
       </div>
       <p className="text-[11px] text-muted">We don&apos;t track your live location. A pin is sent only when you tap the button.</p>
       {msg?.error && <Alert>{msg.error}</Alert>}
