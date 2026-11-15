@@ -19,7 +19,7 @@ import { getCurrentSpot, locationAllowed } from "@/lib/current-location";
 import { cn, leadLabel, sar } from "@/lib/utils";
 
 export type TripType = "RIYADH_DISTRICT" | "STANDARD" | "HOURLY";
-type Quote = FareQuote & { km: number; minutes: number; breakMinutes: number; destinations: number; cityId: string; options?: { categoryId: string; recommended: number }[] };
+type Quote = FareQuote & { km: number; minutes: number; breakMinutes: number; destinations: number; cityId: string; options?: { categoryId: string; recommended: number; min: number; max: number }[] };
 type Dest = { key: number; place: PlaceValue | null; breakMin: number };
 type Availability = Record<string, { total: number; free: number }>;
 
@@ -238,8 +238,8 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
         } else {
           setQuoteErr("");
           setQuote(data.quote);
-          // hourly: always the fixed price; other trips keep the passenger's offer while it stays in range
-          setFare((f) => (isHourly || f == null || f < data.quote.min || f > data.quote.max ? data.quote.recommended : f));
+          // the fare is the selected car's price (hourly: the fixed price)
+          setFare(data.quote.recommended);
           const av: Availability = data.availability ?? {};
           setAvail(av);
           // the chosen car type just got fully booked: move to the first type that still has a free car
@@ -360,7 +360,6 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
   };
   const selectedBusy = Boolean(avail && categoryId && (avail[categoryId]?.free ?? 0) === 0);
   const noneFree = Boolean(avail && cfg.categories.every((c) => (avail[c.id]?.free ?? 0) === 0));
-  const step5 = quote ? Math.max(1, Math.round((quote.max - quote.min) / 20)) : 1;
 
   return (
     <div className="otg-flow fixed inset-0 z-[1000] flex h-dvh flex-col bg-white text-black" role="dialog" aria-modal="true" aria-label="Book a ride">
@@ -512,9 +511,9 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
         </div>
       ) : (
         <div key="review" className="otg-step no-scrollbar mx-auto flex w-full max-w-xl flex-1 flex-col overflow-y-auto overscroll-contain px-4 pb-32">
-          <MapView points={mapPoints} route stats theme="light" className="relative -mx-4 h-[52dvh] min-h-80 shrink-0 overflow-hidden sm:mx-0 sm:h-[28rem] sm:rounded-3xl" />
+          <MapView points={mapPoints} route stats theme="light" className="relative -mx-4 h-[30dvh] min-h-56 shrink-0 overflow-hidden sm:mx-0 sm:h-80 sm:rounded-3xl" />
 
-          <div className="mt-4 space-y-1 rounded-2xl bg-stone-100 px-4 py-3 text-sm">
+          <div className="mt-4 space-y-2 rounded-2xl bg-stone-100 px-4 py-4 text-[15px]">
             <p className="flex items-center gap-3"><span className="size-2.5 rounded-full bg-emerald-500" /><span className="truncate">{pickup?.nameEn}</span>{pin && <span className="shrink-0 text-xs text-emerald-700">· exact pin</span>}</p>
             {isHourly && (
               <p className="flex items-center gap-3"><Icon name="clock" size={14} className="text-black/60" /><span>{hours} hours with your chauffeur</span></p>
@@ -528,19 +527,18 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
               </p>
             ))}
             {pickupIso && (
-              <p className="flex items-center gap-3 border-t border-black/5 pt-1.5 text-black/70">
+              <p className="flex items-center gap-3 border-t border-black/5 pt-2.5 text-black/70">
                 <Icon name="clock" size={14} className="text-black/60" />
                 <span>{new Date(pickupIso).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}{flightNo.trim() ? ` · Flight ${flightNo.trim().toUpperCase()}` : ""}</span>
-                <button onClick={goWhere} className="ml-auto text-xs font-medium text-[#0b6466] underline-offset-2 hover:underline">Change</button>
+                <button onClick={goWhere} className="ml-auto text-sm font-medium text-[#0b6466] underline-offset-2 hover:underline">Change</button>
               </p>
             )}
           </div>
 
           {cfg.categories.length > 0 && (
             <>
-              <p className="mb-2 mt-5 flex items-center justify-between text-sm text-black/60">
-                <span className="flex items-center gap-2"><Icon name="car" size={16} /> Choose your car</span>
-                <span className="text-xs text-black/40">{avail ? "Live availability" : "Checking cars…"} · Swipe →</span>
+              <p className="mb-3 mt-6 flex items-center gap-2 text-base text-black/80">
+                <Icon name="car" size={18} /> Choose your car
               </p>
               <CarPicker
                 options={cfg.categories}
@@ -551,8 +549,15 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
                   setFare(null);
                 }}
                 price={(c) => (quote ? (c.id === categoryId ? quote.recommended : quote.options?.find((o) => o.categoryId === c.id)?.recommended ?? null) : null)}
+                range={(c) => {
+                  if (!quote) return null;
+                  const o = c.id === categoryId ? quote : quote.options?.find((x) => x.categoryId === c.id);
+                  return o ? { min: o.min, max: o.max } : null;
+                }}
+                fixed={isHourly}
                 free={(c) => (avail ? avail[c.id]?.free ?? 0 : null)}
               />
+              {quoteErr && <p className="mt-3 rounded-xl bg-rose-500/10 px-4 py-3 text-sm text-rose-700">{quoteErr}</p>}
               {noneFree && (
                 <p className="mt-2 rounded-xl bg-rose-500/10 px-4 py-3 text-sm text-rose-700">
                   All cars are busy at this time. <button onClick={goWhere} className="font-semibold underline underline-offset-2">Pick another time</button>
@@ -575,32 +580,6 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
             </div>
           )}
 
-          <div className="mt-5 rounded-2xl bg-stone-100 p-4">
-            {quoteErr ? (
-              <p className="text-sm text-rose-600">{quoteErr}</p>
-            ) : !quote || fare == null ? (
-              <div className="flex justify-center py-4 text-black/60"><Spinner className="size-6" /></div>
-            ) : isHourly ? (
-              <div className="text-center">
-                <p className="text-xs font-semibold uppercase tracking-wider text-black/50">Fixed price</p>
-                <p className="mt-1 text-3xl font-semibold tabular-nums" aria-live="polite">{sar(quote.recommended)}</p>
-                <p className="mt-1 text-xs text-black/50">{hours} h with your chauffeur · cash · no km or traffic charges</p>
-              </div>
-            ) : (
-              <>
-                <div className="flex items-center justify-between">
-                  <button onClick={() => { play("tap"); setFare(Math.max(quote.min, fare - step5)); }} disabled={fare <= quote.min} className="press size-12 rounded-full bg-stone-200 text-2xl disabled:opacity-40" aria-label="Lower fare">−</button>
-                  <div className="text-center">
-                    <p className="text-3xl font-semibold tabular-nums" aria-live="polite">{sar(fare)}</p>
-                    <p className="text-xs text-black/50">{sar(quote.min)} – {sar(quote.max)}{quote.trafficCost ? ` · 🚦 traffic +${sar(quote.trafficCost)}` : ""}</p>
-                  </div>
-                  <button onClick={() => { play("tap"); setFare(Math.min(quote.max, fare + step5)); }} disabled={fare >= quote.max} className="press size-12 rounded-full bg-stone-200 text-2xl disabled:opacity-40" aria-label="Raise fare">+</button>
-                </div>
-                <input type="range" min={quote.min} max={quote.max} value={fare} onChange={(e) => setFare(Number(e.target.value))} className="mt-4 h-8 w-full accent-black" aria-label="Fare" />
-                <p className="mt-1 text-center text-xs text-black/40">{quote.km} km · cash</p>
-              </>
-            )}
-          </div>
           {error && <p className="mt-3 rounded-xl bg-rose-500/15 px-4 py-3 text-sm text-rose-700">{error}</p>}
         </div>
       )}

@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useRef } from "react";
 import { play } from "@/components/feedback/sound";
 import { cn, sar } from "@/lib/utils";
 
@@ -14,49 +13,39 @@ const BLURB: Record<string, string> = {
 };
 
 /**
- * Swipeable car-type cards (scroll-snap, left ↔ right). Tapping a card selects it.
- * `price` gives an approximate fare per card; null while the quote loads.
- * `free` gives how many cars of that type are free at the pickup time (null = not known yet);
- * a type with none free shows "Busy / Unavailable" and can't be selected.
+ * Car types as a list: photo, name and price range on the left, the price on the right; the selected one has a dark
+ * border. `price` / `range` come from the quote (null while it loads). `free` = cars of that type free at the pickup
+ * time (null = not known yet); a type with none free shows "Busy" and can't be selected. Hourly shows "Fixed price".
  */
 export function CarPicker({
   options,
   value,
   onChange,
   price,
+  range,
   free,
+  fixed = false,
 }: {
   options: CarOption[];
   value: string | null;
   onChange: (id: string) => void;
   price: (c: CarOption) => number | null;
+  range?: (c: CarOption) => { min: number; max: number } | null;
   free?: (c: CarOption) => number | null;
+  /** hourly bookings: one fixed price, no range */
+  fixed?: boolean;
 }) {
-  const track = useRef<HTMLDivElement>(null);
-
-  // Keep the selected card in view (e.g. on "book again").
-  useEffect(() => {
-    const t = track.current;
-    const el = t?.querySelector<HTMLElement>(`[data-id="${value}"]`);
-    if (t && el) t.scrollTo({ left: el.offsetLeft - (t.clientWidth - el.clientWidth) / 2, behavior: "smooth" });
-  }, [value]);
-
   return (
-    <div
-      ref={track}
-      role="radiogroup"
-      aria-label="Car type"
-      className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-4 px-4 pb-2"
-    >
+    <div role="radiogroup" aria-label="Car type" className="space-y-3">
       {options.map((c) => {
         const on = c.id === value;
         const p = price(c);
+        const r = range?.(c) ?? null;
         const n = free?.(c) ?? null;
         const busy = n === 0;
         return (
           <button
             key={c.id}
-            data-id={c.id}
             type="button"
             role="radio"
             aria-checked={on}
@@ -68,37 +57,25 @@ export function CarPicker({
               onChange(c.id);
             }}
             className={cn(
-              "press relative w-[68%] max-w-64 shrink-0 snap-center overflow-hidden rounded-3xl p-3 text-left ring-2 transition-colors sm:w-56",
-              busy ? "cursor-not-allowed bg-stone-100 opacity-55 ring-transparent grayscale" : on ? "bg-stone-200 ring-black" : "bg-stone-100 ring-transparent",
+              "press flex w-full items-center gap-3 rounded-2xl border-2 px-3 py-3 text-left transition-colors",
+              busy ? "cursor-not-allowed border-stone-200 bg-white opacity-50 grayscale" : on ? "border-black bg-stone-100" : "border-stone-200 bg-white hover:border-stone-300",
             )}
           >
-            {busy ? (
-              <span className="absolute left-3 top-3 z-10 rounded-full bg-rose-600 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-white">Busy / Unavailable</span>
-            ) : n != null ? (
-              <span className="absolute left-3 top-3 z-10 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white">{n} available</span>
-            ) : null}
-            <span
-              aria-hidden="true"
-              className={cn(
-                "absolute right-3 top-3 grid size-6 place-items-center rounded-full text-xs font-bold transition",
-                on ? "bg-black text-white" : "bg-black/10 text-transparent",
-              )}
-            >
-              ✓
-            </span>
-            {c.photo ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={c.photo} alt={`${c.name} car`} loading="lazy" className="h-28 w-full rounded-2xl bg-stone-200 object-cover" />
-            ) : (
-              <div className="flex h-28 items-end justify-center rounded-2xl bg-[radial-gradient(ellipse_at_50%_80%,#e7e5e4,transparent_70%)]">
+            <span className="flex h-14 w-24 shrink-0 items-center justify-center sm:w-28">
+              {c.photo ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={c.photo} alt={`${c.name} car`} loading="lazy" className="max-h-14 w-full object-contain" />
+              ) : (
                 <CarArt kind={c.key} className="h-full w-auto" />
-              </div>
-            )}
-            <div className="mt-2 flex items-baseline justify-between gap-2">
-              <span className="text-base font-semibold">{c.name}</span>
-              <span className="text-sm font-semibold tabular-nums">{busy ? "—" : p == null ? "…" : `≈ ${sar(p)}`}</span>
-            </div>
-            <p className="mt-0.5 text-xs text-black/60">{BLURB[c.key] ?? "Comfortable ride"}</p>
+              )}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-lg font-semibold leading-tight">{c.name}</span>
+              <span className="block text-sm text-black/60 tabular-nums">
+                {busy ? "Busy at this time" : fixed ? "Fixed price" : r ? `(${sar(r.min)} - ${sar(r.max)})` : BLURB[c.key] ?? "Comfortable ride"}
+              </span>
+            </span>
+            <span className="shrink-0 text-xl font-semibold tabular-nums">{busy ? "Busy" : p == null ? "…" : sar(p)}</span>
           </button>
         );
       })}
