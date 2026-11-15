@@ -24,14 +24,21 @@ function feel(type: string): { tone: Tone; sound: SoundName } {
  * Polls notifications. New ones show as an in-app toast, a browser notification
  * (if allowed) and a chime. Works on any device without push services.
  */
-export function NotificationBell() {
+export function NotificationBell({ userId, scope }: { userId: string; scope: "admin" | "app" }) {
   const router = useRouter();
   const pathname = usePathname();
   const pathRef = useRef(pathname);
   useEffect(() => {
     pathRef.current = pathname;
   }, [pathname]);
-  const { data, refresh } = usePoll<{ items: N[]; unread: number }>("/api/notifications", 5000);
+  const { data: polled, refresh } = usePoll<{ userId: string; items: N[]; unread: number }>(`/api/notifications?scope=${scope}`, 5000);
+  // One browser holds one login. If another tab logged in as someone else, this page was opened for a different
+  // account: never show that account's popups here; reload so the page matches who is logged in now.
+  const otherAccount = Boolean(polled && polled.userId !== userId);
+  const data = otherAccount ? undefined : polled;
+  useEffect(() => {
+    if (otherAccount) window.location.reload();
+  }, [otherAccount]);
   const [open, setOpen] = useState(false);
   const [perm, setPerm] = useState<NotificationPermission | "unsupported">("default");
   const seen = useRef<Set<string> | null>(null);
@@ -78,7 +85,7 @@ export function NotificationBell() {
   }, []);
 
   async function markAll() {
-    await fetch("/api/notifications", { method: "POST", body: "{}" });
+    await fetch(`/api/notifications?scope=${scope}`, { method: "POST", body: "{}" });
     refresh();
   }
 

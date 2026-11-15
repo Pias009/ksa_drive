@@ -10,7 +10,7 @@ import { logout } from "@/lib/actions/auth";
 export type NavItem = { href: string; label: string; icon: string };
 
 /** Header + bottom tab bar (mobile) for passenger and driver apps. */
-export function AppShell({ home, nav, user, badge, dark = false, children }: { home: string; nav: NavItem[]; user: { name: string; photo: string | null }; badge?: ReactNode; dark?: boolean; children: ReactNode }) {
+export function AppShell({ home, nav, user, badge, dark = false, children }: { home: string; nav: NavItem[]; user: { id: string; name: string; photo: string | null }; badge?: ReactNode; dark?: boolean; children: ReactNode }) {
   return (
     <div className={`flex min-h-dvh flex-col pb-[calc(4.25rem+env(safe-area-inset-bottom))] sm:pb-0 ${dark ? "theme-dark" : ""}`}>
       <header className="sticky top-0 z-30 border-b border-line/70 bg-cream/90 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
@@ -24,7 +24,7 @@ export function AppShell({ home, nav, user, badge, dark = false, children }: { h
           </nav>
           <div className="ml-auto flex items-center">
             <SoundToggle />
-            <NotificationBell />
+            <NotificationBell userId={user.id} scope="app" />
             <details className="group relative">
               <summary className="flex size-11 cursor-pointer list-none items-center justify-center rounded-full hover:bg-brand-50 [&::-webkit-details-marker]:hidden" aria-label="Account menu">
                 <Avatar name={user.name} src={user.photo} size={32} />

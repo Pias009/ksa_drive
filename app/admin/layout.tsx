@@ -52,7 +52,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
             <span className="hidden items-center gap-1.5 sm:flex"><span className="size-2 rounded-full bg-emerald-500" />{online} chauffeurs active</span>
             {waiting > 0 && <Link href="/admin/bookings" className="rounded-full bg-amber-100 px-2.5 py-1 font-semibold text-amber-900">{waiting} to assign</Link>}
             <span className="hidden sm:inline">· {liveRides} assigned/live</span>
-            <NotificationBell />
+            <NotificationBell userId={me.id} scope="admin" />
           </div>
         </header>
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">{children}</main>

@@ -13,7 +13,7 @@ export default async function PassengerLayout({ children }: { children: React.Re
   const user = await requirePassenger();
   if (!user.phone) redirect("/onboarding"); // no city needed: customers book anywhere, Riyadh is the base
   return (
-    <AppShell home="/ride" nav={NAV} user={{ name: user.name, photo: user.photo }}>
+    <AppShell home="/ride" nav={NAV} user={{ id: user.id, name: user.name, photo: user.photo }}>
       {children}
     </AppShell>
   );
