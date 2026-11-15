@@ -6,20 +6,23 @@ import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { AdminNav } from "@/components/admin/AdminNav";
 import { sweepStale } from "@/lib/dispatch";
+import { INTERCITY_WHERE, RIYADH_WHERE } from "@/components/admin/TripBookings";
 
 export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   const me = await requireAdmin();
   await sweepStale();
-  const [waiting, hourlyWaiting, pendingDrivers, pendingPlaces, openReports, liveRides, online] = await Promise.all([
+  const [waiting, hourlyWaiting, riyadhWaiting, intercityWaiting, pendingDrivers, pendingPlaces, openReports, liveRides, online] = await Promise.all([
     db.ride.count({ where: { status: "OPEN" } }),
     db.ride.count({ where: { status: "OPEN", tripType: "HOURLY" } }),
+    db.ride.count({ where: { ...RIYADH_WHERE, status: "OPEN" } }),
+    db.ride.count({ where: { ...INTERCITY_WHERE, status: "OPEN" } }),
     db.driverProfile.count({ where: { verification: "PENDING" } }),
     db.place.count({ where: { status: "PENDING" } }),
     db.report.count({ where: { status: "OPEN" } }),
     db.ride.count({ where: { status: { in: ["ASSIGNED", "ACCEPTED", "DRIVER_ARRIVED", "STARTED"] } } }),
     db.driverProfile.count({ where: { availability: { in: ["ONLINE", "ON_TRIP"] } } }),
   ]);
-  const counts = { waiting, hourlyWaiting, pendingDrivers, pendingPlaces, openReports, liveRides, online };
+  const counts = { waiting, hourlyWaiting, riyadhWaiting, intercityWaiting, pendingDrivers, pendingPlaces, openReports, liveRides, online };
   const isSuper = me.role === "SUPER_ADMIN";
 
   return (

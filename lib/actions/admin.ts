@@ -368,6 +368,8 @@ export async function saveFareConfig(cityId: string | null, _: ActionState, fd: 
     }
     await audit(me.id, "UPDATE_FARES", "fare", cityId ?? "global", JSON.stringify(data));
     revalidatePath("/admin/fares");
+    revalidatePath("/admin/riyadh");
+    revalidatePath("/admin/intercity");
     return { ok: "Fare settings saved. New requests use them immediately." };
   });
 }
@@ -377,6 +379,8 @@ export async function resetCityFare(cityId: string) {
   await db.fareConfig.deleteMany({ where: { cityId } });
   await audit(me.id, "RESET_CITY_FARES", "fare", cityId);
   revalidatePath("/admin/fares");
+  revalidatePath("/admin/riyadh");
+  revalidatePath("/admin/intercity");
 }
 
 export async function setHighTraffic(cityId: string, on: boolean) {
@@ -390,6 +394,8 @@ export async function setHighTraffic(cityId: string, on: boolean) {
   }
   await audit(me.id, on ? "HIGH_TRAFFIC_ON" : "HIGH_TRAFFIC_OFF", "city", cityId);
   revalidatePath("/admin/fares");
+  revalidatePath("/admin/riyadh");
+  revalidatePath("/admin/intercity");
 }
 
 export async function addTrafficWindow(_: ActionState, fd: FormData): Promise<ActionState> {
@@ -405,6 +411,8 @@ export async function addTrafficWindow(_: ActionState, fd: FormData): Promise<Ac
     await db.trafficWindow.create({ data: { cityId, days: JSON.stringify(days), start, end, multiplier, label: String(fd.get("label") || "Peak hours") } });
     await audit(me.id, "ADD_TRAFFIC_WINDOW", "city", cityId, `${start}-${end} ×${multiplier}`);
     revalidatePath("/admin/fares");
+    revalidatePath("/admin/riyadh");
+    revalidatePath("/admin/intercity");
     return { ok: "Traffic window added." };
   });
 }
@@ -414,6 +422,8 @@ export async function deleteTrafficWindow(id: string) {
   await db.trafficWindow.delete({ where: { id } });
   await audit(me.id, "DELETE_TRAFFIC_WINDOW", "traffic", id);
   revalidatePath("/admin/fares");
+  revalidatePath("/admin/riyadh");
+  revalidatePath("/admin/intercity");
 }
 
 // ---------- Service zones ----------
@@ -437,6 +447,8 @@ export async function saveZone(id: string | null, _: ActionState, fd: FormData):
     }
     await audit(me.id, id ? "UPDATE_ZONE" : "ADD_ZONE", "zone", id ?? name, `${radiusKm} km @ ${lat},${lng}`);
     revalidatePath("/admin/fares");
+    revalidatePath("/admin/riyadh");
+    revalidatePath("/admin/intercity");
     return { ok: id ? "Zone saved." : "Zone added. Bookings inside it are accepted now." };
   });
 }
@@ -446,6 +458,8 @@ export async function toggleZone(id: string, enabled: boolean) {
   await db.serviceZone.update({ where: { id }, data: { enabled } });
   await audit(me.id, enabled ? "ENABLE_ZONE" : "DISABLE_ZONE", "zone", id);
   revalidatePath("/admin/fares");
+  revalidatePath("/admin/riyadh");
+  revalidatePath("/admin/intercity");
 }
 
 export async function deleteZone(id: string) {
@@ -453,6 +467,8 @@ export async function deleteZone(id: string) {
   await db.serviceZone.delete({ where: { id } });
   await audit(me.id, "DELETE_ZONE", "zone", id);
   revalidatePath("/admin/fares");
+  revalidatePath("/admin/riyadh");
+  revalidatePath("/admin/intercity");
 }
 
 // ---------- In-city fares per car type ----------
@@ -473,6 +489,8 @@ export async function saveCategoryFares(cityId: string | null, _: ActionState, f
     }
     await audit(me.id, "UPDATE_CATEGORY_FARES", "fare", cityId ?? "default");
     revalidatePath("/admin/fares");
+    revalidatePath("/admin/riyadh");
+    revalidatePath("/admin/intercity");
     return { ok: "In-city fares saved. New bookings use them immediately." };
   });
 }
@@ -482,6 +500,8 @@ export async function resetCategoryFares(cityId: string) {
   await db.categoryFare.deleteMany({ where: { cityId } });
   await audit(me.id, "RESET_CATEGORY_FARES", "fare", cityId);
   revalidatePath("/admin/fares");
+  revalidatePath("/admin/riyadh");
+  revalidatePath("/admin/intercity");
 }
 
 // ---------- City to city ----------
@@ -516,6 +536,8 @@ export async function saveIntercity(_: ActionState, fd: FormData): Promise<Actio
     }
     await audit(me.id, "UPDATE_INTERCITY_FARES", "fare", "intercity", data.tiers);
     revalidatePath("/admin/fares");
+    revalidatePath("/admin/riyadh");
+    revalidatePath("/admin/intercity");
     return { ok: "City to city fares saved." };
   });
 }
@@ -554,6 +576,8 @@ export async function toggleCity(id: string, enabled: boolean) {
   await audit(me.id, enabled ? "ENABLE_CITY" : "DISABLE_CITY", "city", id);
   revalidatePath("/admin/catalog");
   revalidatePath("/admin/fares");
+  revalidatePath("/admin/riyadh");
+  revalidatePath("/admin/intercity");
 }
 
 export async function addCity(_: ActionState, fd: FormData): Promise<ActionState> {
@@ -686,6 +710,8 @@ export async function saveHourly(_: ActionState, fd: FormData): Promise<ActionSt
     await audit(me.id, "UPDATE_HOURLY", "settings", null, JSON.stringify(values));
     revalidatePath("/admin/hourly");
     revalidatePath("/admin/fares");
+    revalidatePath("/admin/riyadh");
+    revalidatePath("/admin/intercity");
     revalidatePath("/admin/dispatch");
     return { ok: values.hourlyEnabled ? "Hourly settings saved." : "Saved. Hourly booking is switched off for passengers." };
   });
