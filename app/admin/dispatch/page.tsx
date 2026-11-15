@@ -18,10 +18,11 @@ const GROUPS = [
     ],
   },
   {
-    title: "Waiting & arrival",
-    desc: "Waiting at pickup is charged at each car type's waiting rate (Fares & traffic) and added when the chauffeur ends the trip.",
+    title: "Waiting, overtime & arrival",
+    desc: "Waiting at pickup and overtime are charged per minute and added when the chauffeur ends the trip. Overtime: hourly bookings at the hourly rate ÷ 60 (× car type, + VAT), other trips at the car type's waiting rate (Fares & traffic).",
     fields: [
       ["waitFreeMin", "Free waiting (minutes)", "Counted from the later of pickup time and the chauffeur's arrival"],
+      ["overtimeGraceMin", "Free time after booked time (minutes)", "After the booked hours (hourly) or the trip estimate + extensions end; overtime is counted after this unless the passenger confirms the trip finished"],
       ["arriveRadiusM", "“Arrived” distance (metres)", "The chauffeur's phone must be this close to an exact pickup pin; without a pin the district centre counts with up to 2 km"],
     ],
   },

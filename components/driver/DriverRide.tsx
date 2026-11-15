@@ -6,6 +6,7 @@ import { useEffect, useState, useTransition } from "react";
 import { Spinner } from "@/components/forms";
 import { RateAndReport } from "@/components/ride/RateAndReport";
 import { TimelineList } from "@/components/ride/parts";
+import { TripClock } from "@/components/ride/TripClock";
 import type { DriverView } from "@/components/ride/types";
 import { confirmSheet, toast } from "@/components/feedback/feedback";
 import type { SoundName } from "@/components/feedback/sound";
@@ -83,6 +84,9 @@ export function DriverRide({ id }: { id: string }) {
             label={`Waiting${r.waiting ? ` · ${r.waiting.waitedMin} min (${r.waiting.chargedMin} charged × ${sar(r.waiting.perMin)})` : ""}`}
             value={r.waiting?.charge ? `+ ${sar(r.waiting.charge)}` : "No charge"}
           />
+          {r.overtime && r.overtime.charge > 0 && (
+            <SummaryRow icon="clock" label={`Overtime · ${r.overtime.overMin} min past booked time (${r.overtime.chargedMin} charged × ${sar(r.overtime.perMin)})`} value={`+ ${sar(r.overtime.charge)}`} />
+          )}
           {r.extensionsTotal > 0 && (
             <SummaryRow
               icon="plus"
@@ -297,6 +301,7 @@ export function DriverRide({ id }: { id: string }) {
                   </>
                 );
               })()}
+              {r.status === "STARTED" && <TripClock r={r} role="driver" onChange={refresh} />}
               {r.status === "STARTED" && (() => {
                 const req = r.extensions.find((e) => e.status === "PENDING");
                 if (!req) return null;
@@ -316,7 +321,7 @@ export function DriverRide({ id }: { id: string }) {
                 <button
                   disabled={pending}
                   onClick={async () => {
-                    if (await confirmSheet({ title: "End this trip?", body: "Make sure you've reached the drop-off. The final fare, including any waiting charge and extensions, is shown next.", confirmLabel: "End trip", icon: "check" })) act(() => completeRide(r.id), "complete");
+                    if (await confirmSheet({ title: "End this trip?", body: "Make sure you've reached the drop-off. The final fare, including any waiting, extensions and overtime, is shown next.", confirmLabel: "End trip", icon: "check" })) act(() => completeRide(r.id), "complete");
                   }}
                   className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 text-base font-semibold text-white shadow-sm transition hover:bg-emerald-600 active:scale-[0.98] disabled:opacity-60"
                 >

@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import { Spinner } from "@/components/forms";
 import { MapView } from "@/components/map/MapView";
 import { ExtendTrip } from "@/components/passenger/ExtendTrip";
+import { TripClock } from "@/components/ride/TripClock";
 import { PickupShare } from "@/components/passenger/PickupShare";
 import { RateAndReport } from "@/components/ride/RateAndReport";
 import { ContactButtons, Countdown, DriverSummary, RouteList, TimelineList } from "@/components/ride/parts";
@@ -149,6 +150,7 @@ export function PassengerRide({ id }: { id: string }) {
           </Card>
         )}
 
+        {r.status === "STARTED" && <TripClock r={r} role="passenger" onChange={refresh} />}
         {r.status === "STARTED" && <ExtendTrip r={r} onChange={refresh} />}
 
         {(r.status === "ACCEPTED" || (["OPEN", "ASSIGNED"].includes(r.status) && showPickup)) && (
@@ -170,6 +172,7 @@ export function PassengerRide({ id }: { id: string }) {
             <p className="mb-4 text-sm text-muted">
               Paid {sar(r.fare.final)} in cash to {r.driver.name}.{r.waiting?.charge ? ` Includes ${sar(r.waiting.charge)} waiting (${r.waiting.chargedMin} min).` : ""}
               {r.extensionsTotal ? ` Includes ${sar(r.extensionsTotal)} for extending the trip (${r.extensions.filter((e) => e.status === "ACCEPTED").map((e) => e.label).join(", ")}).` : ""}
+              {r.overtime?.charge ? ` Includes ${sar(r.overtime.charge)} overtime (${r.overtime.chargedMin} min after the booked time and ${r.overtime.graceMin} free minutes).` : ""}
             </p>
             {r.receiptUrl && (
               <div className="mb-5 rounded-2xl bg-brand-50 p-3 ring-1 ring-brand-100">

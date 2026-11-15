@@ -30,6 +30,12 @@ export function fmtDateTime(date: Date | string | null | undefined) {
   });
 }
 
+/** "3:45 PM" in Saudi time. */
+export function fmtTime(date: Date | string | null | undefined) {
+  if (!date) return "–";
+  return new Date(date).toLocaleTimeString("en-US", { timeZone: "Asia/Riyadh", hour: "numeric", minute: "2-digit" });
+}
+
 export function fmtDate(date: Date | string | null | undefined) {
   if (!date) return "–";
   const d = typeof date === "string" ? new Date(date) : date;

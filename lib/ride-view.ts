@@ -5,7 +5,7 @@ import { sweepStale } from "@/lib/dispatch";
 import { getSettings } from "@/lib/settings";
 import { arrivalMode, RIDE_STATUS_LABEL } from "@/lib/constants";
 import { parseJSON } from "@/lib/utils";
-import { extensionLabel, WAIT_OPTIONS } from "@/lib/ride-extension";
+import { extensionLabel, overtimeOf, WAIT_OPTIONS } from "@/lib/ride-extension";
 import type { CurrentUser } from "@/lib/auth";
 
 const CONTACT_STATUSES = ["ACCEPTED", "DRIVER_ARRIVED", "STARTED"];
@@ -24,6 +24,10 @@ export async function getRideView(rideId: string, user: CurrentUser) {
   const services = await db.service.findMany();
   const svcLabel = (k: string) => services.find((x) => x.key === k)?.label ?? k;
   const pickupPlace = ride.pickupPlace ?? ride.stops[0]?.place;
+
+  // overtime: live while the trip is on, from the saved breakdown once it ended
+  const liveOt = ride.status === "STARTED" ? await overtimeOf(ride, new Date()) : null;
+  const savedOt = parseJSON<{ overtime?: { overMin: number; graceMin: number; chargedMin: number; perMin: number; charge: number; bookedEndAt: string } | null }>(ride.fareBreakdown, {}).overtime ?? null;
 
   const base = {
     id: ride.id,
@@ -88,6 +92,13 @@ export async function getRideView(rideId: string, user: CurrentUser) {
     receiptUrl: ride.status === "COMPLETED" ? `/api/rides/${ride.id}/receipt` : null,
     /** Trip extensions asked for during the trip (newest last); accepted amounts are added when the trip ends. */
     extensions: ride.extensions.map((e) => ({ id: e.id, kind: e.kind, label: extensionLabel(e), amount: e.amount, status: e.status, createdAt: e.createdAt })),
+    /** Booked time, free minutes and overtime so far (null before the trip starts / for older trips). */
+    overtime: liveOt
+      ? { bookedEndAt: liveOt.bookedEndAt, graceMin: liveOt.graceMin, perMin: liveOt.perMin, overMin: liveOt.overMin, chargedMin: liveOt.chargedMin, charge: liveOt.charge }
+      : savedOt
+        ? { ...savedOt, bookedEndAt: new Date(savedOt.bookedEndAt) }
+        : null,
+    passengerDoneAt: ride.passengerDoneAt,
     extensionsTotal: Math.round(ride.extensions.filter((e) => e.status === "ACCEPTED").reduce((a, e) => a + e.amount, 0) * 100) / 100,
     myRating: ride.ratings.find((r) => r.fromUserId === user.id) ?? null,
   };
@@ -101,7 +112,7 @@ export async function getRideView(rideId: string, user: CurrentUser) {
       driver: d && ride.status !== "OPEN" ? driverCard(d, svcLabel, contactsOpen) : null,
       // what the passenger may add while the trip is on
       extend:
-        ride.status === "STARTED"
+        ride.status === "STARTED" && !ride.passengerDoneAt
           ? {
               cityId: ride.cityId,
               hourly: ride.tripType === "HOURLY",

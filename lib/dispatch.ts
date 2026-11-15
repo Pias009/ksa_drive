@@ -216,6 +216,36 @@ export async function sweepStale(force = false) {
     );
   }
 
+  // booked time is up (hourly hours / trip estimate + extensions): ask both once whether the trip is finished
+  const started = await db.ride.findMany({
+    where: { status: "STARTED", startedAt: { not: null } },
+    select: { id: true, passengerId: true, driverId: true, startedAt: true, minutes: true, passengerDoneAt: true },
+  });
+  const timeUp = started.filter((r) => !r.passengerDoneAt && r.startedAt && r.startedAt.getTime() + r.minutes * 60_000 <= nowMs);
+  if (timeUp.length) {
+    const told = new Set(
+      (await db.notification.findMany({ where: { rideId: { in: timeUp.map((r) => r.id) }, type: "BOOKED_TIME_UP" }, select: { rideId: true } })).map((n) => n.rideId),
+    );
+    const fresh = timeUp.filter((r) => !told.has(r.id));
+    if (fresh.length) {
+      await notifyMany(
+        fresh.flatMap((r) => [
+          {
+            userId: r.passengerId,
+            rideId: r.id,
+            type: "BOOKED_TIME_UP",
+            title: "Your booked time is up. Is your trip finished?",
+            body: `Tap "Trip finished" on the ride page. If the trip goes on, overtime is charged after ${s.overtimeGraceMin} free minutes.`,
+            url: `/ride/${r.id}`,
+          },
+          ...(r.driverId
+            ? [{ userId: r.driverId, rideId: r.id, type: "BOOKED_TIME_UP", title: "Booked time is up", body: `End the trip if it's finished. Otherwise overtime is counted after ${s.overtimeGraceMin} free minutes.`, url: `/driver/ride/${r.id}` }]
+            : []),
+        ]),
+      );
+    }
+  }
+
   const cutoff = new Date(nowMs - s.offlineAfterMin * 60_000);
   await db.driverProfile.updateMany({
     where: { availability: "ONLINE", OR: [{ lastSeenAt: { lt: cutoff } }, { lastSeenAt: null }] },

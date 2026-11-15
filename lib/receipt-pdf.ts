@@ -92,6 +92,8 @@ export type ReceiptData = {
   waiting: { minutes: number; charge: number } | null;
   /** extensions the chauffeur accepted during the trip (extra hours / stop / waiting) */
   extensions?: { label: string; amount: number }[];
+  /** time past the booked end, after the free minutes */
+  overtime?: { minutes: number; charge: number } | null;
   vat: number;
   total: number;
   payment: string;
@@ -156,6 +158,7 @@ export function receiptPdf(d: ReceiptData): Buffer {
   row("Trip fare", money(d.tripFare));
   row(d.waiting?.minutes ? `Waiting (${d.waiting.minutes} min charged)` : "Waiting", money(d.waiting?.charge ?? 0));
   for (const e of d.extensions ?? []) row(`Extension: ${pdfSafe(e.label)}`, money(e.amount));
+  if (d.overtime?.charge) row(`Overtime (${d.overtime.minutes} min charged)`, money(d.overtime.charge));
   if (d.vat > 0) row("Includes VAT (15%)", money(d.vat));
   y += 4;
   p.rect(L - 10, y - 16, R - L + 20, 34, [0.92, 0.96, 0.96]);

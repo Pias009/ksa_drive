@@ -12,7 +12,7 @@ import { notify, notifyMany } from "@/lib/notify";
 import { quoteTrip } from "@/lib/quote";
 import { allInRiyadh } from "@/lib/riyadh";
 import { unratedRide } from "@/lib/ride-rules";
-import { extensionLabel, priceExtension, waitRatePerMin, type ExtensionInput } from "@/lib/ride-extension";
+import { extensionLabel, overtimeOf, priceExtension, waitRatePerMin, type ExtensionInput } from "@/lib/ride-extension";
 import { getFareConfig, getSettings } from "@/lib/settings";
 import { fmtDateTime, leadLabel, sar } from "@/lib/utils";
 import { safe, type ActionState } from "@/lib/action-state";
@@ -389,12 +389,16 @@ export async function completeRide(rideId: string): Promise<ActionState> {
     const accepted = await db.rideExtension.findMany({ where: { rideId, status: "ACCEPTED" }, include: { place: { select: { nameEn: true } } }, orderBy: { createdAt: "asc" } });
     const extensions = accepted.map((e) => ({ label: extensionLabel(e), amount: e.amount }));
     const extTotal = Math.round(extensions.reduce((a, e) => a + e.amount, 0) * 100) / 100;
-    const total = tripFare + waitCharge + extTotal;
+    // overtime: past the booked time (+ extensions) and the free minutes, until the passenger's "Trip finished" or now
+    const completedAt = new Date();
+    const ot = await overtimeOf(ride, completedAt);
+    const otCharge = ot?.charge ?? 0;
+    const total = Math.round((tripFare + waitCharge + extTotal + otCharge) * 100) / 100;
     const cfg = await getFareConfig(ride.cityId);
     const split = splitFare(total, cfg.vatOn, cfg.commissionPct);
-    const breakdown = { ...JSON.parse(ride.fareBreakdown || "{}"), waiting: { waitedMin, freeMin: s.waitFreeMin, chargedMin, perMin, charge: waitCharge }, tripFare, extensions, extTotal };
+    const overtime = ot ? { overMin: ot.overMin, graceMin: ot.graceMin, chargedMin: ot.chargedMin, perMin: ot.perMin, charge: otCharge, bookedEndAt: ot.bookedEndAt, stoppedByPassenger: Boolean(ot.stoppedAt) } : null;
+    const breakdown = { ...JSON.parse(ride.fareBreakdown || "{}"), waiting: { waitedMin, freeMin: s.waitFreeMin, chargedMin, perMin, charge: waitCharge }, tripFare, extensions, extTotal, overtime };
     const earning = total - split.vat - split.commission;
-    const completedAt = new Date();
     await db.$transaction([
       db.ride.update({ where: { id: rideId }, data: { status: "COMPLETED", completedAt, finalFare: total, vat: split.vat, commission: split.commission, fareBreakdown: JSON.stringify(breakdown) } }),
       db.driverProfile.update({ where: { userId: user.id }, data: { availability: "ONLINE", lastSeenAt: new Date(), earningsTotal: { increment: earning } } }),
@@ -404,11 +408,35 @@ export async function completeRide(rideId: string): Promise<ActionState> {
       rideId,
       type: "RIDE_COMPLETED",
       title: "You've arrived 🎉 Please rate your ride",
-      body: `Ride completed · ${sar(total)} (cash)${waitCharge ? ` incl. ${sar(waitCharge)} waiting` : ""}${extTotal ? `${waitCharge ? " and" : " incl."} ${sar(extTotal)} extensions` : ""}. Your receipt is on the ride page. Rate your chauffeur to book your next ride.`,
+      body: `Ride completed · ${sar(total)} (cash)${extrasText(waitCharge, extTotal, otCharge) ? ` incl. ${extrasText(waitCharge, extTotal, otCharge)}` : ""}. Your receipt is on the ride page. Rate your chauffeur to book your next ride.`,
       url: `/ride/${rideId}`,
     });
-    const extras = [waitCharge ? `${sar(waitCharge)} waiting` : "", extTotal ? `${sar(extTotal)} extensions` : ""].filter(Boolean).join(", ");
+    const extras = extrasText(waitCharge, extTotal, otCharge);
     return { ok: extras ? `Trip ended · collect ${sar(total)} (incl. ${extras}).` : `Trip ended · collect ${sar(total)}.` };
+  });
+}
+
+function extrasText(waiting: number, extensions: number, overtime: number) {
+  return [waiting ? `${sar(waiting)} waiting` : "", extensions ? `${sar(extensions)} extensions` : "", overtime ? `${sar(overtime)} overtime` : ""].filter(Boolean).join(", ");
+}
+
+/**
+ * Passenger confirms the trip is finished (asked when the booked time is up). Overtime stops counting from now;
+ * the chauffeur is told to end the trip and collect the fare.
+ */
+export async function passengerFinished(rideId: string): Promise<ActionState> {
+  return safe(async () => {
+    const user = await authUser(["PASSENGER"]);
+    const ride = await db.ride.findUnique({ where: { id: rideId } });
+    if (!ride || ride.passengerId !== user.id) throw new Error("Ride not found.");
+    if (ride.status !== "STARTED") throw new Error("This trip isn't in progress.");
+    if (ride.passengerDoneAt) return { ok: "Already confirmed. No more time is counted." };
+    await db.ride.update({ where: { id: rideId }, data: { passengerDoneAt: new Date() } });
+    await db.rideExtension.updateMany({ where: { rideId, status: "PENDING" }, data: { status: "CANCELLED", respondedAt: new Date() } });
+    if (ride.driverId) {
+      await notify({ userId: ride.driverId, rideId, type: "PASSENGER_DONE", title: "Passenger confirmed the trip is finished", body: "Tap End trip and collect the fare. No more time is counted.", url: `/driver/ride/${rideId}` });
+    }
+    return { ok: "Thanks! Your chauffeur will end the trip. No more time is counted." };
   });
 }
 
@@ -425,6 +453,7 @@ async function passengerTrip(rideId: string) {
   const ride = await db.ride.findUnique({ where: { id: rideId } });
   if (!ride || ride.passengerId !== user.id) throw new Error("Ride not found.");
   if (ride.status !== "STARTED") throw new Error("You can extend the trip once it has started.");
+  if (ride.passengerDoneAt) throw new Error("You've confirmed the trip is finished.");
   return ride;
 }
 

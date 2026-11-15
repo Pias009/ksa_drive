@@ -399,6 +399,7 @@ model Ride {
   acceptedAt      DateTime?
   arrivedAt       DateTime?
   startedAt       DateTime?
+  passengerDoneAt DateTime? // passenger tapped "Trip finished": overtime stops counting here
   completedAt     DateTime?
   cancelledAt     DateTime?
 
