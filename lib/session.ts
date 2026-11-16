@@ -12,16 +12,28 @@ export type SessionPayload = { sub: string; role: Role };
 export type VerifiedSession = SessionPayload & { iat: number };
 
 /**
- * Session signing key. In production a missing, short or placeholder AUTH_SECRET is refused (anyone who knows
- * the fallback could forge an admin session). Generate one with: openssl rand -base64 48
+ * Session signing key. Uses AUTH_SECRET when it is set to a strong value (generate one with:
+ * openssl rand -base64 48). Otherwise it is derived from DATABASE_URL, which is already secret and always
+ * set, so the site works without extra setup. Never fall back to a value written in the code: anyone who
+ * reads it could forge an admin session. Note: changing the DB password then logs everyone out once.
  */
-const key = () => {
+let cachedKey: Promise<Uint8Array> | null = null;
+const key = () => (cachedKey ??= deriveKey());
+
+async function deriveKey(): Promise<Uint8Array> {
   const s = process.env.AUTH_SECRET ?? "";
-  if (process.env.NODE_ENV === "production" && (s.length < 32 || /change|secret|example/i.test(s))) {
-    throw new Error("AUTH_SECRET must be set to a random value of at least 32 characters in production.");
+  if (s.length >= 32 && !/change|secret|example/i.test(s)) return new TextEncoder().encode(s);
+
+  const db = process.env.DATABASE_URL ?? "";
+  if (db) {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`otg-session-key:${db}`));
+    return new Uint8Array(digest);
   }
-  return new TextEncoder().encode(s || "dev-only-secret-not-for-production");
-};
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("Server is missing DATABASE_URL / AUTH_SECRET.");
+  }
+  return new TextEncoder().encode("dev-only-secret-not-for-production");
+}
 
 export async function signSession(payload: SessionPayload) {
   return new SignJWT({ role: payload.role })
@@ -29,13 +41,13 @@ export async function signSession(payload: SessionPayload) {
     .setSubject(payload.sub)
     .setIssuedAt()
     .setExpirationTime(`${SESSION_DAYS}d`)
-    .sign(key());
+    .sign(await key());
 }
 
 export async function verifySession(token: string | undefined): Promise<VerifiedSession | null> {
   if (!token) return null;
   try {
-    const { payload } = await jwtVerify(token, key());
+    const { payload } = await jwtVerify(token, await key());
     if (!payload.sub || typeof payload.role !== "string") return null;
     return { sub: payload.sub, role: payload.role as Role, iat: payload.iat ?? 0 };
   } catch {
