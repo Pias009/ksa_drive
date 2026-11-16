@@ -15,6 +15,13 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: "/:path*", headers: SECURITY_HEADERS }];
   },
+  async redirects() {
+    // The old goti.site host sent a permanent (301) redirect to /en/, which browsers cache. Send those visitors home.
+    return [
+      { source: "/en", destination: "/", permanent: true },
+      { source: "/en/:path*", destination: "/:path*", permanent: true },
+    ];
+  },
   experimental: {
     serverActions: {
       // driver documents are uploaded one image at a time (resized client-side)
