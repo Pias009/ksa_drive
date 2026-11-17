@@ -5,7 +5,7 @@ import { DocReview } from "@/components/admin/DocReview";
 import { RejectForm } from "@/components/admin/RejectForm";
 import { RatingSummary } from "@/components/RatingSummary";
 import { Avatar, Badge, Card, PageTitle, Stars } from "@/components/ui";
-import { approveDriver, forceOffline } from "@/lib/actions/admin";
+import { approveDriver, deleteDriverAccount, forceOffline } from "@/lib/actions/admin";
 import { requireAdmin } from "@/lib/auth";
 import { DAY_NAMES, DOC_TYPES } from "@/lib/constants";
 import { db } from "@/lib/db";
@@ -116,6 +116,9 @@ export default async function ReviewDriver({ params }: PageProps<"/admin/verific
             {d.availability === "ONLINE" && (
               <ActionButton action={forceOffline.bind(null, d.id)} variant="ghost">Force offline</ActionButton>
             )}
+            <div className="border-t border-line pt-3">
+              <ActionButton action={deleteDriverAccount.bind(null, d.userId)} variant="danger" confirm="Delete this chauffeur permanently? This cannot be undone.">Delete chauffeur account</ActionButton>
+            </div>
           </Card>
         </div>
       </div>

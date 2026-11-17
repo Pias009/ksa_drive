@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ActionButton } from "@/components/admin/ActionButton";
 import { RideTable } from "@/components/RideTable";
 import { Avatar, Card, PageTitle, Stars } from "@/components/ui";
-import { resetPassword, setUserStatus } from "@/lib/actions/admin";
+import { deleteDriverAccount, resetPassword, setUserStatus } from "@/lib/actions/admin";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { cn, fmtDate, fmtDateTime, sar } from "@/lib/utils";
@@ -93,6 +93,13 @@ export default async function AdminUser({ params }: PageProps<"/admin/users/[id]
                 {u.status !== "BANNED" && <ActionButton action={setUserStatus.bind(null, u.id, "BANNED")} variant="danger" confirm="Ban permanently?">Ban</ActionButton>}
               </div>
               <ActionButton action={resetPassword.bind(null, u.id)} variant="ghost" confirm="Generate a temporary password?">Reset password</ActionButton>
+            </Card>
+          )}
+          {isDriver && (
+            <Card className="space-y-2 border-rose-200 p-5">
+              <p className="font-semibold text-rose-700">Delete chauffeur account</p>
+              <p className="text-xs text-muted">Removes the login, car, documents, routes and ratings for good. Past trips stay in passengers&apos; history without the chauffeur. Not possible while a trip is in progress.</p>
+              <ActionButton action={deleteDriverAccount.bind(null, u.id)} variant="danger" confirm="Delete permanently? This cannot be undone.">Delete account</ActionButton>
             </Card>
           )}
         </div>

@@ -3,6 +3,7 @@
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { authUser } from "@/lib/auth";
@@ -12,6 +13,7 @@ import { rankDriversForRide } from "@/lib/dispatch";
 import { DEFAULT_SETTINGS, getFareConfig, getSettings, saveSettings } from "@/lib/settings";
 import { splitFare } from "@/lib/fare";
 import { fmtDateTime, normalizeSaudiPhone, sar } from "@/lib/utils";
+import { deleteUpload } from "@/lib/uploads";
 import { safe, type ActionState } from "@/lib/action-state";
 
 const admin = () => authUser(["ADMIN", "SUPER_ADMIN"]);
@@ -92,6 +94,59 @@ export async function resetPassword(userId: string): Promise<ActionState> {
     const u = await db.user.update({ where: { id: userId }, data: { passwordHash: await bcrypt.hash(temp, 10) } });
     await audit(me.id, "RESET_PASSWORD", "user", userId, u.name);
     return { ok: `Temporary password for ${u.name}: ${temp}. Share it securely and ask them to change it.` };
+  });
+}
+
+/**
+ * Permanently delete a chauffeur account: login, profile, car, documents (and their files), routes,
+ * ratings, notifications. Past rides stay for the passengers' history with the chauffeur unlinked.
+ * Refused while the chauffeur has a trip in progress: unassign or cancel it first.
+ */
+export async function deleteDriverAccount(userId: string): Promise<ActionState> {
+  return safe(async () => {
+    const me = await admin();
+    const u = await db.user.findUnique({ where: { id: userId }, include: { driver: { include: { documents: true } } } });
+    if (!u) throw new Error("User not found.");
+    if (u.role !== "DRIVER") throw new Error("Only chauffeur accounts can be deleted here.");
+
+    const active = await db.ride.count({ where: { driverId: userId, status: { in: ["ASSIGNED", "ACCEPTED", "DRIVER_ARRIVED", "STARTED"] } } });
+    if (active) throw new Error(`This chauffeur has ${active} active trip${active > 1 ? "s" : ""}. Unassign or cancel ${active > 1 ? "them" : "it"} first.`);
+
+    // Passengers this chauffeur rated: their averages are recomputed after the ratings go.
+    const rated = await db.rating.findMany({ where: { fromUserId: userId }, select: { toUserId: true } });
+    const profileId = u.driver?.id;
+
+    await db.$transaction([
+      db.assignment.deleteMany({ where: { driverId: userId } }),
+      db.rating.deleteMany({ where: { OR: [{ fromUserId: userId }, { toUserId: userId }] } }),
+      db.report.deleteMany({ where: { reporterId: userId } }),
+      db.report.updateMany({ where: { againstUserId: userId }, data: { againstUserId: null } }),
+      db.ride.updateMany({ where: { driverId: userId }, data: { driverId: null } }),
+      db.place.updateMany({ where: { createdById: userId }, data: { createdById: null } }),
+      db.savedPlace.deleteMany({ where: { userId } }),
+      db.notification.deleteMany({ where: { userId } }),
+      ...(profileId
+        ? [
+            db.driverRoutePoint.deleteMany({ where: { route: { driverId: profileId } } }),
+            db.driverRoute.deleteMany({ where: { driverId: profileId } }),
+            db.driverDocument.deleteMany({ where: { driverId: profileId } }),
+            db.driverProfile.delete({ where: { id: profileId } }),
+          ]
+        : []),
+      db.user.delete({ where: { id: userId } }),
+    ]);
+
+    for (const toUserId of new Set(rated.map((r) => r.toUserId))) {
+      const agg = await db.rating.aggregate({ where: { toUserId }, _avg: { stars: true }, _count: true });
+      await db.user.update({ where: { id: toUserId }, data: { avgRating: Math.round((agg._avg.stars ?? 0) * 100) / 100, ratingCount: agg._count } });
+    }
+
+    const files = [...(u.driver?.documents.map((d) => d.file) ?? []), u.photo?.startsWith("/api/files/") ? u.photo.slice("/api/files/".length) : null];
+    await Promise.all(files.map((f) => deleteUpload(f)));
+
+    await audit(me.id, "DELETE_DRIVER", "user", userId, `${u.name} · ${u.email}${u.phone ? ` · ${u.phone}` : ""}`);
+    revalidatePath("/admin", "layout");
+    redirect("/admin/users");
   });
 }
 
