@@ -85,12 +85,14 @@ export const requireDriver = () => requireUser(["DRIVER", ...ADMIN_ROLES]);
 export const requireAdmin = () => requireUser(ADMIN_ROLES);
 
 /**
- * Home / sign-up screens: someone already logged in (checked against the database, so a stale cookie
- * doesn't count) goes straight to their part of the app instead of signing up or logging in again.
+ * Home / sign-up screens: a passenger or chauffeur already logged in (checked against the database, so a stale
+ * cookie doesn't count) goes straight to their part of the app instead of signing up or logging in again.
+ * Admins stay on the page they opened (they check the public links); the user is returned for a notice.
  */
 export async function redirectIfLoggedIn() {
   const user = await getUser();
-  if (user) redirect(homeFor(user.role as Role));
+  if (user && !isAdmin(user.role)) redirect(homeFor(user.role as Role));
+  return user;
 }
 
 /** For server actions / route handlers: throw instead of redirect. */

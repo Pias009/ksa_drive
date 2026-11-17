@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AdminSessionNotice } from "@/components/AdminSessionNotice";
 import { ChauffeurSignupForm } from "@/components/driver/ChauffeurSignupForm";
 import { Icon } from "@/components/icons";
 import { Logo } from "@/components/Logo";
@@ -18,9 +19,10 @@ const NEXT_STEPS = ["Your car", "Photos & documents", "Your usual routes", "Revi
 
 /** Chauffeur sign-up: its own page (not the shared customer card). Saudi Arabia only, no city. */
 export default async function JoinDriver() {
-  await redirectIfLoggedIn();
+  const admin = await redirectIfLoggedIn();
   return (
     <div className="relative isolate flex min-h-dvh flex-col overflow-hidden bg-sand-light/40">
+      {admin && <div className="px-5"><AdminSessionNotice name={admin.name} /></div>}
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-5 pt-5">
         <Link href="/welcome" aria-label="Home">
           <Logo />
