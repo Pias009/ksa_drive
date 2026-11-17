@@ -195,6 +195,8 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
   const [date, setDate] = useState(() => localInput(earliestMs(minLead)).slice(0, 10));
   const [time, setTime] = useState(() => localInput(earliestMs(minLead)).slice(11, 16));
   const [avail, setAvail] = useState<Availability | null>(null);
+  // "All SUV cars are busy now…": shown when a fully booked car type is tapped or we had to switch away from one
+  const [busyNote, setBusyNote] = useState("");
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoteErr, setQuoteErr] = useState("");
   const [fare, setFare] = useState<number | null>(null);
@@ -244,10 +246,12 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
           setAvail(av);
           // the chosen car type just got fully booked: move to the first type that still has a free car
           if (categoryId && (av[categoryId]?.free ?? 0) === 0) {
+            const was = cfg.categories.find((c) => c.id === categoryId)?.name ?? "That car type";
             const alt = cfg.categories.find((c) => (av[c.id]?.free ?? 0) > 0);
             if (alt) {
               setCategoryId(alt.id);
               setFare(null);
+              setBusyNote(`All ${was} cars are busy now, so we picked ${alt.name} for you. You can choose another free car.`);
             }
           }
         }
@@ -292,7 +296,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
     if (!quote || fare == null || !pickupIso) return;
     const timeErr = pickupTimeError();
     if (timeErr) return fail(timeErr);
-    if (selectedBusy) return fail("That car type is busy at this time. Choose another car or time.");
+    if (selectedBusy) return fail(`All ${cfg.categories.find((c) => c.id === categoryId)?.name ?? "cars of that type"} cars are busy now. Try booking another car.`);
     const flight = flightNo.trim().toUpperCase();
     const whenText = new Date(pickupIso).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
     const ok = await confirmSheet({
@@ -544,15 +548,24 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
                 options={cfg.categories}
                 value={categoryId}
                 onChange={(id) => {
+                  setBusyNote("");
                   if (id === categoryId) return;
                   setCategoryId(id);
                   setFare(null);
                 }}
+                onBusy={(c) => setBusyNote(`All ${c.name} cars are busy now. Try booking another car.`)}
                 price={(c) => (quote ? (c.id === categoryId ? quote.recommended : quote.options?.find((o) => o.categoryId === c.id)?.recommended ?? null) : null)}
                 fixed={isHourly}
                 free={(c) => (avail ? avail[c.id]?.free ?? 0 : null)}
               />
               {quoteErr && <p className="mt-3 rounded-xl bg-rose-500/10 px-4 py-3 text-sm text-rose-700">{quoteErr}</p>}
+              {busyNote && !noneFree && (
+                <p role="status" aria-live="polite" className="mt-3 flex items-start gap-2 rounded-xl bg-amber-500/15 px-4 py-3 text-sm text-amber-900">
+                  <Icon name="car" size={16} className="mt-0.5 shrink-0" />
+                  <span className="flex-1">{busyNote}</span>
+                  <button onClick={() => setBusyNote("")} className="shrink-0 font-semibold underline underline-offset-2">OK</button>
+                </p>
+              )}
               {noneFree && (
                 <p className="mt-2 rounded-xl bg-rose-500/10 px-4 py-3 text-sm text-rose-700">
                   All cars are busy at this time. <button onClick={goWhere} className="font-semibold underline underline-offset-2">Pick another time</button>

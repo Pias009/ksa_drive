@@ -15,12 +15,14 @@ const BLURB: Record<string, string> = {
 /**
  * Car types as a list: photo, name and a short blurb on the left, the price on the right; the selected one has a dark
  * border. `price` comes from the quote (null while it loads). `free` = cars of that type free at the pickup
- * time (null = not known yet); a type with none free shows "Busy" and can't be selected. Hourly shows "Fixed price".
+ * time (null = not known yet); a type with none free shows "Busy" and can't be selected: tapping it calls `onBusy`
+ * so the booking screen can say so. Hourly shows "Fixed price".
  */
 export function CarPicker({
   options,
   value,
   onChange,
+  onBusy,
   price,
   free,
   fixed = false,
@@ -28,6 +30,8 @@ export function CarPicker({
   options: CarOption[];
   value: string | null;
   onChange: (id: string) => void;
+  /** a fully booked car type was tapped */
+  onBusy?: (c: CarOption) => void;
   price: (c: CarOption) => number | null;
   free?: (c: CarOption) => number | null;
   /** hourly bookings: one fixed price */
@@ -47,9 +51,12 @@ export function CarPicker({
             role="radio"
             aria-checked={on}
             aria-disabled={busy}
-            disabled={busy}
             onClick={() => {
-              if (busy) return;
+              if (busy) {
+                play("error");
+                onBusy?.(c);
+                return;
+              }
               if (!on) play("tap");
               onChange(c.id);
             }}
@@ -69,7 +76,7 @@ export function CarPicker({
             <span className="min-w-0 flex-1">
               <span className="block text-lg font-semibold leading-tight">{c.name}</span>
               <span className="block text-sm text-black/60 tabular-nums">
-                {busy ? "Busy at this time" : fixed ? "Fixed price" : BLURB[c.key] ?? "Comfortable ride"}
+                {busy ? "All busy now · try another" : fixed ? "Fixed price" : BLURB[c.key] ?? "Comfortable ride"}
               </span>
             </span>
             <span className="shrink-0 text-xl font-semibold tabular-nums">{busy ? "Busy" : p == null ? "…" : sar(p)}</span>

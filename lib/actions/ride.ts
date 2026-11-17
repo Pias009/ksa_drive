@@ -108,7 +108,10 @@ export async function createRide(input: CreateRideInput): Promise<ActionState> {
     // only car types with a free chauffeur at that time can be booked
     if (d.categoryId) {
       const free = (await categoryAvailability(q.cityId, scheduledAt, q.minutes))[d.categoryId]?.free ?? 0;
-      if (free === 0) throw new Error("All cars of that type are busy at that time. Choose another car type or time.");
+      if (free === 0) {
+        const cat = await db.carCategory.findUnique({ where: { id: d.categoryId }, select: { name: true } });
+        throw new Error(`All ${cat?.name ?? "cars of that type"} cars are busy now. Try booking another car.`);
+      }
     }
     const last = d.placeIds.length - 1;
 
