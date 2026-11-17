@@ -549,11 +549,6 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
                   setFare(null);
                 }}
                 price={(c) => (quote ? (c.id === categoryId ? quote.recommended : quote.options?.find((o) => o.categoryId === c.id)?.recommended ?? null) : null)}
-                range={(c) => {
-                  if (!quote) return null;
-                  const o = c.id === categoryId ? quote : quote.options?.find((x) => x.categoryId === c.id);
-                  return o ? { min: o.min, max: o.max } : null;
-                }}
                 fixed={isHourly}
                 free={(c) => (avail ? avail[c.id]?.free ?? 0 : null)}
               />
