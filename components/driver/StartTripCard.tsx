@@ -19,10 +19,10 @@ export type StartTripRide = {
 };
 
 /**
- * An accepted ride, ready to begin: when, route, fare, a big "Start Trip" and the passenger's contacts.
+ * An accepted ride, ready to set off: when, route, fare, a big "On the way" and the passenger's contacts.
  * Used on the driver home (upcoming rides) and on the ride page before the chauffeur sets off.
  */
-export function StartTripCard({ ride, pending, onStart, label = "Start Trip" }: { ride: StartTripRide; pending: boolean; onStart: () => void; label?: string }) {
+export function StartTripCard({ ride, pending, onStart, label = "On the way" }: { ride: StartTripRide; pending: boolean; onStart: () => void; label?: string }) {
   const [open, setOpen] = useState(false);
   const when = ride.scheduledAt ? `${dayLabel(ride.scheduledAt)} · ${timeOnly(ride.scheduledAt)}` : "Now";
   const contact = "flex min-h-11 items-center gap-2.5 rounded-xl px-1 text-[15px] font-medium text-black transition hover:bg-stone-100 active:scale-[0.98]";

@@ -253,7 +253,7 @@ function OfferItem({ it, onSkip, onDone }: { it: Item; onSkip: () => void; onDon
   return <OfferCard it={it} pending={pending} onAccept={accept} onDecline={onSkip} quickDecline="Skip" />;
 }
 
-/** Accepted ride on the home screen: "Start Trip" tells the passenger you're on the way and opens the ride. */
+/** Accepted ride on the home screen: "On the way" tells the passenger and opens the ride. */
 function UpcomingCard({ it }: { it: Item }) {
   const router = useRouter();
   const [pending, start] = useTransition();

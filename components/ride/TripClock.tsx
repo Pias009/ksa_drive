@@ -52,7 +52,7 @@ export function TripClock({ r, role, onChange }: { r: PassengerView | DriverView
         <Icon name="check" size={20} className="mt-0.5 shrink-0 text-emerald-700" />
         <div className="text-sm text-emerald-900">
           <p className="font-semibold">{role === "driver" ? "Passenger confirmed the trip is finished" : `You confirmed the trip finished at ${fmtTime(done)}`}</p>
-          <p>{role === "driver" ? "Tap End trip and collect the fare." : "Your chauffeur will end the trip."} No more time is counted{ot.charge ? ` · overtime ${ot.chargedMin} min (+${sar(ot.charge)})` : ""}.</p>
+          <p>{role === "driver" ? "Tap End Trip and collect the fare." : "Your chauffeur will end the trip."} No more time is counted{ot.charge ? ` · overtime ${ot.chargedMin} min (+${sar(ot.charge)})` : ""}.</p>
         </div>
       </div>
     );

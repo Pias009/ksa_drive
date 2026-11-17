@@ -63,7 +63,7 @@ export function DriverRide({ id }: { id: string }) {
 
   const earning = r.fare.final != null ? r.fare.final : r.fare.offered;
   const onTrip = ["ACCEPTED", "DRIVER_ARRIVED", "STARTED"].includes(r.status);
-  // accepted but not set off yet: the "Start Trip" card (tells the passenger the chauffeur is on the way)
+  // Driver steps: On the way (tells the passenger) → Arrived (near the pickup, sends the code) → Start Trip (code) → End Trip
   const readyToStart = r.status === "ACCEPTED" && !r.onTheWay;
   const stops = r.stops.map((st) => ({ ...st, sub: st.nameAr }));
 
@@ -296,7 +296,7 @@ export function DriverRide({ id }: { id: string }) {
                     className="h-16 w-full rounded-2xl bg-stone-100 text-center font-mono text-3xl tracking-[0.4em] outline-none ring-1 ring-black/10 focus:ring-2 focus:ring-emerald-500"
                   />
                   <button disabled={pending || code.length !== 4} className="h-14 rounded-2xl bg-emerald-500 text-base font-semibold text-white transition active:scale-[0.98] disabled:bg-stone-200 disabled:text-black/40">
-                    {pending ? <Spinner /> : "Start trip"}
+                    {pending ? <Spinner /> : "Start Trip"}
                   </button>
                 </form>
                 <div className="mt-3 flex items-center justify-between text-xs text-black/55">
@@ -333,7 +333,7 @@ export function DriverRide({ id }: { id: string }) {
                   </>
                 );
               })()}
-              {readyToStart && <p className="text-center text-xs text-black/50">Tap “Start Trip” when you set off: the passenger is told you&apos;re on the way and you get directions.</p>}
+              {readyToStart && <p className="text-center text-xs text-black/50">Tap “On the way” when you set off: the passenger is told and you get directions to the pickup.</p>}
               {(r.status === "ACCEPTED" || r.status === "DRIVER_ARRIVED" || r.status === "STARTED") && (
                 <button
                   disabled={pending}
