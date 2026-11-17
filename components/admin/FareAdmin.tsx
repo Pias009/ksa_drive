@@ -145,6 +145,7 @@ export function ZoneManager({ city, zones }: { city: { id: string; nameEn: strin
             }}
             cityId={city.id}
             allowCreate={false}
+            online={false}
             placeholder="Centre on a place (or click the map)"
           />
           <div className="grid gap-2 sm:grid-cols-[1fr_7rem_7rem_7rem]">
@@ -335,14 +336,14 @@ export function FareSimulator({ categories }: { categories: { id: string; name: 
 
   return (
     <div className="space-y-2.5">
-      <PlaceInput value={from} onChange={setFrom} allowCreate={false} dot="pickup" placeholder="From" />
-      <PlaceInput value={stop} onChange={setStop} allowCreate={false} dot="stop" placeholder="Stop (optional)" />
+      <PlaceInput value={from} onChange={setFrom} allowCreate={false} online={false} dot="pickup" placeholder="From" />
+      <PlaceInput value={stop} onChange={setStop} allowCreate={false} online={false} dot="stop" placeholder="Stop (optional)" />
       {stop && (
         <select value={brk} onChange={(e) => setBrk(Number(e.target.value))} className={inputCls} aria-label="Break minutes">
           {[0, 10, 15, 30, 60].map((b) => <option key={b} value={b}>{b ? `${b} min break` : "No break"}</option>)}
         </select>
       )}
-      <PlaceInput value={to} onChange={setTo} allowCreate={false} dot="drop" placeholder="To (any city)" />
+      <PlaceInput value={to} onChange={setTo} allowCreate={false} online={false} dot="drop" placeholder="To (any city)" />
       <div className="grid grid-cols-2 gap-2">
         <select value={cat} onChange={(e) => setCat(e.target.value)} className={inputCls} aria-label="Car type">
           <option value="">Any car</option>

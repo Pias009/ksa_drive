@@ -5,7 +5,8 @@ import { haversineKm } from "@/lib/geo";
 import { searchPlaces } from "@/lib/places";
 import { citiesServing } from "@/lib/zones";
 
-// GET /api/places?q=olaya&city=<cityId>[&exclude=district][&near=lat,lng] → autocomplete
+// GET /api/places?q=olaya&city=<cityId>[&exclude=district][&near=lat,lng][&online=1] → autocomplete
+//   online=1 also searches OpenStreetMap for places we haven't stored yet (picked ones are saved via importPlace)
 // GET /api/places?lat=24.7&lng=46.6&city=<cityId> → nearest stored place (one-time location, no tracking)
 export async function GET(request: NextRequest) {
   const user = await getUser();
@@ -48,6 +49,10 @@ export async function GET(request: NextRequest) {
 
   const [nl, ng] = (sp.get("near") ?? "").split(",").map(Number);
   const near = Number.isFinite(nl) && Number.isFinite(ng) && sp.has("near") ? { lat: nl, lng: ng } : null;
-  const results = await searchPlaces(sp.get("q") ?? "", city, Math.min(20, Number(sp.get("limit")) || 8), { exclude: sp.get("exclude"), near });
+  const results = await searchPlaces(sp.get("q") ?? "", city, Math.min(20, Number(sp.get("limit")) || 8), {
+    exclude: sp.get("exclude"),
+    near,
+    online: sp.get("online") === "1",
+  });
   return NextResponse.json({ results });
 }

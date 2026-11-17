@@ -1,17 +1,39 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
-import { addPlace } from "@/lib/actions/places";
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { addPlace, importPlace } from "@/lib/actions/places";
 import { inputCls } from "@/components/ui";
+import { Spinner } from "@/components/forms";
 import { cn } from "@/lib/utils";
 import { Icon } from "@/components/icons";
+import { highlightRanges } from "@/lib/place-search";
 
 export type PlaceValue = { id: string; nameEn: string; nameAr?: string | null; kind?: string; cityId?: string; cityName?: string; status?: string; lat?: number; lng?: number };
+/** a search result: may be an OpenStreetMap place not saved yet (`ref`) */
+type Result = PlaceValue & { area?: string | null; ref?: string };
 
-// icon per place type in the search results (SVG icons, not emoji)
+// icon and label per place type in the search results (SVG icons, not emoji)
 const KIND_ICON: Record<string, string> = {
-  airport: "plane", mall: "building", university: "building", hospital: "plus", station: "train", district: "pin", landmark: "star", custom: "pin",
+  airport: "plane", mall: "building", university: "building", hospital: "plus", station: "train", district: "pin", street: "road", landmark: "star", custom: "pin",
 };
+const KIND_LABEL: Record<string, string> = {
+  airport: "Airport", mall: "Shopping", university: "University", hospital: "Hospital", station: "Station", district: "Area", street: "Street", landmark: "Place", custom: "Place",
+};
+
+/** Name with the typed letters in bold, like every good search box. */
+function Highlight({ text, query }: { text: string; query: string }) {
+  const ranges = highlightRanges(text, query);
+  if (!ranges.length) return <>{text}</>;
+  const parts: ReactNode[] = [];
+  let at = 0;
+  ranges.forEach(([s, e], i) => {
+    if (s > at) parts.push(<Fragment key={`t${i}`}>{text.slice(at, s)}</Fragment>);
+    parts.push(<b key={`b${i}`} className="font-semibold text-ink">{text.slice(s, e)}</b>);
+    at = e;
+  });
+  if (at < text.length) parts.push(<Fragment key="end">{text.slice(at)}</Fragment>);
+  return <>{parts}</>;
+}
 
 /**
  * Place autocomplete backed by the database. If the place isn't found,
@@ -29,6 +51,7 @@ export function PlaceInput({
   exclude,
   near,
   emptyHint,
+  online = true,
 }: {
   value: PlaceValue | null;
   onChange: (p: PlaceValue | null) => void;
@@ -44,16 +67,21 @@ export function PlaceInput({
   near?: { lat: number; lng: number } | null;
   /** shown under the results when nothing fits, e.g. "drop a pin" */
   emptyHint?: string;
+  /** also find places we haven't stored yet on OpenStreetMap (saved at their real spot when picked) */
+  online?: boolean;
 }) {
   const [q, setQ] = useState(value?.nameEn ?? "");
   const [open, setOpen] = useState(false);
-  const [results, setResults] = useState<PlaceValue[]>([]);
+  const [results, setResults] = useState<Result[]>([]);
+  const [searched, setSearched] = useState(""); // query the shown results belong to
+  const [saving, setSaving] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
   const [area, setArea] = useState<PlaceValue | null>(null);
   const [error, setError] = useState("");
   const [active, setActive] = useState(0);
   const boxRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const listId = useId();
 
   useEffect(() => {
@@ -72,18 +100,27 @@ export function PlaceInput({
         if (cityId) qs.set("city", cityId);
         if (exclude) qs.set("exclude", exclude);
         if (nearKey) qs.set("near", nearKey);
+        if (online && q.trim().length >= 3) qs.set("online", "1");
         const res = await fetch(`/api/places?${qs}`, { signal: ctrl.signal });
         const data = await res.json();
         setResults(data.results ?? []);
+        setSearched(q);
         setActive(0);
-      } catch {}
-      setLoading(false);
-    }, 180);
+        setLoading(false);
+      } catch (e) {
+        if ((e as Error).name !== "AbortError") setLoading(false);
+      }
+    }, q.trim().length >= 3 ? 250 : 150);
     return () => {
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [q, open, cityId, exclude, nearKey]);
+  }, [q, open, cityId, exclude, nearKey, online]);
+
+  // keep the row picked with the arrow keys in view
+  useEffect(() => {
+    listRef.current?.querySelector<HTMLElement>(`[data-i="${active}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [active]);
 
   useEffect(() => {
     function onDoc(e: MouseEvent) {
@@ -93,11 +130,23 @@ export function PlaceInput({
     return () => document.removeEventListener("mousedown", onDoc);
   }, []);
 
-  function pick(p: PlaceValue) {
+  function done(p: PlaceValue) {
     onChange(p);
     setQ(p.nameEn);
     setOpen(false);
     setCreating(false);
+    setError("");
+  }
+
+  async function pick(r: Result) {
+    if (!r.ref) return done(r);
+    // found on the map, not stored yet: save it at its real spot first
+    setSaving(r.id);
+    setError("");
+    const res = await importPlace(r.ref);
+    setSaving(null);
+    if (res.error || !res.place) return setError(res.error ?? "Could not use this place.");
+    done(res.place);
   }
 
   async function create() {
@@ -105,12 +154,14 @@ export function PlaceInput({
     setError("");
     const res = await addPlace(q, area.id);
     if (res.error || !res.place) return setError(res.error ?? "Could not save.");
-    pick(res.place);
+    done(res.place);
     setArea(null);
   }
 
-  const exact = results.some((r) => r.nameEn.toLowerCase() === q.trim().toLowerCase());
-  const showCreate = allowCreate && q.trim().length >= 3 && !exact && !loading;
+  const term = q.trim();
+  const exact = results.some((r) => r.nameEn.toLowerCase() === term.toLowerCase());
+  const showCreate = allowCreate && term.length >= 3 && !exact && !loading;
+  const stale = loading && searched !== q;
 
   return (
     <div ref={boxRef} className="relative">
@@ -148,7 +199,7 @@ export function PlaceInput({
             } else if (e.key === "ArrowUp") {
               e.preventDefault();
               setActive((a) => Math.max(a - 1, 0));
-            } else if (e.key === "Enter" && results[active]) {
+            } else if (e.key === "Enter" && results[active] && !saving) {
               e.preventDefault();
               pick(results[active]);
             } else if (e.key === "Escape") setOpen(false);
@@ -156,6 +207,11 @@ export function PlaceInput({
           placeholder={placeholder}
           className={cn(inputCls, dot && "pl-9", value && "border-brand-300 bg-brand-50/40 font-medium")}
         />
+        {!value && loading && term.length > 0 && (
+          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true">
+            <Spinner />
+          </span>
+        )}
         {value && (
           <button
             type="button"
@@ -173,31 +229,74 @@ export function PlaceInput({
       </div>
 
       {open && (
-        <div id={listId} role="listbox" className="absolute z-30 mt-1.5 max-h-80 w-full overflow-auto rounded-xl bg-white p-1.5 shadow-xl ring-1 ring-line">
-          {loading && results.length === 0 && <p className="px-3 py-2 text-sm text-muted">Searching…</p>}
-          {results.map((r, i) => (
-            <button
-              type="button"
-              role="option"
-              aria-selected={i === active}
-              key={r.id}
-              onMouseEnter={() => setActive(i)}
-              onClick={() => pick(r)}
-              className={cn("flex w-full items-start gap-3 rounded-lg px-3 py-2 text-left", i === active && "bg-brand-50")}
-            >
-              <Icon name={KIND_ICON[r.kind ?? "landmark"] ?? "pin"} size={18} className="mt-0.5 shrink-0 text-brand-500" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium text-ink">{r.nameEn}</span>
-                <span className="block truncate text-xs text-muted">
-                  {r.nameAr ? `${r.nameAr} · ` : ""}
-                  {r.cityName}
-                  {r.status === "PENDING" ? " · new" : ""}
-                </span>
-              </span>
-            </button>
-          ))}
-          {!loading && results.length === 0 && q.trim().length < 3 && <p className="px-3 py-2 text-sm text-muted">Type at least 3 letters…</p>}
-          {!loading && results.length === 0 && q.trim().length >= 3 && !allowCreate && <p className="px-3 py-2 text-sm text-muted">No place matches “{q.trim()}”.</p>}
+        <div
+          id={listId}
+          ref={listRef}
+          role="listbox"
+          aria-busy={loading}
+          className="absolute z-30 mt-1.5 max-h-96 w-full overflow-auto overscroll-contain rounded-xl bg-white p-1.5 shadow-xl ring-1 ring-line"
+        >
+          {loading && results.length === 0 && (
+            <div className="space-y-1 p-1" aria-label="Searching">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="flex items-center gap-3 rounded-lg px-2 py-2">
+                  <span className="size-8 shrink-0 animate-pulse rounded-full bg-stone-100" />
+                  <span className="flex-1 space-y-1.5">
+                    <span className="block h-3 w-2/3 animate-pulse rounded bg-stone-100" />
+                    <span className="block h-2.5 w-1/3 animate-pulse rounded bg-stone-100" />
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className={cn("transition-opacity", stale && results.length > 0 && "opacity-60")}>
+            {results.map((r, i) => {
+              const sub = [KIND_LABEL[r.kind ?? ""] ?? "Place", r.area, r.cityName].filter(Boolean);
+              const ar = r.nameAr && r.nameAr !== r.nameEn ? r.nameAr : null;
+              return (
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={i === active}
+                  data-i={i}
+                  key={r.id}
+                  disabled={saving !== null}
+                  onMouseEnter={() => setActive(i)}
+                  onClick={() => pick(r)}
+                  className={cn("flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left disabled:cursor-wait", i === active && "bg-brand-50")}
+                >
+                  <span className={cn("grid size-8 shrink-0 place-items-center rounded-full", i === active ? "bg-white text-brand-600" : "bg-stone-100 text-stone-600")}>
+                    {saving === r.id ? <Spinner /> : <Icon name={KIND_ICON[r.kind ?? "landmark"] ?? "pin"} size={16} />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-baseline gap-2">
+                      <span className="truncate text-sm text-stone-700">
+                        <Highlight text={r.nameEn} query={term} />
+                      </span>
+                      {ar && (
+                        <span dir="rtl" lang="ar" className="ml-auto max-w-[45%] shrink-0 truncate text-xs text-muted">
+                          {ar}
+                        </span>
+                      )}
+                    </span>
+                    <span className="block truncate text-xs text-muted">
+                      {sub.join(" · ")}
+                      {r.status === "PENDING" ? " · new" : ""}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          {error && !creating && <p className="px-3 py-2 text-xs text-rose-600">{error}</p>}
+          {!loading && results.length === 0 && term.length > 0 && term.length < 3 && <p className="px-3 py-2 text-sm text-muted">Keep typing…</p>}
+          {!loading && results.length === 0 && term.length === 0 && <p className="px-3 py-2 text-sm text-muted">Type a place name, in English or Arabic.</p>}
+          {!loading && results.length === 0 && term.length >= 3 && !allowCreate && (
+            <div className="px-3 py-3 text-sm">
+              <p className="font-medium text-ink">No place found for “{term}”</p>
+              <p className="mt-0.5 text-xs text-muted">Check the spelling, or try the mall, hospital or landmark next to it.</p>
+            </div>
+          )}
           {emptyHint && !loading && <p className="px-3 py-2 text-xs text-muted">{emptyHint}</p>}
           {showCreate && !creating && (
             <button type="button" onClick={() => setCreating(true)} className="mt-1 flex w-full items-center gap-2 rounded-lg border border-dashed border-brand-200 px-3 py-2 text-left text-sm text-brand-700 hover:bg-brand-50">
@@ -209,7 +308,7 @@ export function PlaceInput({
               <p className="text-xs text-brand-800">
                 Which area or landmark is <b>{q.trim()}</b> in or next to? We use it for distance and fare.
               </p>
-              <PlaceInput value={area} onChange={setArea} cityId={cityId} allowCreate={false} placeholder="e.g. Olaya, Al Malqa…" ariaLabel="Area" />
+              <PlaceInput value={area} onChange={setArea} cityId={cityId} allowCreate={false} online={false} placeholder="e.g. Olaya, Al Malqa…" ariaLabel="Area" />
               {error && <p className="text-xs text-rose-600">{error}</p>}
               <div className="flex gap-2">
                 <button type="button" onClick={create} className="h-9 rounded-lg bg-brand-600 px-3 text-sm font-medium text-white hover:bg-brand-700">

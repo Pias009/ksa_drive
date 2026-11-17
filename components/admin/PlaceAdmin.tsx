@@ -58,7 +58,7 @@ export function PlaceRowActions({ place, cities }: { place: P; cities: City[] })
       {mode === "merge" && (
         <div className="space-y-2 rounded-xl bg-cream p-3">
           <p className="text-xs text-muted">Merge <b>{place.nameEn}</b> into (rides, routes and usage move over):</p>
-          <PlaceInput value={target} onChange={setTarget} cityId={place.cityId} allowCreate={false} placeholder="Main place" />
+          <PlaceInput value={target} onChange={setTarget} cityId={place.cityId} allowCreate={false} online={false} placeholder="Main place" />
           {target && <ActionButton action={mergePlace.bind(null, place.id, target.id)} variant="primary" confirm={`Merge into ${target.nameEn}?`}>Merge</ActionButton>}
         </div>
       )}

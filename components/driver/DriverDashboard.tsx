@@ -136,7 +136,7 @@ export function DriverDashboard({ name, cityId, initialArea, routes, car }: { na
               <p className="font-semibold">{changing ? "Where are you now?" : `You're offline, ${name}`}</p>
               <p className="text-sm text-muted">Go active so the team can assign you rides. Best-rated active chauffeurs get priority.</p>
             </div>
-            <PlaceInput value={area} onChange={setArea} cityId={cityId} allowCreate={false} placeholder="Your current area, e.g. Olaya" dot="pickup" />
+            <PlaceInput value={area} onChange={setArea} cityId={cityId} allowCreate={false} online={false} placeholder="Your current area, e.g. Olaya" dot="pickup" />
             <div className="grid gap-2 sm:flex sm:flex-wrap">
               <button disabled={pending || !area} onClick={() => online(area)} className={btn("primary", "lg")}>
                 {pending ? <Spinner /> : "●"} {changing ? "Update area" : "Go active"}
