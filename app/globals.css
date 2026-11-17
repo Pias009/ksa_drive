@@ -47,8 +47,11 @@ body {
   overscroll-behavior-y: none;
 }
 
-/* Mobile ergonomics */
-button, a, summary, [role="button"] { touch-action: manipulation; }
+/* Mobile ergonomics. In a layer so utilities like `touch-none` (drag handles, sliders) can override it:
+   unlayered CSS beats every Tailwind utility. */
+@layer base {
+  button, a, summary, [role="button"] { touch-action: manipulation; }
+}
 /* iOS zooms into any field under 16px; keep form text at 16px on phones. */
 @media (max-width: 639px) {
   input, select, textarea { font-size: 16px !important; }

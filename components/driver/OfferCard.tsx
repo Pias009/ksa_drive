@@ -224,23 +224,47 @@ export function StopList({ stops }: { stops: { name: string; sub?: string | null
 export function SlideToAccept({ label, pending, onAccept }: { label: string; pending: boolean; onAccept: () => Promise<unknown> | void }) {
   const track = useRef<HTMLDivElement>(null);
   const [x, setX] = useState(0);
-  const [drag, setDrag] = useState<{ from: number; max: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
+  // Live drag values in refs: pointer events can arrive faster than React re-renders, and stale state
+  // used to drop the first moves or misjudge the release point.
+  const drag = useRef<{ id: number; from: number; max: number } | null>(null);
+  const xRef = useRef(0);
+  const firing = useRef(false);
   const PAD = 4;
   const HANDLE = 56;
-  const progress = drag ? Math.min(1, x / Math.max(1, drag.max)) : x > 0 ? 1 : 0;
+  const max = () => Math.max(1, (track.current?.clientWidth ?? 0) - HANDLE - PAD * 2);
+  const progress = Math.min(1, x / max());
+
+  const moveTo = (v: number) => {
+    xRef.current = v;
+    setX(v);
+  };
 
   async function fire() {
-    if (pending) return;
+    if (pending || firing.current) return;
+    firing.current = true;
     play("tap");
     try {
       await onAccept();
     } finally {
-      setX(0); // back to the start if we're still on the page (e.g. it failed)
+      firing.current = false;
+      moveTo(0); // back to the start if we're still on the page (e.g. it failed)
     }
   }
 
+  function end(e: React.PointerEvent, cancelled: boolean) {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    drag.current = null;
+    setDragging(false);
+    if (!cancelled && xRef.current >= d.max * 0.85) {
+      moveTo(d.max);
+      fire();
+    } else moveTo(0);
+  }
+
   return (
-    <div ref={track} className="relative h-16 select-none overflow-hidden rounded-full bg-stone-100 ring-1 ring-black/5">
+    <div ref={track} className="relative h-16 touch-none select-none overflow-hidden rounded-full bg-stone-100 ring-1 ring-black/5" style={{ touchAction: "none" }}>
       <div className="absolute inset-y-0 left-0 rounded-full bg-emerald-500/15" style={{ width: x + HANDLE + PAD * 2 }} aria-hidden="true" />
       <span className="pointer-events-none absolute inset-0 grid place-items-center pl-12 text-lg font-semibold tabular-nums" style={{ opacity: 1 - progress * 0.8 }}>
         {label}
@@ -250,25 +274,21 @@ export function SlideToAccept({ label, pending, onAccept }: { label: string; pen
         aria-label={`Slide to accept ride for ${label}. Or press Enter.`}
         disabled={pending}
         onPointerDown={(e) => {
-          const t = track.current;
-          if (!t || pending) return;
+          if (pending || firing.current || (e.pointerType === "mouse" && e.button !== 0)) return;
+          e.preventDefault(); // no text selection / native drag while sliding
           e.currentTarget.setPointerCapture(e.pointerId);
-          setDrag({ from: e.clientX - x, max: t.clientWidth - HANDLE - PAD * 2 });
+          drag.current = { id: e.pointerId, from: e.clientX - xRef.current, max: max() };
+          setDragging(true);
         }}
-        onPointerMove={(e) => drag && setX(Math.min(drag.max, Math.max(0, e.clientX - drag.from)))}
-        onPointerUp={() => {
-          if (!drag) return;
-          const done = x >= drag.max * 0.85;
-          setDrag(null);
-          if (done) {
-            setX(drag.max);
-            fire();
-          } else setX(0);
+        onPointerMove={(e) => {
+          const d = drag.current;
+          if (!d || d.id !== e.pointerId) return;
+          moveTo(Math.min(d.max, Math.max(0, e.clientX - d.from)));
         }}
-        onPointerCancel={() => {
-          setDrag(null);
-          setX(0);
-        }}
+        onPointerUp={(e) => end(e, false)}
+        onPointerCancel={(e) => end(e, true)}
+        onLostPointerCapture={(e) => end(e, false)}
+        onContextMenu={(e) => e.preventDefault()} // long-press menu on Android would cancel the drag
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
@@ -276,10 +296,10 @@ export function SlideToAccept({ label, pending, onAccept }: { label: string; pen
           }
         }}
         className={cn(
-          "absolute top-1 grid size-14 touch-none place-items-center rounded-full bg-emerald-500 text-white shadow-md outline-none focus-visible:ring-4 focus-visible:ring-emerald-300",
-          !drag && "transition-[left] duration-200 ease-out",
+          "absolute top-1 grid size-14 cursor-grab touch-none place-items-center rounded-full bg-emerald-500 text-white shadow-md outline-none active:cursor-grabbing focus-visible:ring-4 focus-visible:ring-emerald-300",
+          !dragging && "transition-[left] duration-200 ease-out",
         )}
-        style={{ left: PAD + x }}
+        style={{ left: PAD + x, touchAction: "none" }}
       >
         {pending ? <Spinner /> : <Icon name="chevronRight" size={26} />}
       </button>
