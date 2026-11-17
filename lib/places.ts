@@ -1,9 +1,10 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { haversineKm, normalizePlaceName } from "@/lib/geo";
-import { searchOnline, verifyRef } from "@/lib/geocoder";
-import { matchScore, normText } from "@/lib/place-search";
-import { citiesServing } from "@/lib/zones";
+import { resolveShortLink, searchOnline, sign, verifyRef } from "@/lib/geocoder";
+import { hasArabic, matchScore, normText, parseQuery } from "@/lib/place-search";
+import { describeSpot } from "@/lib/spot";
+import { activeZones, citiesServing, inZone } from "@/lib/zones";
 
 export type PlaceOption = {
   id: string;
@@ -36,7 +37,16 @@ export async function searchPlaces(
   limit = 8,
   opts: { exclude?: string | null; near?: Pt | null; online?: boolean } = {},
 ): Promise<PlaceOption[]> {
-  const term = q.trim().slice(0, 80);
+  // Pasted text is cleaned first: our pin label, a Google Maps address, coordinates or a maps link.
+  const parsed = parseQuery(q);
+  let coords = parsed.coords;
+  if (!coords && parsed.shortLink && opts.online) {
+    const full = await resolveShortLink(parsed.shortLink);
+    coords = full ? parseQuery(full).coords : null;
+  }
+  if (coords) return atPoint(coords, cityId, limit, opts.exclude, parsed.text || null);
+
+  const term = parsed.text;
   const near = opts.near ?? null;
   const where = {
     city: { enabled: true }, // switched-off cities disappear from search
@@ -50,47 +60,82 @@ export async function searchPlaces(
     return list.map(toOption);
   }
 
+  // best match over the main name and the other names found in pasted text, counted lower:
+  // name + area 0.95, its Arabic name 0.9, a second part (landmark, district) 0.7
+  const weight = (a: string) => (a.startsWith(term) ? 0.95 : hasArabic(a) && !hasArabic(term) ? 0.9 : 0.7);
+  const score = (p: Parameters<typeof matchScore>[1]) => Math.max(matchScore(term, p), ...parsed.alts.map((a) => Math.round(matchScore(a, p) * weight(a))));
+
+  // OpenStreetMap: the name (+ area when pasted with one) and a landmark from pasted text, at most 2 lookups
+  const onlineQueries = opts.online && term.length >= 3 ? [...new Set([parsed.alts.find((a) => a.startsWith(term)) ?? term, parsed.alts.find((a) => !a.startsWith(term) && !hasArabic(a))].filter((x): x is string => Boolean(x)))] : [];
+  const online = Promise.all(onlineQueries.map((oq) => searchOnline(oq, { cityId, near, realOnly: opts.exclude === "district" })));
+
   // A few hundred places per city: score them all in memory (word order, Arabic, typos), not a plain "contains".
-  const online = opts.online && term.length >= 3 ? searchOnline(term, { cityId, near, realOnly: opts.exclude === "district" }) : Promise.resolve([]);
   const all = await db.place.findMany({ where, include: { city: true }, take: 3000 });
 
   const scored = all
     .map((p) => {
-      const m = matchScore(term, { nameEn: p.nameEn, nameAr: p.nameAr, kind: p.kind, cityName: p.city.nameEn });
+      const m = score({ nameEn: p.nameEn, nameAr: p.nameAr, kind: p.kind, cityName: p.city.nameEn });
       if (m < 30) return null;
       const popular = Math.min(6, Math.log2(1 + p.usageCount) * 1.5);
       const dist = near ? Math.min(15, haversineKm(near, p) * 0.5) : 0;
-      return { p: toOption(p), s: m + popular + (KIND_BOOST[p.kind] ?? 0) - dist, m };
+      return { p: toOption(p) as PlaceOption, s: m + popular + (KIND_BOOST[p.kind] ?? 0) - dist, m };
     })
     .filter((x) => x !== null);
 
   // OpenStreetMap results slot in after strong name matches from our own list, ahead of weak ones.
-  for (const o of await online) {
-    const nn = normText(o.nameEn);
-    const dup = scored.some(({ p }) => {
-      const pn = normText(p.nameEn);
-      const pa = p.nameAr ? normText(p.nameAr) : "";
-      const sameName = pn === nn || pa === nn || (nn.length >= 5 && (pn.includes(nn) || nn.includes(pn) || (pa && (pa.includes(nn) || nn.includes(pa)))));
-      return sameName && haversineKm(p, o) < 1.5;
-    });
-    if (dup) continue;
-    // Same name match as a stored place → listed just below it. Photon may also match on other names
-    // (alt/old names) that we can't see: keep its top hits, low in the list.
-    const m = matchScore(term, o);
-    if (m < 30 && o.rank > 1) continue;
-    // Capped at 80 so a stored place whose name starts with / equals the words always stays on top.
-    const base = m >= 30 ? Math.min(m, 80) - 5 + Math.max(0, 4 - o.rank) : 35 - o.rank;
-    scored.push({
-      p: { id: `osm:${o.lat.toFixed(5)},${o.lng.toFixed(5)}`, nameEn: o.nameEn, nameAr: o.nameAr, kind: o.kind, cityId: o.cityId, cityName: o.cityName, status: "NEW", lat: o.lat, lng: o.lng, area: o.area, ref: o.ref },
-      s: base + (KIND_BOOST[o.kind] ?? 0) - (near ? Math.min(15, haversineKm(near, o) * 0.5) : 0),
-      m,
-    });
+  const lists = await online;
+  for (const [qi, list] of lists.entries()) {
+    for (const o of list) {
+      const nn = normText(o.nameEn);
+      const dup = scored.some(({ p }) => {
+        const pn = normText(p.nameEn);
+        const pa = p.nameAr ? normText(p.nameAr) : "";
+        const sameName = pn === nn || pa === nn || (nn.length >= 5 && (pn.includes(nn) || nn.includes(pn) || (pa && (pa.includes(nn) || nn.includes(pa)))));
+        return sameName && haversineKm(p, o) < 1.5;
+      });
+      if (dup) continue;
+      // a long road comes back in many pieces: one per neighbourhood, at most 3
+      const same = scored.filter(({ p }) => p.ref && normText(p.nameEn) === nn);
+      if (same.length >= 3 || same.some(({ p }) => p.area === o.area || haversineKm(p, o) < 0.4)) continue;
+      // Same name match as a stored place → listed just below it. Photon may also match on other names
+      // (alt/old names) that we can't see: keep its top hits, low in the list.
+      const m = score(o);
+      const rank = o.rank + qi * 2; // the landmark lookup counts a little lower
+      if (m < 30 && rank > 1) continue;
+      // Capped at 80 so a stored place whose name starts with / equals the words always stays on top.
+      const base = m >= 30 ? Math.min(m, 80) - 5 + Math.max(0, 4 - rank) : 35 - rank;
+      scored.push({
+        p: { id: `osm:${o.lat.toFixed(5)},${o.lng.toFixed(5)}`, nameEn: o.nameEn, nameAr: o.nameAr, kind: o.kind, cityId: o.cityId, cityName: o.cityName, status: "NEW", lat: o.lat, lng: o.lng, area: o.area, ref: o.ref },
+        s: base + (KIND_BOOST[o.kind] ?? 0) - (near ? Math.min(15, haversineKm(near, o) * 0.5) : 0),
+        m,
+      });
+    }
   }
 
   return scored
     .sort((a, b) => b.s - a.s)
     .slice(0, limit)
     .map((x) => x.p);
+}
+
+/**
+ * Coordinates or a maps link were pasted: offer that exact spot first (named by its road and landmark,
+ * saved at that point when picked), then our saved places around it.
+ */
+async function atPoint(p: Pt, cityId: string | null | undefined, limit: number, exclude?: string | null, title?: string | null): Promise<PlaceOption[]> {
+  const [spot, zones, around] = await Promise.all([
+    describeSpot(p),
+    activeZones(cityId),
+    searchPlaces("", cityId, Math.max(1, limit - 1), { exclude, near: p }),
+  ]);
+  const zone = zones.find((z) => inZone(p, z));
+  if (!zone) return []; // outside our service area: nothing to offer
+  // a name that came with the link ("Kingdom Centre") beats the road; otherwise road, then landmark
+  const name = title ?? spot.road ?? (spot.landmark ? `Near ${spot.landmark}` : "Pinned location");
+  const area = [title ? spot.road : null, !title && spot.road && spot.landmark ? `near ${spot.landmark}` : null, spot.area].filter(Boolean).join(" · ") || null;
+  const ref = sign({ n: name, ar: title ? null : spot.roadAr, a: area, k: "custom", c: zone.cityId, lat: p.lat, lng: p.lng, x: 1 });
+  const exact: PlaceOption = { id: `pt:${p.lat.toFixed(6)},${p.lng.toFixed(6)}`, nameEn: name, nameAr: title ? null : spot.roadAr, kind: "custom", cityId: zone.cityId, cityName: zone.city.nameEn, status: "NEW", lat: p.lat, lng: p.lng, area, ref };
+  return [exact, ...around.filter((a) => haversineKm(a, p) < 3)].slice(0, limit);
 }
 
 function toOption(p: { id: string; nameEn: string; nameAr: string | null; kind: string; cityId: string; status: string; lat: number; lng: number; city: { nameEn: string } }): PlaceOption {
@@ -108,12 +153,14 @@ export async function importOnlinePlace(ref: string, userId: string) {
   if (!(await citiesServing(b)).includes(b.c)) throw new Error(`${b.n} is outside our service area.`);
 
   const nameEn = b.n.replace(/\s+/g, " ").slice(0, 80);
-  const tries = [nameEn, b.a ? `${nameEn} (${b.a})`.slice(0, 80) : null].filter((x): x is string => Boolean(x));
+  // an exact pasted point keeps its spot: only reuse a saved place right there, else add the area / coordinates
+  const sameSpotKm = b.x ? 0.05 : 1.5;
+  const tries = [nameEn, b.a ? `${nameEn} (${b.a})`.slice(0, 80) : null, b.x ? `${nameEn} ${b.lat.toFixed(4)},${b.lng.toFixed(4)}`.slice(0, 80) : null].filter((x): x is string => Boolean(x));
   for (const name of tries) {
     const normalizedName = normalizePlaceName(name);
     const existing = await db.place.findUnique({ where: { normalizedName_cityId: { normalizedName, cityId: b.c } } });
     if (existing) {
-      if (haversineKm(existing, b) < 1.5) return existing;
+      if (haversineKm(existing, b) < sameSpotKm) return existing;
       continue; // same name, other place: save it with its area in the name
     }
     return db.place.create({

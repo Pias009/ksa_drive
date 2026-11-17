@@ -199,20 +199,24 @@ export function ArrivalLine({ arrival }: { arrival: Offer["arrival"] }) {
 }
 
 /** Pickup → stops → drop with a thin line between the dots. */
-export function StopList({ stops }: { stops: { name: string; sub?: string | null; nameAr?: string | null; breakMinutes?: number }[] }) {
+export function StopList({ stops }: { stops: { name: string; sub?: string | null; nameAr?: string | null; breakMinutes?: number; spot?: { name: string; sub: string | null } | null }[] }) {
   return (
     <ol className="relative space-y-4">
       {stops.length > 1 && <span className="absolute bottom-4 left-[5px] top-2 w-0.5 bg-black/15" aria-hidden="true" />}
-      {stops.map((s, i) => (
+      {stops.map((st, i) => {
+        // pinned pickup / drop-off: road and landmark instead of the saved place name
+        const s = st.spot ? { ...st, name: st.spot.name, sub: st.spot.sub, nameAr: null } : st;
+        return (
         <li key={i} className="relative flex gap-3">
           <span className={cn("relative z-10 mt-1.5 size-3 shrink-0 rounded-full ring-4 ring-white", i === 0 ? "bg-black" : "border-2 border-black bg-white")} />
           <div className="min-w-0">
             <p className="font-semibold leading-snug">{s.name}</p>
-            {(s.sub ?? s.nameAr) && <p className="truncate text-sm text-black/50">{s.sub ?? s.nameAr}</p>}
+            {(s.sub ?? s.nameAr) && <p className="line-clamp-2 text-sm text-black/50">{s.sub ?? s.nameAr}</p>}
             {!!s.breakMinutes && <p className="text-xs font-medium text-amber-700">{s.breakMinutes} min break</p>}
           </div>
         </li>
-      ))}
+        );
+      })}
     </ol>
   );
 }

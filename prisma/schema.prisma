@@ -384,6 +384,7 @@ model Ride {
   pickupLng       Float?
   dropLat         Float? // exact drop-off the passenger pinned (on the nearest road); null = the destination place
   dropLng         Float?
+  dropNote        String? // road · landmark · area of the drop-off pin, for the chauffeur
   arrivalMode     String? // FLIGHT | TRAIN | BUS | BOAT: passenger is arriving by this, pick them up there
   arrivalRef      String? // flight / train / bus / ferry number, e.g. "SV 1022"
   arrivalAt       DateTime? // scheduled arrival time

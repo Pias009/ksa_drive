@@ -16,6 +16,7 @@ import { createRide } from "@/lib/actions/ride";
 import { BREAK_OPTIONS } from "@/lib/constants";
 import type { FareQuote } from "@/lib/fare";
 import { getCurrentSpot, locationAllowed } from "@/lib/current-location";
+import { fetchSpot, pointKey, spotText, type SpotAbout } from "@/lib/spot-text";
 import { cn, leadLabel, sar } from "@/lib/utils";
 
 export type TripType = "RIYADH_DISTRICT" | "STANDARD" | "HOURLY";
@@ -169,6 +170,32 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
   const lastDest = dests[dests.length - 1];
   const lastKey = lastDest?.key;
   const drop = useMemo(() => (tripType !== "HOURLY" && dropPin && lastKey === dropPin.key ? { lat: dropPin.lat, lng: dropPin.lng } : null), [tripType, dropPin, lastKey]);
+  // Road · landmark · area of the pinned pickup / drop-off, shown in their boxes instead of the nearest saved
+  // place (which can be far from the pin). Keyed by point; the pin picker hands it over, other pins
+  // (current location, a pin from the home page) are looked up once.
+  const [spots, setSpots] = useState<Record<string, SpotAbout | null>>({});
+  const pinKey = pin ? pointKey(pin) : null;
+  const dropKey = drop ? pointKey(drop) : null;
+  useEffect(() => {
+    const todo = [pin, drop].filter((p): p is { lat: number; lng: number } => p != null && !(pointKey(p) in spots));
+    if (!todo.length) return;
+    const ctrl = new AbortController();
+    for (const p of todo) {
+      fetchSpot(p, ctrl.signal).then((a) => {
+        if (!ctrl.signal.aborted) setSpots((s) => ({ ...s, [pointKey(p)]: a }));
+      });
+    }
+    return () => ctrl.abort();
+    // re-run only when a pin moves
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pinKey, dropKey]);
+  const lastPlace = dests[dests.length - 1]?.place ?? null;
+  const pickupSpot = pinKey ? spotText(spots[pinKey], pickup?.nameEn) : null;
+  const dropSpot = dropKey ? spotText(spots[dropKey], lastPlace?.nameEn) : null;
+  // what the boxes, the map and the review show for pickup / drop-off
+  const pickupName = pickupSpot?.title ?? pickup?.nameEn;
+  const dropName = dropSpot?.title ?? lastPlace?.nameEn;
+  const pickupShown = pickup && pickupSpot ? { ...pickup, nameEn: pickupSpot.title } : pickup;
   // Passengers don't pick seats; the car type (Economy / Business / SUV) sets the size.
   const seats = 1;
   // Economy / Business / SUV are offered; default to the first (Economy).
@@ -274,17 +301,18 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
     setDest(empty >= 0 ? empty : dests.length - 1, { place: p });
   }
 
-  const mapPoints: MapPoint[] = useMemo(() => {
+  // (the React Compiler memoizes this)
+  const mapPoints: MapPoint[] = (() => {
     const pts: MapPoint[] = [];
     const pk = pin ?? (pickup?.lat != null ? { lat: pickup.lat, lng: pickup.lng! } : null);
-    if (pk) pts.push({ ...pk, kind: "pickup", label: pickup?.nameEn ?? "Pickup" });
+    if (pk) pts.push({ ...pk, kind: "pickup", label: pickupName ?? "Pickup" });
     if (!isHourly) dests.forEach((d, i) => {
       const lastOne = i === dests.length - 1;
-      if (lastOne && drop) pts.push({ ...drop, kind: "drop", label: d.place?.nameEn ?? "Drop-off" });
+      if (lastOne && drop) pts.push({ ...drop, kind: "drop", label: dropName ?? "Drop-off" });
       else if (d.place?.lat != null) pts.push({ lat: d.place.lat, lng: d.place.lng!, kind: lastOne ? "drop" : "stop", label: d.place.nameEn });
     });
     return pts;
-  }, [pickup, dests, pin, drop, isHourly]);
+  })();
 
   const fail = (m: string) => {
     setError(m);
@@ -304,7 +332,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
       icon: "car",
       body: (
         <span className="block space-y-0.5">
-          <span className="block truncate">{isHourly ? `${pickup?.nameEn} · ${hours} hours with your chauffeur` : `${pickup?.nameEn} → ${dests[dests.length - 1]?.place?.nameEn}`}</span>
+          <span className="block truncate">{isHourly ? `${pickupName} · ${hours} hours with your chauffeur` : `${pickupName} → ${dropName}`}</span>
           <span className="block">Pickup {whenText} · {cfg.categories.find((c) => c.id === categoryId)?.name ?? "Any car"} · cash</span>
           {flight && <span className="block">Flight {flight} · your chauffeur meets you at arrivals</span>}
           <span className="block pt-1 text-xs opacity-80">Our team will assign the best-rated chauffeur and notify you.</span>
@@ -387,9 +415,9 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
 
           <div className="space-y-2.5">
             {isDistrict ? (
-              <PlaceInput value={pickup} onChange={setPickup} cityId={cfg.riyadhCityId} exclude="district" near={pin} allowCreate={false} dot="pickup" placeholder="Pickup: mall, centre, place…" ariaLabel="Pickup" emptyHint="Can't find it? Drop a pin on the map below." />
+              <PlaceInput value={pickupShown} onChange={setPickup} cityId={cfg.riyadhCityId} exclude="district" near={pin} allowCreate={false} dot="pickup" placeholder="Pickup: mall, centre, place…" ariaLabel="Pickup" emptyHint="Can't find it? Drop a pin on the map below." />
             ) : (
-              <PlaceInput value={pickup} onChange={setPickup} cityId={cfg.cityId} dot="pickup" placeholder="Pickup" ariaLabel="Pickup" />
+              <PlaceInput value={pickupShown} onChange={setPickup} cityId={cfg.cityId} dot="pickup" placeholder="Pickup" ariaLabel="Pickup" />
             )}
             {!pinIsGps && (
               <button onClick={() => fillFromMyLocation(false)} disabled={locating} className="flex min-h-11 items-center gap-2 px-1 text-sm font-semibold text-[#0b6466] disabled:opacity-60">
@@ -399,7 +427,15 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
             {pin ? (
               <div className="flex min-h-11 items-center gap-2 rounded-xl bg-emerald-50 px-3 text-sm text-emerald-900 ring-1 ring-emerald-200">
                 <Icon name={pinIsGps ? "locate" : "pin"} size={16} className="shrink-0" />
-                <span className="min-w-0 flex-1 truncate">{pinIsGps ? "Your current location" : "Exact pin set"}{pickup ? ` · near ${pickup.nameEn}` : ""}</span>
+                <span className="min-w-0 flex-1 py-1.5">
+                  <span className="block truncate font-medium">
+                    {pinIsGps ? "Your current location" : "Exact pickup spot"}
+                    {pickupSpot?.ar && <span dir="rtl" lang="ar" className="ms-2 font-normal opacity-70">{pickupSpot.ar}</span>}
+                  </span>
+                  <span className="block truncate text-xs opacity-80">
+                    {pinKey && !(pinKey in spots) ? "Finding the road and landmarks…" : pickupSpot?.sub ?? (pickup ? `near ${pickup.nameEn}` : "")}
+                  </span>
+                </span>
                 <button onClick={() => setPinOpen(true)} className="h-9 rounded-lg px-2 font-medium underline-offset-2 hover:underline">Change</button>
                 <button onClick={() => { setPin(null); setPinIsGps(false); }} className="grid size-9 place-items-center rounded-lg hover:bg-emerald-100" aria-label="Remove pin"><Icon name="x" size={16} /></button>
               </div>
@@ -435,9 +471,9 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
                   <div className="flex items-center gap-2">
                     <div className="flex-1">
                       {isDistrict ? (
-                        <PlaceInput value={d.place} onChange={(p) => { setDest(i, { place: p }); if (last) setDropPin(null); }} cityId={cfg.riyadhCityId} exclude="district" near={nearPt} allowCreate={false} dot={last ? "drop" : "stop"} placeholder={last ? "Where to? Mall, centre, place…" : `Stop ${i + 1}`} ariaLabel={label} />
+                        <PlaceInput value={last && d.place && dropSpot ? { ...d.place, nameEn: dropSpot.title } : d.place} onChange={(p) => { setDest(i, { place: p }); if (last) setDropPin(null); }} cityId={cfg.riyadhCityId} exclude="district" near={nearPt} allowCreate={false} dot={last ? "drop" : "stop"} placeholder={last ? "Where to? Mall, centre, place…" : `Stop ${i + 1}`} ariaLabel={label} />
                       ) : (
-                        <PlaceInput value={d.place} onChange={(p) => { setDest(i, { place: p }); if (last) setDropPin(null); }} dot={last ? "drop" : "stop"} placeholder={last ? "Where to?" : `Stop ${i + 1}`} ariaLabel={label} autoFocus={i === 0 && Boolean(init.pin) && !d.place} />
+                        <PlaceInput value={last && d.place && dropSpot ? { ...d.place, nameEn: dropSpot.title } : d.place} onChange={(p) => { setDest(i, { place: p }); if (last) setDropPin(null); }} dot={last ? "drop" : "stop"} placeholder={last ? "Where to?" : `Stop ${i + 1}`} ariaLabel={label} autoFocus={i === 0 && Boolean(init.pin) && !d.place} />
                       )}
                     </div>
                     {dests.length > 1 && (
@@ -449,7 +485,15 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
                   {last && (drop ? (
                     <div className="mt-2 flex min-h-11 items-center gap-2 rounded-xl bg-teal-50 px-3 text-sm text-teal-900 ring-1 ring-teal-200">
                       <Icon name="pin" size={16} className="shrink-0" />
-                      <span className="min-w-0 flex-1 truncate">Exact drop-off pin set{d.place ? ` · near ${d.place.nameEn}` : ""}</span>
+                      <span className="min-w-0 flex-1 py-1.5">
+                        <span className="block truncate font-medium">
+                          Exact drop-off spot
+                          {dropSpot?.ar && <span dir="rtl" lang="ar" className="ms-2 font-normal opacity-70">{dropSpot.ar}</span>}
+                        </span>
+                        <span className="block truncate text-xs opacity-80">
+                          {dropKey && !(dropKey in spots) ? "Finding the road and landmarks…" : dropSpot?.sub ?? (d.place ? `near ${d.place.nameEn}` : "")}
+                        </span>
+                      </span>
                       <button onClick={() => setDropPinOpen(true)} className="h-9 rounded-lg px-2 font-medium underline-offset-2 hover:underline">Change</button>
                       <button onClick={() => setDropPin(null)} className="grid size-9 place-items-center rounded-lg hover:bg-teal-100" aria-label="Remove drop-off pin"><Icon name="x" size={16} /></button>
                     </div>
@@ -518,15 +562,26 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
           <MapView points={mapPoints} route stats theme="light" className="relative -mx-4 h-[30dvh] min-h-56 shrink-0 overflow-hidden sm:mx-0 sm:h-80 sm:rounded-3xl" />
 
           <div className="mt-4 space-y-2 rounded-2xl bg-stone-100 px-4 py-4 text-[15px]">
-            <p className="flex items-center gap-3"><span className="size-2.5 rounded-full bg-emerald-500" /><span className="truncate">{pickup?.nameEn}</span>{pin && <span className="shrink-0 text-xs text-emerald-700">· exact pin</span>}</p>
+            <p className="flex items-center gap-3">
+              <span className="size-2.5 shrink-0 rounded-full bg-emerald-500" />
+              <span className="min-w-0">
+                <span className="block truncate">{pickupName}{pin && <span className="text-xs text-emerald-700"> · exact pin</span>}</span>
+                {pickupSpot?.sub && <span className="block truncate text-xs text-black/55">{pickupSpot.sub}</span>}
+              </span>
+            </p>
             {isHourly && (
               <p className="flex items-center gap-3"><Icon name="clock" size={14} className="text-black/60" /><span>{hours} hours with your chauffeur</span></p>
             )}
             {!isHourly && dests.map((d, i) => (
               <p key={d.key} className="flex items-center gap-3">
-                <span className={cn("size-2.5 rounded-full", i === dests.length - 1 ? "bg-[#12807F]" : "bg-amber-500")} />
-                <span className="truncate">{d.place?.nameEn}</span>
-                {drop && i === dests.length - 1 && <span className="shrink-0 text-xs text-teal-700">· exact pin</span>}
+                <span className={cn("size-2.5 shrink-0 rounded-full", i === dests.length - 1 ? "bg-[#12807F]" : "bg-amber-500")} />
+                <span className="min-w-0">
+                  <span className="block truncate">
+                    {i === dests.length - 1 ? dropName : d.place?.nameEn}
+                    {drop && i === dests.length - 1 && <span className="text-xs text-teal-700"> · exact pin</span>}
+                  </span>
+                  {i === dests.length - 1 && dropSpot?.sub && <span className="block truncate text-xs text-black/55">{dropSpot.sub}</span>}
+                </span>
                 {d.breakMin > 0 && i < dests.length - 1 && <span className="flex items-center gap-1 text-xs text-amber-700"><Icon name="coffee" size={12} /> {d.breakMin}m</span>}
               </p>
             ))}
@@ -603,6 +658,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
           onConfirm={(r) => {
             // the route ends on the road next to the pin (where the chauffeur can stop)
             const pt = r.road ?? { lat: r.lat, lng: r.lng };
+            setSpots((s) => ({ ...s, [pointKey(pt)]: r.about }));
             setDest(dests.length - 1, { place: r.place });
             setDropPin({ key: lastDest.key, lat: pt.lat, lng: pt.lng });
             setDropPinOpen(false);
@@ -618,6 +674,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
           cityId={isDistrict ? cfg.riyadhCityId : null}
           onClose={() => setPinOpen(false)}
           onConfirm={(r) => {
+            setSpots((s) => ({ ...s, [pointKey(r)]: r.about }));
             setPickupState(r.place);
             setPin({ lat: r.lat, lng: r.lng });
             setPinIsGps(false);

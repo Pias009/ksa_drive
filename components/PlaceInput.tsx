@@ -251,7 +251,9 @@ export function PlaceInput({
           )}
           <div className={cn("transition-opacity", stale && results.length > 0 && "opacity-60")}>
             {results.map((r, i) => {
-              const sub = [KIND_LABEL[r.kind ?? ""] ?? "Place", r.area, r.cityName].filter(Boolean);
+              // a pasted coordinate / maps link: that exact spot
+              const exactSpot = r.id.startsWith("pt:");
+              const sub = [exactSpot ? "Exact spot" : (KIND_LABEL[r.kind ?? ""] ?? "Place"), r.area, r.cityName].filter(Boolean);
               const ar = r.nameAr && r.nameAr !== r.nameEn ? r.nameAr : null;
               return (
                 <button
@@ -266,7 +268,7 @@ export function PlaceInput({
                   className={cn("flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left disabled:cursor-wait", i === active && "bg-brand-50")}
                 >
                   <span className={cn("grid size-8 shrink-0 place-items-center rounded-full", i === active ? "bg-white text-brand-600" : "bg-stone-100 text-stone-600")}>
-                    {saving === r.id ? <Spinner /> : <Icon name={KIND_ICON[r.kind ?? "landmark"] ?? "pin"} size={16} />}
+                    {saving === r.id ? <Spinner /> : <Icon name={exactSpot ? "locate" : (KIND_ICON[r.kind ?? "landmark"] ?? "pin")} size={16} />}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline gap-2">
@@ -290,7 +292,7 @@ export function PlaceInput({
           </div>
           {error && !creating && <p className="px-3 py-2 text-xs text-rose-600">{error}</p>}
           {!loading && results.length === 0 && term.length > 0 && term.length < 3 && <p className="px-3 py-2 text-sm text-muted">Keep typing…</p>}
-          {!loading && results.length === 0 && term.length === 0 && <p className="px-3 py-2 text-sm text-muted">Type a place name, in English or Arabic.</p>}
+          {!loading && results.length === 0 && term.length === 0 && <p className="px-3 py-2 text-sm text-muted">Type or paste a place, address, road or Google Maps link.</p>}
           {!loading && results.length === 0 && term.length >= 3 && !allowCreate && (
             <div className="px-3 py-3 text-sm">
               <p className="font-medium text-ink">No place found for “{term}”</p>

@@ -12,6 +12,7 @@ import { notify, notifyMany } from "@/lib/notify";
 import { quoteTrip } from "@/lib/quote";
 import { allInRiyadh } from "@/lib/riyadh";
 import { unratedRide } from "@/lib/ride-rules";
+import { labelSpot } from "@/lib/spot";
 import { extensionLabel, overtimeOf, priceExtension, waitRatePerMin, type ExtensionInput } from "@/lib/ride-extension";
 import { getFareConfig, getSettings } from "@/lib/settings";
 import { fmtDateTime, leadLabel, sar } from "@/lib/utils";
@@ -114,6 +115,9 @@ export async function createRide(input: CreateRideInput): Promise<ActionState> {
       }
     }
     const last = d.placeIds.length - 1;
+    // road · landmark · neighbourhood of the pinned spots, so the chauffeur can find them
+    const dropPoint = isHourly ? null : d.dropPoint ?? null;
+    const [pickupLabel, dropLabel] = await Promise.all([labelSpot(d.pickupPoint), labelSpot(dropPoint)]);
 
     const ride = await db.ride.create({
       data: {
@@ -141,7 +145,8 @@ export async function createRide(input: CreateRideInput): Promise<ActionState> {
         pickupLng: d.pickupPoint?.lng ?? null,
         dropLat: isHourly ? null : d.dropPoint?.lat ?? null,
         dropLng: isHourly ? null : d.dropPoint?.lng ?? null,
-        pickupNote: d.pickupPoint ? "Exact spot pinned on map" : null,
+        pickupNote: d.pickupPoint ? pickupLabel ?? "Exact spot pinned on map" : null,
+        dropNote: dropPoint ? dropLabel : null,
         arrivalMode: d.arrival?.mode ?? null,
         arrivalRef: d.arrival?.ref || null,
         arrivalAt,

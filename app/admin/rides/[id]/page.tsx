@@ -110,6 +110,7 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
             </ol>
             <div className="mt-4 rounded-xl bg-cream p-3 text-sm">
               <p><b>Pickup spot:</b> {r.pickupPlace?.nameEn ?? "—"}{r.pickupNote ? ` · “${r.pickupNote}”` : ""}</p>
+              {r.dropNote && <p><b>Drop-off spot:</b> {r.dropNote}</p>}
               {r.pickupLat != null && <a className="text-xs text-brand-700 underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${r.pickupLat},${r.pickupLng}`}>Passenger shared a one-time pin</a>}
             </div>
             <p className="mt-3 text-xs text-muted">

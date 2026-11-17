@@ -1,4 +1,4 @@
-import { stopPoint } from "@/lib/stop-point";
+import { pinnedLabel, stopPoint } from "@/lib/stop-point";
 import { arrivalView } from "@/lib/ride-view";
 import { NextResponse } from "next/server";
 import { getUser } from "@/lib/auth";
@@ -38,14 +38,18 @@ export async function GET() {
     scheduledAt: r.scheduledAt,
     assignedAt: r.assignedAt,
     acceptBy: r.assignedAt ? new Date(r.assignedAt.getTime() + s.driverAcceptMin * 60_000) : null,
-    stops: r.stops.map((x, i) => ({
-      name: x.place.nameEn,
-      sub: [x.place.nameAr, x.place.city?.nameEn].filter(Boolean).join(" · ") || null,
+    stops: r.stops.map((x, i) => {
+      // a pinned pickup / drop-off shows its road and landmark, not the saved place (which can be far away)
+      const spot = pinnedLabel(r, i, r.stops.length);
+      return {
+      name: spot?.name ?? x.place.nameEn,
+      sub: spot?.sub ?? ([x.place.nameAr, x.place.city?.nameEn].filter(Boolean).join(" · ") || null),
       type: x.type,
       breakMinutes: x.breakMinutes,
       lat: stopPoint(r, i, r.stops.length, x.place).lat,
       lng: stopPoint(r, i, r.stops.length, x.place).lng,
-    })),
+      };
+    }),
     km: r.km,
     minutes: r.minutes,
     breakMinutes: r.breakMinutes,

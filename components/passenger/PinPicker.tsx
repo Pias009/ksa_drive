@@ -6,6 +6,7 @@ import { play } from "@/components/feedback/sound";
 import { Icon } from "@/components/icons";
 import type { PlaceValue } from "@/components/PlaceInput";
 import { getCurrentSpot, locationAllowed } from "@/lib/current-location";
+import { spotText, type SpotAbout } from "@/lib/spot-text";
 import { cn } from "@/lib/utils";
 
 const PinPickerMap = dynamic(() => import("@/components/map/PinPickerMap").then((m) => m.PinPickerMap), {
@@ -16,9 +17,12 @@ const PinPickerMap = dynamic(() => import("@/components/map/PinPickerMap").then(
 const RIYADH = { lat: 24.7136, lng: 46.6753 };
 
 /** `road` = nearest drivable road point (where the chauffeur stops / the route ends), null if not found. */
-export type PinResult = { lat: number; lng: number; place: PlaceValue; distanceKm: number; road: { lat: number; lng: number; name: string | null } | null };
+/** `about` = road / landmark / area around the pin, shown in the pickup / drop-off box after confirming. */
+export type PinResult = { lat: number; lng: number; place: PlaceValue; distanceKm: number; road: { lat: number; lng: number; name: string | null } | null; about: SpotAbout | null };
 
 type Road = { name: string | null; lat: number; lng: number; distanceM: number };
+/** what's around the pin (OpenStreetMap): shown so the passenger can check it, and it tells the chauffeur where to go */
+type About = SpotAbout;
 
 /**
  * Full-screen "set pickup pin": drag the map so the pin sits on the exact spot. Any spot can be pinned.
@@ -52,6 +56,7 @@ export function PinPicker({
   const [moving, setMoving] = useState(false);
   const [near, setNear] = useState<{ place: PlaceValue; distanceKm: number; served: boolean } | null>(null);
   const [road, setRoad] = useState<Road | null>(null);
+  const [about, setAbout] = useState<About | null>(null);
   const [loading, setLoading] = useState(true);
   const reqId = useRef(0);
   const [flyTo, setFlyTo] = useState<{ lat: number; lng: number; key: number } | null>(null);
@@ -101,10 +106,12 @@ export function PinPicker({
         if (id !== reqId.current) return;
         setNear(data.place ? { place: data.place, distanceKm: data.distanceKm, served: data.served !== false } : null);
         setRoad(r && typeof r.lat === "number" ? { name: r.road, lat: r.lat, lng: r.lng, distanceM: r.distanceM } : null);
+        setAbout(r && !r.error ? { road: r.road ?? null, roadAr: r.roadAr ?? null, landmark: r.landmark ?? null, landmarkM: r.landmarkM ?? null, area: r.area ?? null } : null);
       } catch {
         if (id === reqId.current) {
           setNear(null);
           setRoad(null);
+          setAbout(null);
         }
       } finally {
         if (id === reqId.current) setLoading(false);
@@ -124,6 +131,10 @@ export function PinPicker({
   // …and the pin must be inside an active service zone (admin → Fares & traffic → Service zones)
   const canConfirm = !moving && !loading && near != null && near.served;
   const offRoad = !moving && !loading && road != null && road.distanceM > 15;
+  // headline: the road; then a landmark the chauffeur can see, the neighbourhood and the city
+  const text = spotText(about, near?.place.nameEn);
+  const title = text?.title ?? "";
+  const subtitle = [text?.sub, near?.place.cityName].filter(Boolean).join(" · ");
 
   return (
     <div className="otg-step fixed inset-0 z-[1100] bg-white text-black" role="dialog" aria-modal="true" aria-label={mode === "drop" ? "Set drop-off pin" : "Set pickup pin"}>
@@ -180,18 +191,22 @@ export function PinPicker({
           <span className="grid size-10 shrink-0 place-items-center rounded-full bg-stone-100"><Icon name="pin" size={18} /></span>
           <div className="min-w-0 flex-1">
             {moving || loading ? (
-              <p className="text-sm text-black/50">Finding the nearest road…</p>
+              <p className="text-sm text-black/50">Finding the road and landmarks…</p>
             ) : !near ? (
               <p className="text-sm text-rose-700">Couldn&apos;t find a nearby area{area ? ` in ${area}` : ""}. Move the pin a little and try again.</p>
             ) : !near.served ? (
               <p className="text-sm text-rose-700">This spot is outside our service area{area ? ` in ${area}` : ""}. Move the pin into the city.</p>
             ) : (
               <>
-                <p className="truncate font-semibold">{road?.name ? road.name : `Near ${near.place.nameEn}`}</p>
-                <p className="truncate text-xs text-black/55">
-                  {road?.name ? `Near ${near.place.nameEn}, ` : ""}
-                  {near.place.cityName}
+                <p className="flex items-baseline gap-2">
+                  <span className="truncate font-semibold">{title}</span>
+                  {about?.roadAr && (
+                    <span dir="rtl" lang="ar" className="ml-auto max-w-[45%] shrink-0 truncate text-xs text-black/55">
+                      {about.roadAr}
+                    </span>
+                  )}
                 </p>
+                <p className="truncate text-xs text-black/55">{subtitle}</p>
                 {offRoad && (
                   <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-[#0b6466]">
                     <span aria-hidden className="tracking-[0.2em]">•••</span> {road.distanceM < 1000 ? `${road.distanceM} m` : `${(road.distanceM / 1000).toFixed(1)} km`} to the road · {mode === "drop" ? "the ride ends at the dot" : "your chauffeur stops at the dot"}
@@ -206,7 +221,7 @@ export function PinPicker({
           onClick={() => {
             if (!near) return;
             play("tap");
-            onConfirm({ lat: center.lat, lng: center.lng, place: near.place, distanceKm: near.distanceKm, road: road ? { lat: road.lat, lng: road.lng, name: road.name } : null });
+            onConfirm({ lat: center.lat, lng: center.lng, place: near.place, distanceKm: near.distanceKm, road: road ? { lat: road.lat, lng: road.lng, name: road.name } : null, about });
           }}
           className="h-14 w-full rounded-2xl bg-black text-base font-semibold text-white transition active:scale-[0.98] disabled:bg-stone-200 disabled:text-black/40"
         >

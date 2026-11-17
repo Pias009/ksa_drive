@@ -1,4 +1,4 @@
-import { stopPoint } from "@/lib/stop-point";
+import { pinnedLabel, stopPoint } from "@/lib/stop-point";
 import "server-only";
 import { db } from "@/lib/db";
 import { sweepStale } from "@/lib/dispatch";
@@ -59,6 +59,8 @@ export async function getRideView(rideId: string, user: CurrentUser) {
       type: st.type,
       name: st.place.nameEn,
       nameAr: st.place.nameAr,
+      /** road · landmark of the passenger's pin (pickup / drop-off), shown instead of the saved place name */
+      spot: pinnedLabel(ride, i, ride.stops.length),
       breakMinutes: st.breakMinutes,
       // exact pickup / drop-off pins when the passenger set them
       lat: stopPoint(ride, i, ride.stops.length, st.place).lat,

@@ -52,9 +52,10 @@ function kindOf(p: PhotonFeature["properties"]): string {
 const secret = () => `goti-place-ref:${process.env.AUTH_SECRET || process.env.DATABASE_URL || "dev-only"}`;
 const mac = (body: string) => createHmac("sha256", secret()).update(body).digest("base64url");
 
-type RefBody = { n: string; a: string | null; k: string; c: string; lat: number; lng: number; ar: string | null };
+/** x = an exact pasted / pinned point: never swap it for a same-named place further away */
+type RefBody = { n: string; a: string | null; k: string; c: string; lat: number; lng: number; ar: string | null; x?: 1 };
 
-function sign(b: RefBody): string {
+export function sign(b: RefBody): string {
   const body = Buffer.from(JSON.stringify(b)).toString("base64url");
   return `${body}.${mac(body)}`;
 }
@@ -93,6 +94,46 @@ async function photon(q: string, bias: { lat: number; lng: number }, bbox: strin
   return v;
 }
 
+/** OSM names sometimes carry a stray leading Arabic vowel mark ("ِArafat") or transliteration backticks ("Al `Ulayya"). */
+export const cleanName = (s: string) => s.replace(/^[\u0300-\u036f\u064B-\u065F\u0670]+/, "").replace(/[`ʻʼ]/g, "").replace(/\s+/g, " ").trim();
+
+export type ReverseFeature = { name: string; key: string; value: string; type: string; osmId: string; area: string | null; lat: number; lng: number };
+
+/** OpenStreetMap features around a point (streets, shops, mosques…), nearest first. [] when unavailable. */
+export async function reverseOnline(p: { lat: number; lng: number }, lang: "en" | "default", radiusKm = 0.35): Promise<ReverseFeature[]> {
+  if (!onlineSearchEnabled) return [];
+  const key = `rev|${lang}|${p.lat.toFixed(4)},${p.lng.toFixed(4)}|${radiusKm}`;
+  let v = cache.get(key);
+  if (!v || Date.now() - v.at >= TTL) {
+    try {
+      const qs = new URLSearchParams({ lat: p.lat.toFixed(6), lon: p.lng.toFixed(6), limit: "15", radius: String(radiusKm), lang });
+      const res = await fetch(`${PHOTON}/reverse?${qs}`, {
+        headers: { "User-Agent": "goti.site place search", Accept: "application/json" },
+        signal: AbortSignal.timeout(2500),
+        cache: "no-store",
+      });
+      if (!res.ok) return [];
+      v = { at: Date.now(), v: ((await res.json()) as { features?: PhotonFeature[] }).features ?? [] };
+      if (cache.size > 500) cache.delete(cache.keys().next().value!);
+      cache.set(key, v);
+    } catch {
+      return [];
+    }
+  }
+  return v.v
+    .filter((f) => f.properties.name)
+    .map((f) => ({
+      name: cleanName(f.properties.name!),
+      key: f.properties.osm_key ?? "",
+      value: f.properties.osm_value ?? "",
+      type: f.properties.type ?? "",
+      osmId: `${f.properties.osm_type ?? ""}${f.properties.osm_id ?? ""}`,
+      area: (f.properties.district ?? f.properties.locality) ? cleanName((f.properties.district ?? f.properties.locality)!) : null,
+      lng: f.geometry.coordinates[0],
+      lat: f.geometry.coordinates[1],
+    }));
+}
+
 /**
  * Search OpenStreetMap. `realOnly` keeps actual venues (malls, hospitals, landmarks…) and drops streets and
  * neighbourhoods, for the inside-Riyadh search. Never throws: a slow or failing geocoder just adds nothing.
@@ -129,10 +170,11 @@ export async function searchOnline(
   const out: OnlinePlace[] = [];
   for (const f of features) {
     const p = f.properties;
-    const name = p.name?.trim();
+    const name = p.name ? cleanName(p.name) : "";
     if (!name || p.countrycode !== "SA" || TOO_BIG.has(p.type ?? "")) continue;
     const kind = kindOf(p);
-    if (opts.realOnly && (kind === "street" || kind === "district" || p.osm_key === "boundary" || p.osm_key === "landuse")) continue;
+    // inside Riyadh: no neighbourhood or city names, but streets are fine (people paste road names)
+    if (opts.realOnly && (kind === "district" || p.osm_key === "boundary" || p.osm_key === "landuse")) continue;
     const [lng, lat] = f.geometry.coordinates;
     const zone = zones.find((z) => inZone({ lat, lng }, z));
     if (!zone) continue;
@@ -140,10 +182,40 @@ export async function searchOnline(
     const nn = normText(name);
     if (out.some((o) => normText(o.nameEn) === nn && haversineKm(o, { lat, lng }) < 0.4)) continue;
 
-    const area = [p.district, p.locality, p.street].find((x) => x && normText(x) !== nn) ?? null;
+    const areaRaw = [p.district, p.locality, p.street].find((x) => x && normText(x) !== nn);
+    const area = areaRaw ? cleanName(areaRaw) : null;
     const ar = hasArabic(name) ? name : null;
     const body: RefBody = { n: name, ar, a: area, k: kind, c: zone.cityId, lat, lng };
     out.push({ ref: sign(body), nameEn: name, nameAr: ar, kind, area, cityId: zone.cityId, cityName: zone.city.nameEn, lat, lng, rank: out.length });
   }
   return out;
+}
+
+const MAP_HOSTS = /^(maps\.app\.goo\.gl|goo\.gl|(www\.|maps\.)?google\.(com|com\.sa))$/i;
+
+/**
+ * Follow a short Google Maps link (maps.app.goo.gl/…) to the full URL, which carries the coordinates.
+ * Only Google hosts are ever requested. Null when it can't be resolved.
+ */
+export async function resolveShortLink(link: string): Promise<string | null> {
+  let url = link;
+  for (let i = 0; i < 4; i++) {
+    let u: URL;
+    try {
+      u = new URL(url);
+    } catch {
+      return null;
+    }
+    if (u.protocol !== "https:" || !MAP_HOSTS.test(u.hostname)) return i > 0 ? url : null;
+    if (i > 0 && /google\./i.test(u.hostname)) return url; // reached the full maps URL
+    try {
+      const res = await fetch(u, { redirect: "manual", signal: AbortSignal.timeout(3000), headers: { "User-Agent": "goti.site place search" } });
+      const next = res.headers.get("location");
+      if (!next) return null;
+      url = new URL(next, u).toString();
+    } catch {
+      return null;
+    }
+  }
+  return url;
 }

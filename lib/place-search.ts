@@ -17,6 +17,22 @@ const SYNONYMS: Record<string, string> = {
   rd: "road",
   mol: "mall",
   twr: "tower",
+  // Saudi names spelled many ways in English
+  fahad: "fahd",
+  mohammad: "mohammed",
+  muhammad: "mohammed",
+  mohamed: "mohammed",
+  muhammed: "mohammed",
+  abdulla: "abdullah",
+  abdallah: "abdullah",
+  abdulaziz: "abdul aziz",
+  abdelaziz: "abdul aziz",
+  faysal: "faisal",
+  khaled: "khalid",
+  sulaiman: "sulayman",
+  suleiman: "sulayman",
+  mecca: "makkah",
+  medina: "madinah",
 };
 
 /** Lower-case, accents and Arabic diacritics removed, letter variants unified (أ إ آ → ا, ة → ه, ى → ي). */
@@ -151,4 +167,86 @@ export function highlightRanges(text: string, query: string): [number, number][]
     }
   }
   return out.sort((a, b) => a[0] - b[0]);
+}
+
+export type ParsedQuery = {
+  /** main name to match, e.g. "Al Olaya Street" */
+  text: string;
+  /** other names worth matching too: an Arabic name in brackets, a landmark, name + area */
+  alts: string[];
+  /** coordinates typed or pasted ("24.71, 46.67", a Google Maps link) */
+  coords: { lat: number; lng: number } | null;
+  /** a short maps link (maps.app.goo.gl/…) to resolve on the server */
+  shortLink: string | null;
+};
+
+const COUNTRY = /\b(saudi arabia|kingdom of saudi arabia|ksa)\b|المملكة العربية السعودية|السعودية/gi;
+const POSTCODE = /\b\d{5}(?:[-\s]\d{4})?\b/g;
+// Google plus code prefix ("7HJ8+XX Riyadh"): useless for matching
+const PLUS_CODE = /\b[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{0,3}\b/gi;
+
+function coordsIn(s: string): { lat: number; lng: number } | null {
+  const ok = (lat: number, lng: number) => (Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null);
+  // Google Maps links: …/@24.71,46.67,15z · ?q=24.71,46.67 · !3d24.71!4d46.67
+  let m = /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/.exec(s) ?? /[@=/](-?\d{1,2}\.\d{3,}),\s*(-?\d{1,3}\.\d{3,})/.exec(s);
+  if (m) return ok(Number(m[1]), Number(m[2]));
+  // "24.7113, 46.6760" · "24.7113° N, 46.6760° E" · "24.7113 46.6760"
+  m = /(-?\d{1,2}\.\d{3,})\s*°?\s*([NS])?\s*[,\s]\s*(-?\d{1,3}\.\d{3,})\s*°?\s*([EW])?/i.exec(s);
+  if (m) {
+    const lat = Number(m[1]) * (m[2]?.toUpperCase() === "S" ? -1 : 1);
+    const lng = Number(m[3]) * (m[4]?.toUpperCase() === "W" ? -1 : 1);
+    return ok(lat, lng);
+  }
+  return null;
+}
+
+/**
+ * Make sense of whatever was pasted into the search box: our own pin label
+ * ("Al Olaya Street (شارع العليا) · near VOX Cinemas, 58 m · Al Ulayya"), a Google Maps address
+ * ("King Fahd Rd, Al Olaya, Riyadh 12214, Saudi Arabia"), coordinates or a maps link.
+ */
+export function parseQuery(raw: string): ParsedQuery {
+  const input = raw.replace(/\s+/g, " ").trim().slice(0, 500);
+  const empty = { text: "", alts: [], coords: null, shortLink: null };
+  if (!input) return empty;
+
+  const url = /https?:\/\/\S+/i.exec(input)?.[0] ?? null;
+  if (url) {
+    const coords = coordsIn(decodeURIComponent(url));
+    // keep the place name of a …/maps/place/Kingdom+Centre/@24.71,46.67 link to name the spot
+    const placeName = decodeURIComponent((/\/place\/([^/@?]+)/.exec(url)?.[1] ?? "").replace(/\+/g, " ")).trim();
+    if (coords) return { ...empty, coords, text: coordsIn(placeName) ? "" : parseQuery(placeName).text };
+    if (/^https?:\/\/(maps\.app\.goo\.gl|goo\.gl)\//i.test(url)) return { ...empty, shortLink: url };
+    // …/maps/place/Kingdom+Centre/… or ?q=Kingdom+Centre
+    const name = /\/place\/([^/@?]+)/.exec(url)?.[1] ?? new URL(url).searchParams.get("q") ?? "";
+    const text = decodeURIComponent(name.replace(/\+/g, " ")).trim();
+    return text ? parseQuery(text) : empty;
+  }
+  const coords = coordsIn(input);
+  if (coords && input.replace(/[-\d.,°NSEW\s]/gi, "").length < 3) return { ...empty, coords };
+
+  const alts: string[] = [];
+  // Arabic name in brackets: keep it as another way to match
+  const cleaned = input
+    .replace(/\(([^)]*)\)/g, (_, inner: string) => {
+      if (inner.trim()) alts.push(inner.trim());
+      return " ";
+    })
+    .replace(PLUS_CODE, " ")
+    .replace(COUNTRY, " ")
+    .replace(POSTCODE, " ");
+
+  const segments = cleaned
+    .split(/\s*[·•|,،\n]\s*|\s+-\s+/)
+    .map((s) => s.replace(/^\s*(near|next to|beside|opposite|behind|in front of|بجوار|قرب|بجانب|مقابل)\s+/i, "").replace(/\b\d+\s*(m|km|متر)\b/gi, "").trim())
+    .filter((s) => s.length >= 2 && !/^\d+$/.test(s));
+  if (!segments.length) return { ...empty, text: input.slice(0, 80) };
+
+  const text = segments[0].slice(0, 80);
+  if (segments.length > 1) {
+    alts.push(`${segments[0]} ${segments[segments.length - 1]}`.slice(0, 80)); // name + area/city
+    // a landmark / second name (not the last segment: that is the area or city)
+    for (const s of segments.slice(1, Math.min(3, segments.length - 1))) if (s.split(" ").length >= 2 || s.length >= 6) alts.push(s.slice(0, 80));
+  }
+  return { text, alts: [...new Set(alts)].filter((a) => a !== text).slice(0, 3), coords: null, shortLink: null };
 }

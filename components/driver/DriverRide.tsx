@@ -65,7 +65,8 @@ export function DriverRide({ id }: { id: string }) {
   const onTrip = ["ACCEPTED", "DRIVER_ARRIVED", "STARTED"].includes(r.status);
   // Driver steps: On the way (tells the passenger) → Arrived (near the pickup, sends the code) → Start Trip (code) → End Trip
   const readyToStart = r.status === "ACCEPTED" && !r.onTheWay;
-  const stops = r.stops.map((st) => ({ ...st, sub: st.nameAr }));
+  // pinned pickup / drop-off: the road and landmark the passenger pinned, not the saved place (can be far away)
+  const stops = r.stops.map((st) => (st.spot ? { ...st, name: st.spot.name, sub: st.spot.sub, nameAr: null } : { ...st, sub: st.nameAr }));
 
   if (r.status === "COMPLETED") {
     const t = r.timeline;

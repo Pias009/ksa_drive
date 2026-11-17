@@ -98,6 +98,7 @@ export default async function AssignBooking({ params }: PageProps<"/admin/bookin
             <ArrivalCard arrival={arrivalView(r)} className="mt-3" />
             {r.note && <p className="mt-3 rounded-lg bg-cream px-3 py-2 text-xs text-muted">“{r.note}”</p>}
             {r.pickupNote && <p className="mt-2 text-xs"><b>Pickup:</b> {r.pickupNote}</p>}
+            {r.dropNote && <p className="mt-1 text-xs"><b>Drop-off:</b> {r.dropNote}</p>}
           </Card>
 
           <Card className="p-5">
