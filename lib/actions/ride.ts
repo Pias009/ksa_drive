@@ -1,6 +1,5 @@
 "use server";
 
-import { randomInt } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -309,72 +308,68 @@ export async function sharePickup(rideId: string, input: { placeId: string | nul
   });
 }
 
-function newCode() {
-  return String(randomInt(0, 10000)).padStart(4, "0");
-}
-
-/** Driver reached the passenger and taps "Pickup": a verification code is sent to the passenger. */
+/**
+ * Driver reached the passenger and taps "Arrived": the passenger is told (with the plate to look for).
+ * No pickup code: the chauffeur starts the trip straight away with startRide.
+ */
 export async function driverPickup(rideId: string, at?: { lat: number; lng: number; accuracy?: number } | null): Promise<ActionState> {
   return safe(async () => {
     const user = await authUser(["DRIVER"]);
     const ride = await db.ride.findUnique({ where: { id: rideId }, include: { stops: { include: { place: true }, orderBy: { order: "asc" } } } });
     if (!ride || ride.driverId !== user.id) throw new Error("Ride not found.");
-    if (ride.status !== "ACCEPTED" && ride.status !== "DRIVER_ARRIVED") throw new Error("Pickup isn't available now.");
-    if (ride.status === "ACCEPTED") {
-      // "Arrived" only near the pickup: the phone's position, checked here too (never stored)
-      if (!at || !Number.isFinite(at.lat) || !Number.isFinite(at.lng)) throw new Error("Turn on location so we can confirm you're at the pickup.");
-      const s = await getSettings();
-      const pin = ride.pickupLat != null && ride.pickupLng != null ? { lat: ride.pickupLat, lng: ride.pickupLng } : null;
-      const target = pin ?? ride.stops[0]?.place;
-      const limitM = pin ? s.arriveRadiusM : Math.max(s.arriveRadiusM, 2000);
-      const slack = Math.min(150, Math.max(0, at.accuracy ?? 0));
-      if (target && haversineKm(at, target) * 1000 > limitM + slack) throw new Error(`Get within ${limitM} m of the pickup to mark "Arrived".`);
-    }
+    if (ride.status === "DRIVER_ARRIVED") return { ok: "The passenger knows you're here." };
+    if (ride.status !== "ACCEPTED") throw new Error("Arrived isn't available now.");
+    // "Arrived" only near the pickup: the phone's position, checked here too (never stored)
+    if (!at || !Number.isFinite(at.lat) || !Number.isFinite(at.lng)) throw new Error("Turn on location so we can confirm you're at the pickup.");
+    const s = await getSettings();
+    const pin = ride.pickupLat != null && ride.pickupLng != null ? { lat: ride.pickupLat, lng: ride.pickupLng } : null;
+    const target = pin ?? ride.stops[0]?.place;
+    const limitM = pin ? s.arriveRadiusM : Math.max(s.arriveRadiusM, 2000);
+    const slack = Math.min(150, Math.max(0, at.accuracy ?? 0));
+    if (target && haversineKm(at, target) * 1000 > limitM + slack) throw new Error(`Get within ${limitM} m of the pickup to mark "Arrived".`);
+
     const onTrip = await db.ride.findFirst({ where: { driverId: user.id, status: { in: ["DRIVER_ARRIVED", "STARTED"] }, id: { not: rideId } } });
     if (onTrip) throw new Error("Finish your current ride first.");
-    const code = newCode();
-    await db.$transaction([
-      db.ride.update({ where: { id: rideId }, data: { status: "DRIVER_ARRIVED", arrivedAt: ride.arrivedAt ?? new Date(), code, codeAttempts: 0, codeSentAt: new Date() } }),
-      db.driverProfile.update({ where: { userId: user.id }, data: { availability: "ON_TRIP" } }),
+    const [, profile] = await db.$transaction([
+      db.ride.update({ where: { id: rideId }, data: { status: "DRIVER_ARRIVED", arrivedAt: ride.arrivedAt ?? new Date() } }),
+      db.driverProfile.update({ where: { userId: user.id }, data: { availability: "ON_TRIP" }, select: { plateNumber: true } }),
     ]);
     await notify({
       userId: ride.passengerId,
       rideId,
-      type: "PICKUP_CODE",
-      title: `Your chauffeur is here · code ${code}`,
-      body: `Tell your chauffeur this code to confirm it's you: ${code}`,
+      type: "DRIVER_ARRIVED",
+      title: "Your chauffeur has arrived",
+      body: profile.plateNumber ? `Look for plate ${profile.plateNumber} at your pickup spot.` : "Your chauffeur is waiting at your pickup spot.",
       url: `/ride/${rideId}`,
     });
-    return { ok: ride.status === "DRIVER_ARRIVED" ? "New code sent to the passenger." : "Code sent. Ask the passenger for it." };
+    return { ok: "The passenger has been told you've arrived." };
   });
 }
 
-export async function verifyCode(rideId: string, code: string): Promise<ActionState> {
+/** Passenger is in the car: the chauffeur starts the trip (no pickup code). */
+export async function startRide(rideId: string): Promise<ActionState> {
   return safe(async () => {
     const user = await authUser(["DRIVER"]);
-    const ride = await db.ride.findUnique({ where: { id: rideId } });
-    if (!ride || ride.driverId !== user.id) throw new Error("Ride not found.");
-    if (ride.status !== "DRIVER_ARRIVED" || !ride.code) throw new Error("Tap Pickup first to send the code.");
-    const s = await getSettings();
-    if (ride.codeAttempts >= s.codeMaxAttempts) throw new Error("Too many wrong codes. Tap “Resend code”.");
-    if (code.trim() !== ride.code) {
-      const attempts = ride.codeAttempts + 1;
-      await db.ride.update({ where: { id: rideId }, data: { codeAttempts: attempts } });
-      if (attempts >= s.codeMaxAttempts) {
-        await notify({ userId: ride.passengerId, rideId, type: "CODE_ALERT", title: "Several wrong pickup codes", body: "Your chauffeur entered a wrong code several times. Only share your code with your confirmed chauffeur.", url: `/ride/${rideId}` });
-      }
-      throw new Error(`Wrong code. ${Math.max(0, s.codeMaxAttempts - attempts)} tries left.`);
+    // only from "Arrived", and only once (a double tap or two devices can't start it twice)
+    const res = await db.ride.updateMany({ where: { id: rideId, driverId: user.id, status: "DRIVER_ARRIVED" }, data: { status: "STARTED", startedAt: new Date() } });
+    if (res.count === 0) {
+      const ride = await db.ride.findUnique({ where: { id: rideId }, select: { driverId: true, status: true } });
+      if (!ride || ride.driverId !== user.id) throw new Error("Ride not found.");
+      if (ride.status === "STARTED") return { ok: "Trip already started." };
+      throw new Error("Tap Arrived first.");
     }
-    await db.ride.update({ where: { id: rideId }, data: { status: "STARTED", startedAt: new Date(), code: null } });
-    await notify({
-      userId: ride.passengerId,
-      rideId,
-      type: "RIDE_STARTED",
-      title: "Chauffeur confirmed you: ride started ✔",
-      body: "Enjoy your trip. Use SOS in the app if you ever feel unsafe.",
-      url: `/ride/${rideId}`,
-    });
-    return { ok: "Passenger verified. Ride started." };
+    const ride = await db.ride.findUnique({ where: { id: rideId }, select: { passengerId: true } });
+    if (ride) {
+      await notify({
+        userId: ride.passengerId,
+        rideId,
+        type: "RIDE_STARTED",
+        title: "Your ride has started ✔",
+        body: "Enjoy your trip. Use SOS in the app if you ever feel unsafe.",
+        url: `/ride/${rideId}`,
+      });
+    }
+    return { ok: "Trip started." };
   });
 }
 

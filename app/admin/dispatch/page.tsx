@@ -40,7 +40,6 @@ const GROUPS = [
     desc: "",
     fields: [
       ["maxDestinations", "Max destinations per trip", ""],
-      ["codeMaxAttempts", "Pickup code attempts", "Wrong tries before the code locks"],
       ["offlineAfterMin", "Auto-offline after (minutes)", "Chauffeurs who close the app go offline"],
     ],
   },

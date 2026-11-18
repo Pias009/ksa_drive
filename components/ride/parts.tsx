@@ -89,7 +89,7 @@ export function TimelineList({ t, status }: { t: Timeline; status: string }) {
     ["Booked", t.createdAt],
     ["Chauffeur assigned by team", t.assignedAt ?? (t.acceptedAt ? t.acceptedAt : null)],
     ["Chauffeur accepted", t.acceptedAt],
-    ["Chauffeur arrived (code sent)", t.arrivedAt],
+    ["Chauffeur arrived", t.arrivedAt],
     ["Passenger verified, trip started", t.startedAt],
     ["Completed", t.completedAt],
   ];

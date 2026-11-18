@@ -110,7 +110,6 @@ export async function getRideView(rideId: string, user: CurrentUser) {
     return {
       ...base,
       role: "passenger" as const,
-      code: ride.status === "DRIVER_ARRIVED" ? ride.code : null,
       driver: d && ride.status !== "OPEN" ? driverCard(d, svcLabel, contactsOpen) : null,
       // what the passenger may add while the trip is on
       extend:
@@ -135,12 +134,10 @@ export async function getRideView(rideId: string, user: CurrentUser) {
     assigned,
     acceptBy: ride.status === "ASSIGNED" && ride.assignedAt ? new Date(ride.assignedAt.getTime() + s.driverAcceptMin * 60_000) : null,
     myAssignment: ride.assignments.filter((a) => a.driverId === user.id).at(-1)?.status ?? null,
-    codeAttempts: ride.codeAttempts,
     onTheWay,
     // "Arrived" distance: an exact pin uses the admin radius; a place without a pin counts with up to 2 km
     arriveRadiusM: ride.pickupLat != null ? s.arriveRadiusM : Math.max(s.arriveRadiusM, 2000),
     pickupPinned: ride.pickupLat != null,
-    codeMaxAttempts: s.codeMaxAttempts,
     passenger: {
       name: ride.passenger.name,
       photo: ride.passenger.photo,

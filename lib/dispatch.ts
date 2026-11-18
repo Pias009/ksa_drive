@@ -284,7 +284,7 @@ export type CategoryAvailability = Record<string, { total: number; free: number 
  * Live availability per car category for a trip at `pickupAt` lasting `minutes`:
  * approved, active chauffeurs of that category who serve the city (or all of Saudi Arabia) and
  * have no assigned/accepted/ongoing ride overlapping that time (same rule as the admin suggestions).
- * Pickups within the next hour also need the chauffeur to be online now.
+ * Offline chauffeurs never count: when all of a car type are offline it shows "Busy".
  */
 export async function categoryAvailability(cityId: string, pickupAt: Date, minutes: number): Promise<CategoryAvailability> {
   await sweepStale();
@@ -294,7 +294,6 @@ export async function categoryAvailability(cityId: string, pickupAt: Date, minut
   });
   const at = pickupAt.getTime();
   const windowMs = (minutes + 60) * 60_000;
-  const soon = at - Date.now() < 60 * 60_000;
   const busy = await db.ride.findMany({
     where: { driverId: { in: drivers.map((d) => d.userId) }, status: { in: [...BUSY_STATUSES] } },
     select: { driverId: true, scheduledAt: true, minutes: true, status: true },
@@ -312,7 +311,9 @@ export async function categoryAvailability(cityId: string, pickupAt: Date, minut
   for (const d of drivers) {
     const slot = (out[d.categoryId!] ??= { total: 0, free: 0 });
     slot.total++;
-    if (!busyIds.has(d.userId) && (!soon || d.availability === "ONLINE")) slot.free++;
+    // Only chauffeurs on duty count (online, or on a trip that doesn't clash). Offline = busy, so when every
+    // chauffeur of a car type is offline that car shows "Busy" and can't be booked (createRide checks this too).
+    if (!busyIds.has(d.userId) && d.availability !== "OFFLINE") slot.free++;
   }
   return out;
 }

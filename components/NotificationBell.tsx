@@ -13,7 +13,7 @@ type N = { id: string; title: string; body: string; url: string | null; read: bo
 /** Pick popup colour + sound from the notification type. */
 function feel(type: string): { tone: Tone; sound: SoundName } {
   if (type === "NEW_ASSIGNMENT") return { tone: "ride", sound: "ride" };
-  if (type === "PICKUP_CODE" || type === "CODE_ALERT") return { tone: "warn", sound: "arrived" };
+  if (type === "DRIVER_ARRIVED" || type === "PICKUP_CODE" || type === "CODE_ALERT") return { tone: "warn", sound: "arrived" };
   if (type === "RIDE_COMPLETED") return { tone: "success", sound: "complete" };
   if (/CANCELLED|EXPIRED|REJECTED|REMOVED/.test(type)) return { tone: "error", sound: "error" };
   if (/CONFIRMED|APPROVED|ASSIGNED|STARTED|RESOLVED/.test(type)) return { tone: "success", sound: "success" };

@@ -17,7 +17,7 @@ import { usePoll } from "@/components/usePoll";
 import { Icon } from "@/components/icons";
 import { MapView } from "@/components/map/MapView";
 import { Alert, Avatar, ButtonLink, Card, StatusPill } from "@/components/ui";
-import { cancelRide, completeRide, driverOnTheWay, driverPickup, respondAssignment, respondExtension, verifyCode } from "@/lib/actions/ride";
+import { cancelRide, completeRide, driverOnTheWay, driverPickup, respondAssignment, respondExtension, startRide } from "@/lib/actions/ride";
 import { haversineKm } from "@/lib/geo";
 import { RIDE_STATUS_TONE, tripLabel, tripSize } from "@/lib/constants";
 import { cn, sar, whatsappLink } from "@/lib/utils";
@@ -26,7 +26,6 @@ export function DriverRide({ id }: { id: string }) {
   const { data: r, error, refresh } = usePoll<DriverView>(`/api/rides/${id}`, 3000);
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok?: string; error?: string } | null>(null);
-  const [code, setCode] = useState("");
   const [showMap, setShowMap] = useState(false);
   // the phone's position while heading to the pickup (only to unlock "Arrived"; never stored)
   const watching = r?.status === "ACCEPTED" && r.onTheWay;
@@ -44,10 +43,7 @@ export function DriverRide({ id }: { id: string }) {
       const res = await fn();
       setMsg(res);
       if (res?.error) toast.error(res.error);
-      if (res?.ok) {
-        setCode("");
-        toast({ title: res.ok, tone: "success", sound });
-      }
+      if (res?.ok) toast({ title: res.ok, tone: "success", sound });
       refresh();
     });
 
@@ -63,7 +59,7 @@ export function DriverRide({ id }: { id: string }) {
 
   const earning = r.fare.final != null ? r.fare.final : r.fare.offered;
   const onTrip = ["ACCEPTED", "DRIVER_ARRIVED", "STARTED"].includes(r.status);
-  // Driver steps: On the way (tells the passenger) → Arrived (near the pickup, sends the code) → Start Trip (code) → End Trip
+  // Driver steps: On the way (tells the passenger) → Arrived (near the pickup, tells the passenger) → Start Trip → End Trip
   const readyToStart = r.status === "ACCEPTED" && !r.onTheWay;
   // pinned pickup / drop-off: the road and landmark the passenger pinned, not the saved place (can be far away)
   const stops = r.stops.map((st) => (st.spot ? { ...st, name: st.spot.name, sub: st.spot.sub, nameAr: null } : { ...st, sub: st.nameAr }));
@@ -278,32 +274,15 @@ export function DriverRide({ id }: { id: string }) {
 
             {r.status === "DRIVER_ARRIVED" && (
               <section className="rounded-3xl bg-white p-4 ring-2 ring-emerald-400 sm:p-5">
-                <p className="font-semibold">Ask the passenger for their code</p>
-                <p className="text-sm text-black/55">It was sent to their app. This confirms you picked up the right person.</p>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    act(() => verifyCode(r.id, code));
-                  }}
-                  className="mt-4 grid gap-2"
+                <p className="font-semibold">You&apos;ve arrived</p>
+                <p className="text-sm text-black/55">The passenger was told. Start the trip once they&apos;re in the car.</p>
+                <button
+                  disabled={pending}
+                  onClick={() => act(() => startRide(r.id))}
+                  className="mt-4 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 text-base font-semibold text-white transition hover:bg-emerald-600 active:scale-[0.98] disabled:bg-stone-200 disabled:text-black/40"
                 >
-                  <input
-                    value={code}
-                    onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 4))}
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    placeholder="• • • •"
-                    aria-label="Pickup code"
-                    className="h-16 w-full rounded-2xl bg-stone-100 text-center font-mono text-3xl tracking-[0.4em] outline-none ring-1 ring-black/10 focus:ring-2 focus:ring-emerald-500"
-                  />
-                  <button disabled={pending || code.length !== 4} className="h-14 rounded-2xl bg-emerald-500 text-base font-semibold text-white transition active:scale-[0.98] disabled:bg-stone-200 disabled:text-black/40">
-                    {pending ? <Spinner /> : "Start Trip"}
-                  </button>
-                </form>
-                <div className="mt-3 flex items-center justify-between text-xs text-black/55">
-                  <span>{Math.max(0, r.codeMaxAttempts - r.codeAttempts)} tries left</span>
-                  <button disabled={pending} onClick={() => act(() => driverPickup(r.id), "pop")} className="min-h-10 rounded-lg px-2 font-medium text-emerald-700 hover:bg-emerald-50">Resend code</button>
-                </div>
+                  {pending ? <Spinner /> : "Start Trip"}
+                </button>
               </section>
             )}
 
@@ -328,7 +307,7 @@ export function DriverRide({ id }: { id: string }) {
                         : m == null
                           ? "Finding your location…"
                           : near
-                            ? "You're at the pickup. Tap Arrived to send the passenger their code."
+                            ? "You're at the pickup. Tap Arrived to tell the passenger."
                             : `${m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`} from the pickup · Arrived unlocks within ${r.arriveRadiusM >= 1000 ? `${r.arriveRadiusM / 1000} km` : `${r.arriveRadiusM} m`}`}
                     </p>
                   </>

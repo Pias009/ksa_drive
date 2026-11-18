@@ -11,7 +11,7 @@ export default function About() {
       <h2>Chauffeurs on your route</h2>
       <p>Chauffeurs tell us the routes they usually drive. Your request goes first to chauffeurs already heading your way and those nearby, then widens across the city.</p>
       <h2>Safety first</h2>
-      <p>Every chauffeur&apos;s photo, National ID or Iqama, driving licence, vehicle registration and car photos are checked by our team before they can drive. At pickup, you give your chauffeur a one-time code so both of you know it&apos;s the right person.</p>
+      <p>Every chauffeur&apos;s photo, National ID or Iqama, driving licence, vehicle registration and car photos are checked by our team before they can drive. When your chauffeur arrives, the app tells you and shows their name and car plate, so you know it&apos;s the right car.</p>
     </StaticPage>
   );
 }

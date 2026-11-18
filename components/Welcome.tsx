@@ -67,7 +67,7 @@ export async function Welcome() {
               `Inside Riyadh & hourly: book ${leadLabel(Math.max(settings.riyadhMinLeadMin, settings.hourlyMinLeadMin))} ahead`,
               `City to city: book ${leadLabel(settings.intercityMinLeadMin)} ahead`,
               "Set your fare within a fair range, up to 5 stops",
-              "Best-rated verified chauffeur, pickup code safety",
+              "Best-rated verified chauffeur, plate shown in the app",
             ]}
             icon={<PersonIcon />}
             primary

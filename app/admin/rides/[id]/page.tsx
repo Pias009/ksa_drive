@@ -44,7 +44,7 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
     ["Booked", r.createdAt],
     ["Chauffeur assigned by admin", r.assignedAt],
     ["Chauffeur accepted (contacts shared)", r.acceptedAt],
-    ["Chauffeur tapped Pickup (code sent)", r.arrivedAt],
+    ["Chauffeur arrived at pickup", r.arrivedAt],
     ["Code verified, trip started", r.startedAt],
     ["Completed", r.completedAt],
     ...(r.cancelledAt ? ([[`Cancelled by ${r.cancelledBy?.toLowerCase() ?? "?"}`, r.cancelledAt]] as [string, Date][]) : []),
@@ -205,7 +205,7 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
                 </li>
               ))}
             </ol>
-            <p className="mt-3 text-xs text-muted">Code attempts: {r.codeAttempts}{r.cancelReason ? ` · Reason: ${r.cancelReason}` : ""}</p>
+            {r.cancelReason && <p className="mt-3 text-xs text-muted">Reason: {r.cancelReason}</p>}
           </Card>
 
           {(r.ratings.length > 0 || r.reports.length > 0) && (

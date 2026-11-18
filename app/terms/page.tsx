@@ -11,7 +11,7 @@ export default function Terms() {
       <h2>Fares and payment</h2>
       <p>The fare agreed when a passenger accepts an offer is final and is paid in cash to the chauffeur at the end of the trip. Fares include VAT where applicable.</p>
       <h2>Conduct</h2>
-      <p>Respect each other and follow all traffic laws. Share your pickup code only with your confirmed chauffeur. Accounts may be suspended for unsafe behaviour, fraud or repeated cancellations.</p>
+      <p>Respect each other and follow all traffic laws. Check the chauffeur&apos;s name and car plate in the app before you get in. Accounts may be suspended for unsafe behaviour, fraud or repeated cancellations.</p>
       <h2>Cancellations</h2>
       <p>Passengers can cancel before the trip starts. If a chauffeur cancels, the request is offered to other chauffeurs.</p>
     </StaticPage>

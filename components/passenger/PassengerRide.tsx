@@ -30,7 +30,7 @@ export function PassengerRide({ id }: { id: string }) {
   useStatusAlert(r?.status, {
     ASSIGNED: { title: "Chauffeur assigned", body: "Waiting for the chauffeur to confirm.", tone: "info" },
     ACCEPTED: { title: "Your chauffeur confirmed!", body: "Contact details are now visible.", tone: "success" },
-    DRIVER_ARRIVED: { title: "Your chauffeur has arrived", body: "Share your pickup code with the chauffeur.", tone: "warn", sound: "arrived", duration: 10000 },
+    DRIVER_ARRIVED: { title: "Your chauffeur has arrived", body: "Meet them at your pickup spot. Check the plate before you get in.", tone: "warn", sound: "arrived", duration: 10000 },
     STARTED: { title: "Trip started", body: "Have a safe ride.", tone: "success" },
     COMPLETED: { title: "You've arrived!", body: "Please rate your chauffeur.", tone: "success", sound: "complete" },
     CANCELLED: { title: "Ride cancelled", tone: "error" },
@@ -129,12 +129,12 @@ export function PassengerRide({ id }: { id: string }) {
           </Card>
         )}
 
-        {r.status === "DRIVER_ARRIVED" && r.code && (
+        {r.status === "DRIVER_ARRIVED" && (
           <Card className="overflow-hidden ring-2 ring-brand-500">
             <div className="bg-brand-600 px-5 py-6 text-center text-white">
-              <p className="text-sm text-white/85">Your chauffeur is here. Tell them this code:</p>
-              <p className="mt-2 font-mono text-5xl font-bold tracking-[0.35em]" aria-label={`Code ${r.code.split("").join(" ")}`}>{r.code}</p>
-              <p className="mt-3 text-xs text-white/75">Check the plate <b>{r.driver?.plate}</b> before you get in. Never share this code with anyone else.</p>
+              <p className="text-lg font-semibold">Your chauffeur has arrived</p>
+              {r.driver?.plate && <p className="mt-2 font-mono text-3xl font-bold tracking-widest">{r.driver.plate}</p>}
+              <p className="mt-3 text-xs text-white/80">Meet them at your pickup spot and check the plate before you get in.</p>
             </div>
           </Card>
         )}
@@ -142,7 +142,7 @@ export function PassengerRide({ id }: { id: string }) {
         {r.status === "STARTED" && (
           <Card className="flex items-center justify-between gap-3 bg-emerald-50 p-4 ring-emerald-200">
             <div>
-              <p className="font-semibold text-emerald-900">Chauffeur confirmed you: ride started</p>
+              <p className="font-semibold text-emerald-900">Your ride has started</p>
               <p className="text-sm text-emerald-800/80">Have a safe trip.</p>
             </div>
             <a href="tel:911" className="shrink-0 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-bold text-white shadow hover:bg-rose-700">SOS 911</a>
