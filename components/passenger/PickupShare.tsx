@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { getCurrentSpot, ROUGH_M } from "@/lib/current-location";
 import { PlaceInput, type PlaceValue } from "@/components/PlaceInput";
 import { Alert, btn, inputCls } from "@/components/ui";
 import { sharePickup } from "@/lib/actions/ride";
@@ -15,20 +16,18 @@ export function PickupShare({ rideId, current, onSaved }: { rideId: string; curr
   const [msg, setMsg] = useState<{ ok?: string; error?: string } | null>(null);
   const [pending, start] = useTransition();
 
-  function locateOnce() {
-    if (!("geolocation" in navigator)) return setMsg({ error: "Location isn't available on this device." });
+  async function locateOnce() {
     setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (p) => {
-        setPin({ lat: Math.round(p.coords.latitude * 1e5) / 1e5, lng: Math.round(p.coords.longitude * 1e5) / 1e5 });
-        setLocating(false);
-      },
-      () => {
-        setLocating(false);
-        setMsg({ error: "Couldn't get your location. Describe the spot instead." });
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
-    );
+    setMsg(null);
+    try {
+      const s = await getCurrentSpot();
+      setPin({ lat: s.lat, lng: s.lng });
+      if (s.accuracy > ROUGH_M) setMsg({ error: `Your location is only approximate (about ${s.accuracy} m). Add a note so the chauffeur finds you.` });
+    } catch (e) {
+      setMsg({ error: e instanceof Error ? e.message : "Couldn't get your location. Describe the spot instead." });
+    } finally {
+      setLocating(false);
+    }
   }
 
   return (

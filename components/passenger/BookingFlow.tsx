@@ -15,7 +15,7 @@ import { Spinner } from "@/components/forms";
 import { createRide } from "@/lib/actions/ride";
 import { BREAK_OPTIONS } from "@/lib/constants";
 import type { FareQuote } from "@/lib/fare";
-import { getCurrentSpot, locationAllowed } from "@/lib/current-location";
+import { getCurrentSpot, lastSpot, locationAllowed, ROUGH_M } from "@/lib/current-location";
 import { fetchSpot, pointKey, spotText, type SpotAbout } from "@/lib/spot-text";
 import { cn, leadLabel, sar } from "@/lib/utils";
 
@@ -113,7 +113,11 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
   const [pinOpen, setPinOpen] = useState(false);
   // true when the pickup pin came from the device's current location
   const [pinIsGps, setPinIsGps] = useState(false);
+  // how exact that device location was (metres), shown next to it
+  const [gpsAcc, setGpsAcc] = useState<number | null>(null);
   const [locating, setLocating] = useState(false);
+  // where the passenger is (last device location read on this page): search lists places near it first
+  const [here, setHere] = useState<{ lat: number; lng: number } | null>(() => lastSpot());
   const setPickup = (p: PlaceValue | null) => {
     setPickupState(p);
     setPin(null);
@@ -131,6 +135,7 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
     setLocating(true);
     try {
       const spot = await getCurrentSpot();
+      setHere({ lat: spot.lat, lng: spot.lng });
       const qs = new URLSearchParams({ lat: String(spot.lat), lng: String(spot.lng) });
       if (tripType === "RIYADH_DISTRICT") {
         qs.set("exclude", "district");
@@ -142,7 +147,15 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
       setPickupState(d.place);
       setPin({ lat: spot.lat, lng: spot.lng });
       setPinIsGps(true);
-      if (!quiet) play("tap");
+      setGpsAcc(spot.accuracy);
+      if (!quiet) {
+        play("tap");
+        // only approximate (Wi-Fi / indoors): let the passenger put the pin on their exact spot
+        if (spot.accuracy > ROUGH_M) {
+          toast(`Your location is approximate (about ${spot.accuracy} m). Move the map to your exact spot.`);
+          setPinOpen(true);
+        }
+      }
     } catch (e) {
       if (!quiet) toast.error(e instanceof Error ? e.message : "Couldn't find your location.");
     } finally {
@@ -415,9 +428,9 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
 
           <div className="space-y-2.5">
             {isDistrict ? (
-              <PlaceInput value={pickupShown} onChange={setPickup} cityId={cfg.riyadhCityId} exclude="district" near={pin} allowCreate={false} dot="pickup" placeholder="Pickup: mall, centre, place…" ariaLabel="Pickup" emptyHint="Can't find it? Drop a pin on the map below." />
+              <PlaceInput value={pickupShown} onChange={setPickup} cityId={cfg.riyadhCityId} exclude="district" near={pin ?? here} allowCreate={false} dot="pickup" placeholder="Pickup: mall, centre, place…" ariaLabel="Pickup" emptyHint="Can't find it? Drop a pin on the map below." />
             ) : (
-              <PlaceInput value={pickupShown} onChange={setPickup} cityId={cfg.cityId} dot="pickup" placeholder="Pickup" ariaLabel="Pickup" />
+              <PlaceInput value={pickupShown} onChange={setPickup} cityId={cfg.cityId} near={pin ?? here} dot="pickup" placeholder="Pickup" ariaLabel="Pickup" />
             )}
             {!pinIsGps && (
               <button onClick={() => fillFromMyLocation(false)} disabled={locating} className="flex min-h-11 items-center gap-2 px-1 text-sm font-semibold text-[#0b6466] disabled:opacity-60">
@@ -430,6 +443,11 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
                 <span className="min-w-0 flex-1 py-1.5">
                   <span className="block truncate font-medium">
                     {pinIsGps ? "Your current location" : "Exact pickup spot"}
+                    {pinIsGps && gpsAcc != null && (
+                      <span className={cn("ms-2 text-xs font-normal", gpsAcc > ROUGH_M ? "text-amber-700" : "opacity-70")}>
+                        {gpsAcc > ROUGH_M ? `approx. ±${gpsAcc} m` : `±${gpsAcc} m`}
+                      </span>
+                    )}
                     {pickupSpot?.ar && <span dir="rtl" lang="ar" className="ms-2 font-normal opacity-70">{pickupSpot.ar}</span>}
                   </span>
                   <span className="block truncate text-xs opacity-80">
@@ -471,9 +489,9 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
                   <div className="flex items-center gap-2">
                     <div className="flex-1">
                       {isDistrict ? (
-                        <PlaceInput value={last && d.place && dropSpot ? { ...d.place, nameEn: dropSpot.title } : d.place} onChange={(p) => { setDest(i, { place: p }); if (last) setDropPin(null); }} cityId={cfg.riyadhCityId} exclude="district" near={nearPt} allowCreate={false} dot={last ? "drop" : "stop"} placeholder={last ? "Where to? Mall, centre, place…" : `Stop ${i + 1}`} ariaLabel={label} />
+                        <PlaceInput value={last && d.place && dropSpot ? { ...d.place, nameEn: dropSpot.title } : d.place} onChange={(p) => { setDest(i, { place: p }); if (last) setDropPin(null); }} cityId={cfg.riyadhCityId} exclude="district" near={nearPt ?? here} allowCreate={false} dot={last ? "drop" : "stop"} placeholder={last ? "Where to? Mall, centre, place…" : `Stop ${i + 1}`} ariaLabel={label} />
                       ) : (
-                        <PlaceInput value={last && d.place && dropSpot ? { ...d.place, nameEn: dropSpot.title } : d.place} onChange={(p) => { setDest(i, { place: p }); if (last) setDropPin(null); }} dot={last ? "drop" : "stop"} placeholder={last ? "Where to?" : `Stop ${i + 1}`} ariaLabel={label} autoFocus={i === 0 && Boolean(init.pin) && !d.place} />
+                        <PlaceInput value={last && d.place && dropSpot ? { ...d.place, nameEn: dropSpot.title } : d.place} onChange={(p) => { setDest(i, { place: p }); if (last) setDropPin(null); }} near={nearPt ?? here} dot={last ? "drop" : "stop"} placeholder={last ? "Where to?" : `Stop ${i + 1}`} ariaLabel={label} autoFocus={i === 0 && Boolean(init.pin) && !d.place} />
                       )}
                     </div>
                     {dests.length > 1 && (

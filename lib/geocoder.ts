@@ -77,11 +77,17 @@ export function verifyRef(ref: string): RefBody | null {
 const cache = new Map<string, { at: number; v: PhotonFeature[] }>();
 const TTL = 15 * 60 * 1000;
 
-async function photon(q: string, bias: { lat: number; lng: number }, bbox: string, lang: string): Promise<PhotonFeature[]> {
-  const key = `${lang}|${bbox}|${q.toLowerCase()}`;
+/** `near` = the bias is where the passenger really is (not just the city centre): weigh distance more. */
+async function photon(q: string, bias: { lat: number; lng: number }, bbox: string, lang: string, near: boolean): Promise<PhotonFeature[]> {
+  // the bias point is part of the key: "Starbucks" near Olaya and near Al Malqa are 15 different branches
+  const key = `${lang}|${bbox}|${bias.lat.toFixed(2)},${bias.lng.toFixed(2)}|${near ? 1 : 0}|${q.toLowerCase()}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL) return hit.v;
   const qs = new URLSearchParams({ q, lat: bias.lat.toFixed(4), lon: bias.lng.toFixed(4), limit: "15", lang, bbox });
+  if (near) {
+    qs.set("location_bias_scale", "0.5");
+    qs.set("zoom", "14");
+  }
   const res = await fetch(`${PHOTON}/api/?${qs}`, {
     headers: { "User-Agent": "goti.site place search", Accept: "application/json" },
     signal: AbortSignal.timeout(2500),
@@ -162,7 +168,7 @@ export async function searchOnline(
 
   let features: PhotonFeature[];
   try {
-    features = await photon(term, bias, [w, s, e, n].map((x) => x.toFixed(4)).join(","), arabic ? "default" : "en");
+    features = await photon(term, bias, [w, s, e, n].map((x) => x.toFixed(4)).join(","), arabic ? "default" : "en", Boolean(opts.near));
   } catch {
     return [];
   }

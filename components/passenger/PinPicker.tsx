@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { play } from "@/components/feedback/sound";
 import { Icon } from "@/components/icons";
 import type { PlaceValue } from "@/components/PlaceInput";
-import { getCurrentSpot, locationAllowed } from "@/lib/current-location";
+import { getCurrentSpot, locationAllowed, ROUGH_M } from "@/lib/current-location";
 import { spotText, type SpotAbout } from "@/lib/spot-text";
 import { cn } from "@/lib/utils";
 
@@ -62,12 +62,21 @@ export function PinPicker({
   const [flyTo, setFlyTo] = useState<{ lat: number; lng: number; key: number } | null>(null);
   const [locating, setLocating] = useState(false);
   const [geoErr, setGeoErr] = useState("");
+  // how exact the device location was; shown while it is only approximate
+  const [geoAcc, setGeoAcc] = useState<number | null>(null);
   async function locate() {
     setLocating(true);
     setGeoErr("");
+    setGeoAcc(null);
     try {
-      const s = await getCurrentSpot();
-      setFlyTo({ lat: s.lat, lng: s.lng, key: Date.now() });
+      // move the map on the first reading, then again each time the GPS gets more exact
+      const s = await getCurrentSpot({
+        onFix: (f) => {
+          setFlyTo({ lat: f.lat, lng: f.lng, key: Date.now() });
+          setGeoAcc(f.accuracy);
+        },
+      });
+      setGeoAcc(s.accuracy); // the map is already there (onFix gets every better reading)
     } catch (e) {
       setGeoErr(e instanceof Error ? e.message : "Couldn't find your location.");
     } finally {
@@ -180,6 +189,13 @@ export function PinPicker({
           <Icon name="locate" size={22} className={locating ? "animate-pulse" : ""} />
         </button>
       </header>
+      {!geoErr && geoAcc != null && (locating || geoAcc > ROUGH_M) && (
+        <p role="status" className="absolute inset-x-3 top-[calc(max(0.75rem,env(safe-area-inset-top))+3.5rem)] z-20 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 shadow-lg ring-1 ring-amber-200">
+          {locating
+            ? `Finding your exact spot… (±${geoAcc} m)`
+            : `Your location is approximate (±${geoAcc} m). Drag the map so the pin is on your exact spot.`}
+        </p>
+      )}
       {geoErr && (
         <p role="alert" className="absolute inset-x-3 top-[calc(max(0.75rem,env(safe-area-inset-top))+3.5rem)] z-20 rounded-xl bg-rose-600 px-3 py-2 text-sm text-white shadow-lg">
           {geoErr}

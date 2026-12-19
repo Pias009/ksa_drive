@@ -269,9 +269,13 @@ export function MapLibreMap({ points, route = false, live = false, onLocate, onR
   useEffect(() => {
     if (!live || !ready || !("geolocation" in navigator)) return;
     const m = map.current!;
+    // last reading shown: a much rougher one (Wi-Fi / cell fallback) right after a GPS fix would make the dot jump
+    let shown: { accuracy: number; at: number } | null = null;
     const id = navigator.geolocation.watchPosition(
       (pos) => {
         const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+        if (shown && accuracy > Math.max(50, shown.accuracy * 3) && pos.timestamp - shown.at < 20_000) return;
+        shown = { accuracy, at: pos.timestamp };
         if (!meMarker.current) {
           meMarker.current = new maplibregl.Marker({ element: pinElement({ lat, lng, kind: "me", label: "You are here" }, 0, theme), anchor: "center" }).setLngLat([lng, lat]).addTo(m);
         } else meMarker.current.setLngLat([lng, lat]);
@@ -283,7 +287,7 @@ export function MapLibreMap({ points, route = false, live = false, onLocate, onR
         meFixed.current = true;
       },
       () => setGeoError(true),
-      { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 },
     );
     return () => {
       navigator.geolocation.clearWatch(id);
