@@ -7,6 +7,13 @@ import { Spinner } from "@/components/forms";
 import { cn } from "@/lib/utils";
 import { Icon } from "@/components/icons";
 import { highlightRanges } from "@/lib/place-search";
+import { haversineKm } from "@/lib/geo";
+
+/** "350 m" · "2.4 km" · "18 km": how far a result is from the passenger / pin */
+function awayLabel(km: number): string {
+  if (km < 1) return `${Math.max(50, Math.round((km * 1000) / 50) * 50)} m`;
+  return km < 10 ? `${km.toFixed(1)} km` : `${Math.round(km)} km`;
+}
 
 export type PlaceValue = { id: string; nameEn: string; nameAr?: string | null; kind?: string; cityId?: string; cityName?: string; status?: string; lat?: number; lng?: number };
 /** a search result: may be an OpenStreetMap place not saved yet (`ref`) */
@@ -254,6 +261,7 @@ export function PlaceInput({
               // a pasted coordinate / maps link: that exact spot
               const exactSpot = r.id.startsWith("pt:");
               const sub = [exactSpot ? "Exact spot" : (KIND_LABEL[r.kind ?? ""] ?? "Place"), r.area, r.cityName].filter(Boolean);
+              const away = near && r.lat != null && r.lng != null ? awayLabel(haversineKm(near, { lat: r.lat, lng: r.lng })) : null;
               const ar = r.nameAr && r.nameAr !== r.nameEn ? r.nameAr : null;
               return (
                 <button
@@ -281,9 +289,12 @@ export function PlaceInput({
                         </span>
                       )}
                     </span>
-                    <span className="block truncate text-xs text-muted">
-                      {sub.join(" · ")}
-                      {r.status === "PENDING" ? " · new" : ""}
+                    <span className="flex items-baseline gap-2 text-xs text-muted">
+                      <span className="min-w-0 truncate">
+                        {sub.join(" · ")}
+                        {r.status === "PENDING" ? " · new" : ""}
+                      </span>
+                      {away && !exactSpot && <span className="ml-auto shrink-0 tabular-nums">{away}</span>}
                     </span>
                   </span>
                 </button>

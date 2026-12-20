@@ -27,6 +27,13 @@ type Pt = { lat: number; lng: number };
 const KIND_BOOST: Record<string, number> = { airport: 4, mall: 3, hospital: 2, university: 2, station: 2, landmark: 1 };
 
 /**
+ * Score taken off for being far from the passenger. Steep close by, flat far away: 0.5 km ≈ 2, 1 km = 4,
+ * 3 km = 8, 10 km ≈ 14, 30 km+ = 20. So of two places that match equally well the nearer one wins even
+ * against popularity (max 6 ≈ 2 km), while an exact name across town still beats a weak match next door.
+ */
+const farPenalty = (near: Pt | null, p: Pt) => (near ? Math.min(20, 4 * Math.log2(1 + haversineKm(near, p))) : 0);
+
+/**
  * `exclude` drops a kind (e.g. "district" for the inside-Riyadh search, which lists only real places).
  * `near` favours places around that point (the pickup / pin); with no text typed it sorts purely by distance.
  * `online` also asks OpenStreetMap, so places we haven't stored yet are found at their real location.
@@ -77,8 +84,7 @@ export async function searchPlaces(
       const m = score({ nameEn: p.nameEn, nameAr: p.nameAr, kind: p.kind, cityName: p.city.nameEn });
       if (m < 30) return null;
       const popular = Math.min(6, Math.log2(1 + p.usageCount) * 1.5);
-      const dist = near ? Math.min(15, haversineKm(near, p) * 0.5) : 0;
-      return { p: toOption(p) as PlaceOption, s: m + popular + (KIND_BOOST[p.kind] ?? 0) - dist, m };
+      return { p: toOption(p) as PlaceOption, s: m + popular + (KIND_BOOST[p.kind] ?? 0) - farPenalty(near, p), m };
     })
     .filter((x) => x !== null);
 
@@ -106,7 +112,7 @@ export async function searchPlaces(
       const base = m >= 30 ? Math.min(m, 80) - 5 + Math.max(0, 4 - rank) : 35 - rank;
       scored.push({
         p: { id: `osm:${o.lat.toFixed(5)},${o.lng.toFixed(5)}`, nameEn: o.nameEn, nameAr: o.nameAr, kind: o.kind, cityId: o.cityId, cityName: o.cityName, status: "NEW", lat: o.lat, lng: o.lng, area: o.area, ref: o.ref },
-        s: base + (KIND_BOOST[o.kind] ?? 0) - (near ? Math.min(15, haversineKm(near, o) * 0.5) : 0),
+        s: base + (KIND_BOOST[o.kind] ?? 0) - farPenalty(near, o),
         m,
       });
     }

@@ -84,10 +84,12 @@ async function photon(q: string, bias: { lat: number; lng: number }, bbox: strin
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL) return hit.v;
   const qs = new URLSearchParams({ q, lat: bias.lat.toFixed(4), lon: bias.lng.toFixed(4), limit: "15", lang, bbox });
-  if (near) {
-    qs.set("location_bias_scale", "0.5");
-    qs.set("zoom", "14");
-  }
+  // Photon: `zoom` = how wide the focus around the point is (higher = tighter, default 16); `location_bias_scale` =
+  // how much a place's prominence still counts against distance (0 = almost only distance, default 0.2).
+  // Near the passenger: tight focus, distance first, so the closest branch of a chain comes back.
+  // Only the city centre known: a wide, city-sized focus, so the centre doesn't outrank the rest of the city.
+  qs.set("zoom", near ? "15" : "11");
+  qs.set("location_bias_scale", near ? "0.1" : "0.4");
   const res = await fetch(`${PHOTON}/api/?${qs}`, {
     headers: { "User-Agent": "goti.site place search", Accept: "application/json" },
     signal: AbortSignal.timeout(2500),
