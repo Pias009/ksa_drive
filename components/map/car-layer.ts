@@ -124,9 +124,9 @@ export function createCarLayer(cars: () => CarPose[], lengthPx: number): maplibr
   let renderer: THREE.WebGLRenderer | null = null;
   let map: maplibregl.Map;
 
-  const sun = new THREE.DirectionalLight("#ffffff", 1.6);
+  const sun = new THREE.DirectionalLight("#ffffff", 1.1);
   sun.position.set(-4, 8, 3);
-  scene.add(sun, new THREE.HemisphereLight("#ffffff", "#6b7280", 0.5));
+  scene.add(sun, new THREE.HemisphereLight("#ffffff", "#6b7280", 0.3));
 
   return {
     id: "cars-3d",
@@ -139,6 +139,7 @@ export function createCarLayer(cars: () => CarPose[], lengthPx: number): maplibr
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       const pmrem = new THREE.PMREMGenerator(renderer);
       scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; // gives the paint its reflections
+      scene.environmentIntensity = 0.4;
       pmrem.dispose();
     },
     render(_gl, args) {
