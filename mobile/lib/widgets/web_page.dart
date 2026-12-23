@@ -167,8 +167,8 @@ class _WebContentState extends State<WebContent> {
   }
 }
 
-/// Address of a picked photo for the web view. It silently ignores file:// addresses inside the app's own folder, so
-/// this is the content:// address of image_picker's file provider, which covers the [cache] folder photos are copied to.
+/// Address of a picked photo for the web view: the content:// address of image_picker's file provider, which covers the
+/// [cache] folder photos are copied to, so the web view doesn't need access to the app's files.
 String pickedPhotoUri(String path, String cache, String app) => path.startsWith('$cache/')
     ? Uri(scheme: 'content', host: '$app.flutter.image_provider', pathSegments: ['cached_files', ...path.substring(cache.length + 1).split('/')]).toString()
     : Uri.file(path).toString();
