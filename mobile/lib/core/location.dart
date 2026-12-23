@@ -4,7 +4,8 @@ import 'dart:math' as math;
 import 'package:geolocator/geolocator.dart';
 
 /// One-time device location (website: lib/current-location.ts). Read only when the person taps a button, or once
-/// when a booking screen opens if they already allowed location. Nothing is tracked in the background.
+/// when a booking screen opens if they already allowed location. Nothing here is tracked in the background
+/// (an online chauffeur's live position is separate: core/driver_location.dart).
 ///
 /// A phone's FIRST fix usually comes from Wi-Fi / cell towers (often 100 m – 2 km off), so we listen for a few
 /// seconds, never accept a cached fix, keep the most accurate reading and stop as soon as the GPS has locked on.
@@ -124,7 +125,7 @@ Future<Spot> getCurrentSpot({Duration maxWait = const Duration(seconds: 12), voi
 }
 
 /// Watches the position while a screen needs it (the chauffeur heading to the pickup, to unlock "Arrived").
-/// Never stored or sent in the background.
+/// Used on screen only.
 Stream<Position> watchPosition() => Geolocator.getPositionStream(locationSettings: _settings());
 
 /// Distance in km between two points (haversine), as on the website (lib/geo.ts).

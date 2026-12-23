@@ -4,7 +4,6 @@
 // - One city-to-city fare row with distance bands.
 // Nothing that already exists is changed.
 import type { PrismaClient } from "@prisma/client";
-import type { withNullDefaults } from "../lib/prisma-nulls";
 
 const rad = (d: number) => (d * Math.PI) / 180;
 function km(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
@@ -14,7 +13,7 @@ function km(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const ZONE_NAMES: Record<string, string> = { Buraidah: "Al-Qassim (Buraidah & Unaizah)" };
 
-export async function setupZonesAndFares(db: PrismaClient | ReturnType<typeof withNullDefaults>) {
+export async function setupZonesAndFares(db: PrismaClient) {
   // 1. zones
   for (const c of await db.city.findMany({ include: { places: { select: { lat: true, lng: true } }, zones: true } })) {
     if (c.zones.length) continue;

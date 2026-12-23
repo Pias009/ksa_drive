@@ -109,7 +109,7 @@ export default async function HourlyAdmin() {
 
       <Card className="p-5">
         <p className="font-semibold">Hourly settings</p>
-        <p className="text-xs text-muted">Price = rate per hour × hours × car type (Fares &amp; traffic). VAT and the fare range apply as for trips.</p>
+        <p className="text-xs text-muted">Price = rate per hour × hours × car type (Fares &amp; traffic). VAT and the minimum offer apply as for trips.</p>
         <div className="mt-4">
           <HourlySettingsForm s={s} />
         </div>

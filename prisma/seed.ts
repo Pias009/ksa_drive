@@ -2,13 +2,12 @@ import "dotenv/config";
 import fs from "node:fs";
 import path from "node:path";
 import bcrypt from "bcryptjs";
-import { withNullDefaults } from "../lib/prisma-nulls";
 import { PrismaClient, type DocType } from "@prisma/client";
 import { normalizePlaceName } from "../lib/geo";
 import { CITIES, CATEGORIES, RIYADH_DISTRICTS, SERVICES } from "./seed-data";
 import { setupZonesAndFares } from "./zones-fares";
 
-const db = withNullDefaults(new PrismaClient()); // DATABASE_URL (MongoDB) from .env; empty fields stored as null
+const db = new PrismaClient();
 
 const DOCS: DocType[] = [
   "PHOTO", "NID_FRONT", "NID_BACK", "LICENSE_FRONT", "LICENSE_BACK",

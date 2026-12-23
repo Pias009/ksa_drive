@@ -88,7 +88,7 @@ export default async function RiyadhAdmin() {
             <TrafficWindowForm cityId={riyadh.id} />
           </Card>
           <p className="text-xs text-muted">
-            VAT, commission and the allowed fare range: <Link href={`/admin/fares?tab=incity&city=${riyadh.id}`} className="text-brand-700 underline">Fares &amp; traffic → In-city rides → Riyadh</Link>. Service area: <Link href={`/admin/fares?tab=zones&city=${riyadh.id}`} className="text-brand-700 underline">Service zones</Link>.
+            VAT, commission and the minimum offer: <Link href={`/admin/fares?tab=incity&city=${riyadh.id}`} className="text-brand-700 underline">Fares &amp; traffic → In-city rides → Riyadh</Link>. Service area: <Link href={`/admin/fares?tab=zones&city=${riyadh.id}`} className="text-brand-700 underline">Service zones</Link>.
           </p>
         </div>
         <div className="lg:sticky lg:top-20 lg:self-start">

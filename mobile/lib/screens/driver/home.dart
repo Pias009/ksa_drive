@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/api.dart';
+import '../../core/driver_location.dart';
 import '../../core/format.dart';
 import '../../core/live.dart';
 import '../../core/location.dart';
@@ -93,6 +94,7 @@ class _DriverDashboardState extends State<DriverDashboard> {
   Future<void> _load() async {
     try {
       final d = await Api.I.get('/api/driver/feed');
+      DriverLocation.I.sync(d.s('availability') ?? '');
       if (!mounted) return;
       setState(() => _data = d);
       _afterLoad();

@@ -145,7 +145,6 @@ export function PassengerRide({ id }: { id: string }) {
               <p className="font-semibold text-emerald-900">Your ride has started</p>
               <p className="text-sm text-emerald-800/80">Have a safe trip.</p>
             </div>
-            <a href="tel:911" className="shrink-0 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-bold text-white shadow hover:bg-rose-700">SOS 911</a>
           </Card>
         )}
 

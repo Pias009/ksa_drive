@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
+import { LocationShare } from "@/components/driver/LocationShare";
 import { requireDriver } from "@/lib/auth";
 
 const NAV = [
@@ -29,6 +30,7 @@ export default async function DriverLayout({ children }: { children: React.React
         </span>
       }
     >
+      {(a === "ONLINE" || a === "ON_TRIP") && <LocationShare />}
       {children}
     </AppShell>
   );

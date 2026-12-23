@@ -13,8 +13,7 @@ No live GPS: distances come from stored place coordinates.
 
 ```bash
 npm install            # also generates the Prisma client
-npx prisma db push     # creates collections + indexes in MongoDB (DATABASE_URL)
-npm run db:indexes     # "unique when set" indexes (phone, Google ID, plate)
+npm run db:deploy      # creates the tables in PostgreSQL (DATABASE_URL)
 npm run dev            # http://localhost:3000
 ```
 
@@ -22,11 +21,13 @@ npm run dev            # http://localhost:3000
 `npm run db:reset`, which wipes everything) against the production database. Demo passwords are not published:
 create real admin accounts in Admin → Admin accounts and change any demo password before going live.
 
+Production runs on a VPS with Docker: see [deploy/README.md](deploy/README.md).
+
 ## Configuration (.env)
 
 | Key | Purpose |
 |---|---|
-| `DATABASE_URL` | SQLite file (switch `provider` in `prisma/schema.prisma` to `postgresql` for production) |
+| `DATABASE_URL` | PostgreSQL connection string |
 | `AUTH_SECRET` | Session signing key. **Change in production.** |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Enables "Continue with Google". Redirect URI: `<APP_URL>/api/auth/google/callback` |
 | `APP_URL` | Public URL of the site |

@@ -40,7 +40,7 @@ export default async function IntercityAdmin() {
             <IntercityForm rates={rates} cats={cats} />
           </Card>
           <p className="text-xs text-muted">
-            VAT, commission and the allowed fare range: <Link href="/admin/fares?tab=incity" className="text-brand-700 underline">Fares &amp; traffic → In-city rides → General settings</Link>.
+            VAT, commission and the minimum offer: <Link href="/admin/fares?tab=incity" className="text-brand-700 underline">Fares &amp; traffic → In-city rides → General settings</Link>.
           </p>
         </div>
         <div className="lg:sticky lg:top-20 lg:self-start">

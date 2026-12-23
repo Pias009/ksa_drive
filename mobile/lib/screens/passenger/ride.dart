@@ -261,16 +261,6 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
                   Text('Have a safe trip.', style: TextStyle(fontSize: 14, color: C.emerald800)),
                 ]),
               ),
-              Material(
-                color: C.rose600,
-                borderRadius: BorderRadius.circular(12),
-                elevation: 2,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => openExternal('tel:911'),
-                  child: const Padding(padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10), child: Text('SOS 911', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white))),
-                ),
-              ),
             ]),
           ),
           const SizedBox(height: 16),

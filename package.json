@@ -9,17 +9,16 @@
     "start": "next start",
     "lint": "eslint",
     "postinstall": "prisma generate && node scripts/copy-maplibre-worker.mjs",
-    "db:push": "prisma db push",
-    "db:deploy": "prisma db push && tsx scripts/mongo-indexes.ts",
-    "db:reset": "prisma db push --force-reset && tsx scripts/mongo-indexes.ts && prisma db seed",
+    "db:deploy": "prisma migrate deploy",
+    "db:reset": "prisma migrate reset --force",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
-    "db:indexes": "tsx scripts/mongo-indexes.ts"
+    "db:migrate": "prisma migrate dev",
+    "db:from-mongo": "tsx scripts/mongo-to-postgres.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
     "bcryptjs": "^3.0.3",
-    "better-sqlite3": "^12.11.1",
     "jose": "^6.2.15",
     "libphonenumber-js": "^1.11.20",
     "maplibre-gl": "^6.18.0",
@@ -32,20 +31,19 @@
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",
     "@types/bcryptjs": "^2.4.6",
-    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "dotenv": "^18.0.9",
     "eslint": "^9",
     "eslint-config-next": "16.4.5",
+    "mongodb": "^8.0.0",
     "prisma": "^6.19.3",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5"
   },
   "allowScripts": {
-    "better-sqlite3@12.11.1": true,
     "esbuild@0.28.2": true
   },
   "prisma": {

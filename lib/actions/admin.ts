@@ -405,14 +405,13 @@ export async function saveFareConfig(cityId: string | null, _: ActionState, fd: 
       perStop: num(fd, "perStop"),
       minFare: num(fd, "minFare"),
       minPct: num(fd, "minPct"),
-      maxPct: num(fd, "maxPct"),
       roadFactor: num(fd, "roadFactor"),
       avgSpeed: num(fd, "avgSpeed"),
       commissionPct: num(fd, "commissionPct"),
       highTrafficMult: num(fd, "highTrafficMult"),
       vatOn: fd.get("vatOn") === "on",
     };
-    if (data.minPct < 0 || data.minPct > 90 || data.maxPct < 0 || data.maxPct > 300) throw new Error("Range percentages look wrong.");
+    if (data.minPct < 0 || data.minPct > 90) throw new Error("Lowest offer percentage looks wrong.");
     if (data.roadFactor < 1 || data.roadFactor > 2.5) throw new Error("Road factor should be between 1.0 and 2.5.");
     if (cityId) {
       await db.fareConfig.upsert({ where: { cityId }, create: { cityId, ...data }, update: data });

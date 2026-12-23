@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { db } from "@/lib/db";
 
 // Brute-force protection for password login: too many wrong passwords for one account, or from one IP,
-// locks login for a while. Counters live in MongoDB so every server instance shares them.
+// locks login for a while. Counters live in the database so every server instance shares them.
 const WINDOW_MS = 15 * 60_000;
 const LOCK_MS = 15 * 60_000;
 const LIMITS = { id: 5, ip: 30 };

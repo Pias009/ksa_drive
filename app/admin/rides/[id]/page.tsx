@@ -160,7 +160,7 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
         <div className="space-y-4">
           <Card className="p-5">
             <p className="mb-3 font-semibold">Fare</p>
-            <FareEditor rideId={r.id} fare={r.finalFare ?? r.offeredFare} min={r.minFare} max={r.maxFare} recommended={r.recommendedFare} locked={["CANCELLED", "EXPIRED"].includes(r.status)} />
+            <FareEditor rideId={r.id} fare={r.finalFare ?? r.offeredFare} min={r.minFare} recommended={r.recommendedFare} locked={["CANCELLED", "EXPIRED"].includes(r.status)} />
             <dl className="mt-4 space-y-1 border-t border-line pt-3 text-sm">
               <Row k="Trip price" v={sar(r.offeredFare)} />
               <Row k="Final fare" v={<b>{sar(r.finalFare)}</b>} />
