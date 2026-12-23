@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Signal } from "@/components/Signal";
 import { bearing, haversineKm } from "@/lib/geo";
 import type { GpsProblem } from "@/lib/gps-status";
+import { inApp } from "@/lib/in-app";
 import { PingMeter } from "@/lib/signal";
 import { SpeedFilter } from "@/lib/speed-filter";
 import { DEFAULT_TIMINGS } from "@/lib/timings";
@@ -26,6 +27,7 @@ export function LocationShare() {
   const [ping, setPing] = useState<number | null | undefined>(undefined); // undefined = nothing sent yet
 
   useEffect(() => {
+    if (inApp()) return; // the app sends the position itself, also in the background
     let everyMs = DEFAULT_TIMINGS.gpsEverySec * 1000; // the server's answer carries the dev panel's value
     let latest: Fix | null = null;
     let problem: GpsProblem | null = null;
@@ -109,7 +111,7 @@ export function LocationShare() {
   }, []);
 
   return (
-    <p className={`mb-3 flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-xs ${blocked ? "bg-rose-100 text-rose-800" : "bg-emerald-50 text-emerald-800"}`}>
+    <p className={`app-hide mb-3 flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-xs ${blocked ? "bg-rose-100 text-rose-800" : "bg-emerald-50 text-emerald-800"}`}>
       {blocked
         ? "Location is blocked. Allow it for this site so the team and your passenger can see where you are."
         : "Your live location, speed and signal are shared with the goti team while you're active, and your location with your passenger from 2 hours before pickup. Keep this page open."}

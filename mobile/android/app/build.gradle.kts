@@ -1,7 +1,15 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// The Play Store key: android/key.properties (never committed) with storeFile, storePassword, keyAlias, keyPassword.
+val playKey = Properties().apply {
+    val f = rootProject.file("key.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
 }
 
 android {
@@ -15,7 +23,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "site.goti.goti"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -25,11 +32,21 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (!playKey.isEmpty) {
+            create("play") {
+                storeFile = file(playKey.getProperty("storeFile"))
+                storePassword = playKey.getProperty("storePassword")
+                keyAlias = playKey.getProperty("keyAlias")
+                keyPassword = playKey.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // without key.properties: the debug key, so `flutter run --release` works on any computer
+            signingConfig = signingConfigs.findByName("play") ?: signingConfigs.getByName("debug")
         }
     }
 }

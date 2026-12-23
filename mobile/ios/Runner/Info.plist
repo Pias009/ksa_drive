@@ -72,5 +72,9 @@
 	<array>
 		<string>location</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>To take the document and profile photos a chauffeur sends for verification.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>To choose the document and profile photos a chauffeur sends for verification.</string>
 </dict>
 </plist>

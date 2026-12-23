@@ -327,3 +327,11 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .route-bar { animation: none; width: 100%; }
 }
+
+/* inside the iOS / Android app (lib/in-app.ts): the app draws its own header and menu */
+html[data-app] .app-hide {
+  display: none;
+}
+html[data-app] .app-shell {
+  padding-bottom: 0;
+}

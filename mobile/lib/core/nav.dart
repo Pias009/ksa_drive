@@ -4,9 +4,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../ui/feedback.dart';
 import 'api.dart';
-import 'config.dart';
 
-/// Website pages that are plain text (help, terms…): opened in the in-app browser, as on the website.
+/// Website pages that are plain text (help, terms…): shown from the website, inside the app.
 const webOnly = ['/about', '/terms', '/privacy', '/support'];
 
 /// Screens this app has (same paths as the website).
@@ -28,11 +27,11 @@ bool isAppPath(String path) {
       p.startsWith('/driver/');
 }
 
-/// Opens a page of the goti website (help, terms, privacy, about) inside the app.
-Future<void> openWeb(String path) async {
-  final ok = await launchUrl(Uri.parse('$apiBase$path'), mode: LaunchMode.inAppBrowserView);
-  if (!ok) toastError('Could not open the page.');
-}
+/// Opens a page of the goti website (help, terms, or one newer than this app) inside the app.
+void openWeb(String path) => rootNavigatorKey.currentContext?.push(webRoute(path));
+
+/// The app screen that shows website page [path].
+String webRoute(String path) => Uri(path: '/web', queryParameters: {'p': path}).toString();
 
 /// Opens tel:, sms:, https://wa.me… links in the phone's own app.
 Future<void> openExternal(String url) async {

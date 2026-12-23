@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Outfit } from "next/font/google";
 import { FeedbackHost } from "@/components/feedback/feedback";
 import { RouteLoader } from "@/components/RouteLoader";
+import { MARK_APP_SCRIPT } from "@/lib/in-app";
 import "./globals.css";
 
 const outfit = Outfit({ variable: "--font-outfit", subsets: ["latin"] });
@@ -22,8 +23,9 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${outfit.variable} h-full antialiased`}>
+    <html lang="en" suppressHydrationWarning className={`${outfit.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col bg-cream text-ink">
+        <script dangerouslySetInnerHTML={{ __html: MARK_APP_SCRIPT }} />
         {children}
         <RouteLoader />
         <FeedbackHost />

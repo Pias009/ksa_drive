@@ -5,7 +5,7 @@ import { Logo } from "@/components/Logo";
 export function StaticPage({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="min-h-dvh">
-      <header className="mx-auto flex max-w-3xl items-center justify-between px-5 pt-5">
+      <header className="app-hide mx-auto flex max-w-3xl items-center justify-between px-5 pt-5">
         <Link href="/"><Logo /></Link>
         <Link href="/login" className="text-sm font-medium text-brand-700">Log in</Link>
       </header>

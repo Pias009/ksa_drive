@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/api.dart';
 import '../../core/format.dart';
-import '../../core/nav.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../../widgets/app_shell.dart';
@@ -97,36 +96,5 @@ class DriverEarningsScreen extends StatelessWidget {
             for (final day in d.l('days')) InfoRow(day.s('label') ?? '', sar(day.n('value'))),
           ])),
         ]),
-      );
-}
-
-/// Screens that live on the website (admin, document upload, verification): open them there.
-class WebFallback extends StatelessWidget {
-  const WebFallback(this.path, {super.key});
-  final String path;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        backgroundColor: C.cream,
-        appBar: AppBar(
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back_rounded),
-            onPressed: () => context.canPop() ? context.pop() : context.go('/'),
-          ),
-        ),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(32, 0, 32, 60),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.public_rounded, size: 52, color: C.brand600),
-              const SizedBox(height: 20),
-              const Text('This page is on the website', textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: C.ink)),
-              const SizedBox(height: 8),
-              const Text('Continue there to finish this step, then come back to the app.', textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: C.muted)),
-              const SizedBox(height: 22),
-              Btn('Open on goti.site', expand: true, onPressed: () => openWeb(path)),
-            ]),
-          ),
-        ),
       );
 }

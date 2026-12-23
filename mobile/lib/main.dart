@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'core/live.dart';
 import 'core/session.dart';
 import 'core/sound.dart';
+import 'core/web_screens.dart';
 import 'screens/auth.dart';
 import 'screens/driver/extra.dart';
 import 'screens/driver/home.dart';
@@ -13,12 +14,12 @@ import 'screens/passenger/home.dart';
 import 'screens/passenger/ride.dart';
 import 'ui/feedback.dart';
 import 'ui/theme.dart';
-import 'ui/widgets.dart';
 import 'widgets/app_shell.dart';
+import 'widgets/web_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Future.wait([Session.I.init(), Sound.init()]);
+  await Future.wait([Session.I.init(), Sound.init(), WebScreens.init()]);
   Live.I.init();
   runApp(const GotiApp());
 }
@@ -39,7 +40,7 @@ class GotiApp extends StatelessWidget {
 }
 
 /// Screens for people who aren't logged in; every other path goes to the welcome screen.
-bool isPublicPath(String p) => p == '/welcome' || p == '/login' || p == '/forgot-password' || p.startsWith('/join/');
+bool isPublicPath(String p) => p == '/welcome' || p == '/login' || p == '/forgot-password' || p == '/web' || p.startsWith('/join/');
 
 final GoRouter _router = GoRouter(
   navigatorKey: rootNavigatorKey,
@@ -50,7 +51,8 @@ final GoRouter _router = GoRouter(
     if (!s.ready) return null;
     final p = state.matchedLocation;
     if (!s.loggedIn) return isPublicPath(p) ? null : '/welcome';
-    if (p == '/' || p == '/welcome' || p == '/login' || p.startsWith('/join/') || p == '/forgot-password' || p.startsWith('/admin')) return s.home;
+    if (p == '/' || p == '/welcome' || p == '/login' || p.startsWith('/join/') || p == '/forgot-password') return s.home;
+    if (p.startsWith('/admin')) return s.isAdmin ? null : s.home;
     if (s.isDriver && (p.startsWith('/ride') || p.startsWith('/profile'))) return s.home;
     if (!s.isDriver && p.startsWith('/driver')) return s.home;
     return null;
@@ -65,34 +67,21 @@ final GoRouter _router = GoRouter(
     GoRoute(path: '/onboarding', builder: (context, state) => const OnboardingScreen()),
     ..._passengerRoutes(),
     ..._driverRoutes(),
-    GoRoute(path: '/admin', builder: (context, state) => const WebFallback('/admin')),
-    GoRoute(path: '/admin/:section', builder: (context, state) => WebFallback('/admin/${state.pathParameters['section']}')),
-    GoRoute(path: '/admin/:section/:id', builder: (context, state) => WebFallback('/admin/${state.pathParameters['section']}/${state.pathParameters['id']}')),
+    GoRoute(path: '/admin', builder: (context, state) => const WebPage('/admin')),
+    GoRoute(path: '/admin/:rest(.*)', builder: (context, state) => WebPage(state.uri.toString())),
+    GoRoute(path: '/web', builder: (context, state) => WebPage(sitePath(state.uri.queryParameters['p']))),
   ],
-  errorBuilder: (context, state) => Scaffold(
-    backgroundColor: C.cream,
-    body: Center(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(32, 0, 32, 60),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.explore_off_rounded, size: 48, color: C.brand600),
-          const SizedBox(height: 16),
-          const Text('Page not found', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: C.ink)),
-          const SizedBox(height: 20),
-          Btn('Go to my home', expand: true, onPressed: () => context.go(Session.I.home)),
-        ]),
-      ),
-    ),
-  ),
+  // a page newer than this app: show it from the website
+  errorBuilder: (context, state) => WebPage(sitePath(state.uri.toString())),
 );
 
 List<GoRoute> _passengerRoutes() => [
       GoRoute(path: '/ride', builder: (context, state) => _shell(state, const PassengerHomeScreen(), home: '/ride', nav: passengerNav)),
       GoRoute(path: '/ride/history', builder: (context, state) => _shell(state, const PassengerHistoryScreen(), home: '/ride', nav: passengerNav)),
       GoRoute(path: '/ride/places', builder: (context, state) => _shell(state, const PlacesScreen(), home: '/ride', nav: passengerNav)),
-      GoRoute(path: '/ride/book', builder: (context, state) => BookScreen(tripType: 'STANDARD', query: state.uri.queryParameters)),
-      GoRoute(path: '/ride/book/district', builder: (context, state) => BookScreen(tripType: 'RIYADH_DISTRICT', query: state.uri.queryParameters)),
-      GoRoute(path: '/ride/book/hourly', builder: (context, state) => BookScreen(tripType: 'HOURLY', query: state.uri.queryParameters)),
+      GoRoute(path: '/ride/book', builder: (context, state) => _screen(state, BookScreen(tripType: 'STANDARD', query: state.uri.queryParameters))),
+      GoRoute(path: '/ride/book/district', builder: (context, state) => _screen(state, BookScreen(tripType: 'RIYADH_DISTRICT', query: state.uri.queryParameters))),
+      GoRoute(path: '/ride/book/hourly', builder: (context, state) => _screen(state, BookScreen(tripType: 'HOURLY', query: state.uri.queryParameters))),
       GoRoute(path: '/ride/:id', builder: (context, state) => _shell(state, PassengerRideScreen(id: state.pathParameters['id'] ?? ''), home: '/ride', nav: passengerNav)),
       GoRoute(path: '/profile', builder: (context, state) => _shell(state, const PassengerProfileScreen(), home: '/ride', nav: passengerNav)),
     ];
@@ -104,12 +93,19 @@ List<GoRoute> _driverRoutes() => [
       GoRoute(path: '/driver/profile', builder: (context, state) => _shell(state, const DriverProfileScreen(), home: '/driver', nav: driverNav)),
       GoRoute(path: '/driver/earnings', builder: (context, state) => _shell(state, const DriverEarningsScreen(), home: '/driver', nav: driverNav)),
       GoRoute(path: '/driver/ride/:id', builder: (context, state) => _shell(state, DriverRideScreen(id: state.pathParameters['id'] ?? ''), home: '/driver', nav: driverNav)),
-      GoRoute(path: '/driver/profile/edit', builder: (context, state) => const WebFallback('/driver/profile/edit')),
-      GoRoute(path: '/driver/onboarding', builder: (context, state) => const WebFallback('/driver/onboarding')),
-      GoRoute(path: '/driver/pending', builder: (context, state) => const WebFallback('/driver/pending')),
+      GoRoute(path: '/driver/profile/edit', builder: (context, state) => const WebPage('/driver/profile/edit')),
+      GoRoute(path: '/driver/onboarding', builder: (context, state) => const WebPage('/driver/onboarding')),
+      GoRoute(path: '/driver/pending', builder: (context, state) => const WebPage('/driver/pending')),
     ];
+
+/// The app's own screen, or the website's version when the server says so (WebScreens).
+Widget _screen(GoRouterState state, Widget child) => WebScreens.contains(state.matchedLocation) ? WebPage(state.uri.toString()) : child;
 
 Widget _shell(GoRouterState state, Widget child, {required String home, required List<NavItem> nav}) {
   Live.I.path = state.uri.toString();
-  return AppShell(home: home, nav: nav, path: state.matchedLocation, child: child);
+  final web = WebScreens.contains(state.matchedLocation);
+  return AppShell(home: home, nav: nav, path: state.matchedLocation, child: web ? WebContent(state.uri.toString(), key: ValueKey(state.uri)) : child);
 }
+
+/// A path on the goti site, never another address.
+String sitePath(String? p) => p != null && p.startsWith('/') && !p.startsWith('//') && !p.startsWith(r'/\') ? p : '/about';

@@ -12,8 +12,8 @@ export type NavItem = { href: string; label: string; icon: string };
 /** Header + bottom tab bar (mobile) for passenger and driver apps. */
 export function AppShell({ home, nav, user, badge, dark = false, children }: { home: string; nav: NavItem[]; user: { id: string; name: string; photo: string | null }; badge?: ReactNode; dark?: boolean; children: ReactNode }) {
   return (
-    <div className={`flex min-h-dvh flex-col pb-[calc(4.25rem+env(safe-area-inset-bottom))] sm:pb-0 ${dark ? "theme-dark" : ""}`}>
-      <header className="sticky top-0 z-30 border-b border-line/70 bg-cream/90 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
+    <div className={`app-shell flex min-h-dvh flex-col pb-[calc(4.25rem+env(safe-area-inset-bottom))] sm:pb-0 ${dark ? "theme-dark" : ""}`}>
+      <header className="app-hide sticky top-0 z-30 border-b border-line/70 bg-cream/90 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
         <div className="mx-auto flex h-14 w-full max-w-5xl items-center gap-2 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] sm:h-16 sm:gap-4 sm:px-4">
           <Link href={home} aria-label="Home" className="shrink-0">
             <Logo light={dark} />
@@ -43,7 +43,7 @@ export function AppShell({ home, nav, user, badge, dark = false, children }: { h
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-5 sm:py-6">{children}</main>
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl sm:hidden"
+        className="app-hide fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl sm:hidden"
       >
         <div className="mx-auto grid max-w-md" style={{ gridTemplateColumns: `repeat(${nav.length}, 1fr)` }}>
           <NavLinks items={nav} variant="bottom" />

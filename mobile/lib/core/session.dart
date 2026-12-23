@@ -1,6 +1,7 @@
 import 'driver_location.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 import 'api.dart';
 
@@ -88,6 +89,9 @@ class Session extends ChangeNotifier {
     } catch (_) {}
     Api.I.token = null;
     await _storage.delete(key: _key);
+    try {
+      await WebViewCookieManager().clearCookies(); // website pages shown inside the app
+    } catch (_) {}
     _clear();
     notifyListeners();
   }

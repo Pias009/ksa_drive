@@ -25,7 +25,7 @@ class Api {
   Api._();
   static final Api I = Api._();
 
-  static const _cookie = 'otg_session';
+  static const cookieName = 'otg_session';
   static const _timeout = Duration(seconds: 25);
   http.Client _client = http.Client();
 
@@ -54,7 +54,7 @@ class Api {
   Map<String, String> _headers([Map<String, String>? extra]) => {
         'x-goti-app': '1',
         'accept': 'application/json',
-        if (token != null) 'cookie': '$_cookie=$token',
+        if (token != null) 'cookie': '$cookieName=$token',
         ...?extra,
       };
 
@@ -71,7 +71,7 @@ class Api {
   String absolute(String pathOrUrl) => pathOrUrl.startsWith('http') ? pathOrUrl : '$_base$pathOrUrl';
 
   /// Headers for images served by the API (driver photos are private files).
-  Map<String, String> get imageHeaders => {if (token != null) 'cookie': '$_cookie=$token'};
+  Map<String, String> get imageHeaders => {if (token != null) 'cookie': '$cookieName=$token'};
 
   Future<Json> get(String path, {Map<String, String?>? query}) => _send(() => _client.get(uri(path, query), headers: _headers()));
 
@@ -174,7 +174,7 @@ class Api {
   /// The server may also send the session as a cookie (login, renewal); keep it.
   void _readCookie(String? setCookie) {
     if (setCookie == null) return;
-    final m = RegExp('$_cookie=([^;,\\s]*)').firstMatch(setCookie);
+    final m = RegExp('$cookieName=([^;,\\s]*)').firstMatch(setCookie);
     if (m == null) return;
     final v = m.group(1) ?? '';
     _setToken(v.isEmpty ? null : v);
