@@ -165,6 +165,7 @@ model DriverProfile {
   locAt           DateTime?
   speed           Float? // km/h
   heading         Float? // degrees clockwise from north
+  netMs           Float? // the phone's network round trip
   acceptAnywhere  Boolean      @default(true)
   earningsTotal   Float        @default(0)
 

@@ -5,6 +5,9 @@ import { createCarLayer } from "@/components/map/car-layer";
 import { maplibregl } from "@/components/map/maplibre";
 import { ahead, Roads, snap, type Pt } from "@/components/map/road-snap";
 import { createSpeedometer } from "@/components/map/speedometer";
+import { Signal } from "@/components/Signal";
+import { bearingDeg } from "@/lib/geo";
+import { PingMeter } from "@/lib/signal";
 import "maplibre-gl/dist/maplibre-gl.css";
 
 export type MapDriver = {
@@ -17,6 +20,10 @@ export type MapDriver = {
   /** km/h */
   speed: number | null;
   heading: number | null;
+  /** the phone's network round trip, null when unknown or lost */
+  netMs: number | null;
+  /** should have reported by now but hasn't */
+  silent: boolean;
   /** when the position was received (server time, ms): tells a new report from a repeated one */
   at: number | null;
   /** age of the position */
@@ -33,22 +40,34 @@ const CAR_PX = 86;
 const MAX_PREDICT_S = 3;
 /** km/h above which the reported direction can be trusted */
 const DRIVING = 6;
+/** how gently the car is corrected towards its reported position (seconds): GPS errors must not show as speeding up and braking */
+const CORRECT_S = 3;
+/** being ahead by less than this is just GPS error */
+const OVERSHOOT_M = 7;
+/** further off than GPS error explains: catch up quickly */
+const CATCH_UP_M = 30;
+/** a standing car isn't moved for GPS drift smaller than this */
+const DRIFT_M = 12;
 /** further than this between two reports: jump, don't glide across the city */
 const JUMP_M = 600;
 
 const color = (d: MapDriver) => (d.stale ? "#a8a29e" : d.onTrip ? "#0284c7" : "#059669");
 const ago = (s: number | null) => (s == null ? "no location yet" : s < 3 ? "live" : s < 60 ? `${Math.round(s)}s ago` : `${Math.round(s / 60)} min ago`);
 const kmh = (d: MapDriver) => (d.stale || d.speed == null ? null : Math.round(d.speed));
+const metres = (a: Pt, b: Pt) => new maplibregl.LngLat(a.lng, a.lat).distanceTo(new maplibregl.LngLat(b.lng, b.lat));
 const turn = (from: number, to: number) => ((to - from + 540) % 360) - 180;
 
 type Car = {
   d: MapDriver;
-  /** the glide between two reports, before it is put on the road */
-  from: Pt;
-  to: Pt;
+  /** last reported position, how old it was (seconds) and when it reached this page */
+  gps: Pt;
+  age: number;
   start: number;
-  ms: number;
-  /** how far the road is from the glide; eased, so changing roads never looks like a jump */
+  /** where the car is, moving at its steady speed, before it is put on the road */
+  p: Pt;
+  /** speed on the dial, easing towards the reported one */
+  dialSpeed: number;
+  /** how far the road is from p; eased, so changing roads never looks like a jump */
   off: Pt;
   now: Pt;
   heading: number;
@@ -67,6 +86,7 @@ export function DriverMap({ initial }: { initial: MapDriver[] }) {
   const draw = useRef(() => {});
   const [drivers, setDrivers] = useState(initial);
   const [offline, setOffline] = useState(false);
+  const [ping, setPing] = useState<number | null>(null);
   const [selected, setSelected] = useState("");
   const [ready, setReady] = useState(false);
 
@@ -75,21 +95,28 @@ export function DriverMap({ initial }: { initial: MapDriver[] }) {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     let misses = 0;
+    const meter = new PingMeter();
     const poll = async () => {
       const began = Date.now();
       if (document.visibilityState === "visible") {
         try {
+          const sent = performance.now();
           const res = await fetch("/api/admin/live-drivers", { cache: "no-store", signal: AbortSignal.timeout(8000) });
           if (!res.ok) throw new Error(String(res.status));
-          const data = (await res.json()) as { drivers: MapDriver[] };
+          const total = performance.now() - sent;
+          const data = (await res.json()) as { drivers: MapDriver[]; took?: number };
           if (stopped) return;
-          setDrivers(data.drivers);
+          const mine = meter.add(total, data.took);
+          setPing(mine);
+          // the report also spent time travelling: from the phone to the server, and from there to this page
+          setDrivers(data.drivers.map((d) => ({ ...d, seconds: d.seconds == null ? null : d.seconds + ((d.netMs ?? 0) + mine) / 2000 })));
           misses = 0;
         } catch {
           misses++;
         }
         if (stopped) return;
         setOffline(misses >= 3);
+        if (misses >= 3) setPing(null);
       }
       timer = setTimeout(poll, Math.max(200, POLL_MS - (Date.now() - began)));
     };
@@ -113,13 +140,33 @@ export function DriverMap({ initial }: { initial: MapDriver[] }) {
 
     const render = () => {
       const t = performance.now();
-      const ease = 1 - Math.exp(-Math.min(100, t - last) / 180); // same smoothness at any frame rate
+      const dt = (t - last) / 1000; // real time, so slow computers keep up too
+      const resumed = dt > 2; // the tab was hidden
+      const ease = 1 - Math.exp(-dt / 0.18); // same smoothness at any frame rate
       last = t;
       let moving = false;
       for (const c of shown.values()) {
-        const k = Math.min(1, (t - c.start) / c.ms);
-        const p = { lat: c.from.lat + (c.to.lat - c.from.lat) * k, lng: c.from.lng + (c.to.lng - c.from.lng) * k };
-        const driving = (c.d.speed ?? 0) > DRIVING;
+        const speed = c.d.stale ? 0 : (c.d.speed ?? 0);
+        const driving = speed > DRIVING;
+        const lead = c.age + (t - c.start) / 1000;
+        const rolling = driving && lead < MAX_PREDICT_S;
+        const goal = driving && c.d.heading != null ? ahead(c.gps, c.d.heading, (speed / 3.6) * Math.min(lead, MAX_PREDICT_S)) : c.gps;
+        // drive on at the steady speed along the road, corrected gently towards where the phone says it is
+        const error = metres(c.p, goal);
+        if (resumed) c.p = goal;
+        else if (rolling) {
+          // drawn ahead of the phone (it is braking): slow down instead of rolling back later
+          const early = error > OVERSHOOT_M && Math.abs(turn(c.heading, bearingDeg(c.p, goal))) > 90 ? error - OVERSHOOT_M : 0;
+          c.p = ahead(c.p, c.heading, (speed / 3.6) * dt * Math.max(0.1, 1 - early / 12));
+        }
+        const pull = 1 - Math.exp(-dt / (rolling && error < CATCH_UP_M ? CORRECT_S : 0.8));
+        const hold = !driving && error < DRIFT_M;
+        if (!hold) c.p = { lat: c.p.lat + (goal.lat - c.p.lat) * pull, lng: c.p.lng + (goal.lng - c.p.lng) * pull };
+        const p = c.p;
+        const reads = kmh(c.d) == null ? null : c.d.speed!;
+        c.dialSpeed += ((reads ?? 0) - c.dialSpeed) * ease * 0.7;
+        if (Math.abs((reads ?? 0) - c.dialSpeed) < 0.3) c.dialSpeed = reads ?? 0;
+        c.dial.speed(reads == null ? null : c.dialSpeed);
         const road = snap(p, driving ? (c.d.heading ?? c.heading) : null, c.roads);
         const want = road ? { lat: road.pos.lat - p.lat, lng: road.pos.lng - p.lng } : { lat: 0, lng: 0 };
         c.off = { lat: c.off.lat + (want.lat - c.off.lat) * ease, lng: c.off.lng + (want.lng - c.off.lng) * ease };
@@ -129,7 +176,7 @@ export function DriverMap({ initial }: { initial: MapDriver[] }) {
         if (road && !driving && Math.abs(turn(c.heading, to)) > 90) to = (to + 180) % 360;
         const left = turn(c.heading, to);
         c.heading = (c.heading + left * ease + 360) % 360;
-        if (k < 1 || Math.abs(left) > 0.5 || Math.abs(want.lat - c.off.lat) + Math.abs(want.lng - c.off.lng) > 1e-6) moving = true;
+        if (rolling || (!hold && metres(p, goal) > 0.3) || c.dialSpeed !== (reads ?? 0) || Math.abs(left) > 0.5 || Math.abs(want.lat - c.off.lat) + Math.abs(want.lng - c.off.lng) > 1e-6) moving = true;
         c.label.setLngLat([c.now.lng, c.now.lat]);
       }
       m.triggerRepaint();
@@ -152,9 +199,9 @@ export function DriverMap({ initial }: { initial: MapDriver[] }) {
     });
     // more roads are loaded after zooming in or moving: look again which one each car is on
     m.on("idle", () => {
-      for (const c of shown.values()) c.roads = roads.current?.near(c.to) ?? [];
+      for (const c of shown.values()) c.roads = roads.current?.near(c.p) ?? [];
       const settled = [...shown.values()].every((c) => {
-        const s = snap(c.to, (c.d.speed ?? 0) > DRIVING ? c.d.heading : null, c.roads);
+        const s = snap(c.p, (c.d.speed ?? 0) > DRIVING ? c.d.heading : null, c.roads);
         return !s || Math.abs(s.pos.lat - c.now.lat) + Math.abs(s.pos.lng - c.now.lng) < 1e-5;
       });
       if (!settled) draw.current();
@@ -203,28 +250,29 @@ export function DriverMap({ initial }: { initial: MapDriver[] }) {
     for (const d of here) {
       const c = shown.get(d.id);
       const speed = kmh(d);
-      const age = Math.min(d.seconds ?? 0, MAX_PREDICT_S);
-      const target = speed != null && speed > DRIVING && d.heading != null ? ahead(d.pos!, d.heading, (speed / 3.6) * age) : d.pos!;
+      const driving = speed != null && speed > DRIVING;
+      const age = d.seconds ?? 0;
+      const target = driving && d.heading != null ? ahead(d.pos!, d.heading, (speed / 3.6) * Math.min(age, MAX_PREDICT_S)) : d.pos!;
       if (!c) {
         const dial = createSpeedometer();
         const label = new maplibregl.Marker({ element: dial.el, anchor: "bottom", offset: [0, -54] }).setLngLat([target.lng, target.lat]).addTo(m);
         const near = roads.current?.near(target) ?? [];
-        const road = snap(target, speed != null && speed > DRIVING ? d.heading : null, near);
+        const road = snap(target, driving ? d.heading : null, near);
         const off = road ? { lat: road.pos.lat - target.lat, lng: road.pos.lng - target.lng } : { lat: 0, lng: 0 };
-        dial.set(d.name.split(" ")[0], speed);
-        shown.set(d.id, { d, from: target, to: target, start: t, ms: 1, off, now: road?.pos ?? target, heading: road?.heading ?? d.heading ?? 0, roads: near, dial, label });
+        dial.info(d.name.split(" ")[0], d.netMs, d.silent);
+        shown.set(d.id, { d, gps: d.pos!, age, start: t, p: target, dialSpeed: speed ?? 0, off, now: road?.pos ?? target, heading: road?.heading ?? d.heading ?? 0, roads: near, dial, label });
         continue;
       }
       if (d.at !== c.d.at) {
-        const k = Math.min(1, (t - c.start) / c.ms);
-        const at = { lat: c.from.lat + (c.to.lat - c.from.lat) * k, lng: c.from.lng + (c.to.lng - c.from.lng) * k };
-        const far = new maplibregl.LngLat(at.lng, at.lat).distanceTo(new maplibregl.LngLat(target.lng, target.lat)) > JUMP_M;
-        // take as long as the gap between the last two reports, so the car neither stops and starts nor falls behind
-        const gap = (d.at ?? 0) - (c.d.at ?? 0);
-        Object.assign(c, { from: far ? target : at, to: target, start: t, ms: Math.max(700, Math.min(2000, gap * 1.1)), roads: roads.current?.near(target) ?? [] });
+        const parked = (d.speed ?? 0) < 1 && (c.d.speed ?? 0) < 1 && metres(c.gps, d.pos!) < DRIFT_M;
+        if (!parked) c.gps = d.pos!;
+        if (metres(c.p, target) > JUMP_M) c.p = target;
+        c.age = age;
+        c.start = t;
+        c.roads = roads.current?.near(target) ?? [];
       }
       c.d = d;
-      c.dial.set(d.name.split(" ")[0], speed);
+      c.dial.info(d.name.split(" ")[0], d.netMs, d.silent);
     }
     if (!framed.current && here.length) {
       const b = new maplibregl.LngLatBounds();
@@ -249,6 +297,9 @@ export function DriverMap({ initial }: { initial: MapDriver[] }) {
     <div className="grid gap-4 lg:grid-cols-[1fr_18rem]">
       <div className="relative h-[70vh] overflow-hidden rounded-2xl ring-1 ring-line">
         <div ref={el} className="h-full w-full" />
+        <div className="absolute right-3 bottom-3 rounded-full bg-white/95 px-3 py-1.5 text-xs font-medium shadow ring-1 ring-line">
+          You · <Signal ms={ping} />
+        </div>
         {offline && <p role="status" className="absolute inset-x-0 bottom-10 mx-auto w-fit rounded-full bg-rose-600 px-3 py-1 text-xs font-semibold text-white">Connection lost. Positions may be old, trying again…</p>}
         {sel && (
           <div className="absolute top-3 left-3 flex items-center gap-4 rounded-2xl bg-white/95 px-4 py-3 shadow-lg ring-1 ring-line">
@@ -260,6 +311,7 @@ export function DriverMap({ initial }: { initial: MapDriver[] }) {
               <div className="font-semibold">{sel.name}</div>
               <div className="text-xs text-muted">{[sel.plate, sel.phone].filter(Boolean).join(" · ")}</div>
               <div className="text-xs" style={{ color: color(sel) }}>{sel.onTrip ? "On a trip" : "Free"} · {ago(sel.seconds)}</div>
+              {(sel.netMs != null || sel.silent) && <Signal ms={sel.netMs} className="text-xs text-muted" />}
             </div>
           </div>
         )}
@@ -274,7 +326,10 @@ export function DriverMap({ initial }: { initial: MapDriver[] }) {
                 <span className="block truncate font-medium">{d.name}</span>
                 <span className="block text-xs text-muted">{d.plate ?? "No plate"} · {d.pos ? ago(d.seconds) : "no recent location"}</span>
               </span>
-              {d.pos && kmh(d) != null && <span className="shrink-0 text-xs font-semibold tabular-nums">{kmh(d)} km/h</span>}
+              <span className="shrink-0 text-right text-xs">
+                {d.pos && kmh(d) != null && <span className="block font-semibold tabular-nums">{kmh(d)} km/h</span>}
+                {(d.netMs != null || d.silent) && <Signal ms={d.netMs} className="text-[11px] text-muted" />}
+              </span>
             </button>
           </li>
         ))}
