@@ -38,6 +38,9 @@ class GotiApp extends StatelessWidget {
       );
 }
 
+/// Screens for people who aren't logged in; every other path goes to the welcome screen.
+bool isPublicPath(String p) => p == '/welcome' || p == '/login' || p == '/forgot-password' || p.startsWith('/join/');
+
 final GoRouter _router = GoRouter(
   navigatorKey: rootNavigatorKey,
   initialLocation: '/',
@@ -46,7 +49,7 @@ final GoRouter _router = GoRouter(
     final s = Session.I;
     if (!s.ready) return null;
     final p = state.matchedLocation;
-    if (!s.loggedIn) return p == '/welcome' ? null : '/welcome';
+    if (!s.loggedIn) return isPublicPath(p) ? null : '/welcome';
     if (p == '/' || p == '/welcome' || p == '/login' || p.startsWith('/join/') || p == '/forgot-password' || p.startsWith('/admin')) return s.home;
     if (s.isDriver && (p.startsWith('/ride') || p.startsWith('/profile'))) return s.home;
     if (!s.isDriver && p.startsWith('/driver')) return s.home;
