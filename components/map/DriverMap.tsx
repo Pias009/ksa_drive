@@ -51,6 +51,16 @@ const DRIFT_M = 12;
 /** further than this between two reports: jump, don't glide across the city */
 const JUMP_M = 600;
 
+/** Cameras that follow the chosen car. `lower` moves the car down the screen (share of the height), to see the road ahead. */
+const VIEWS = {
+  drone: { label: "Drone", hint: "Flies behind the car and turns with it", zoom: 17.6, pitch: 68, lower: 0.3 },
+  top: { label: "Top", hint: "Straight down, north up", zoom: 17, pitch: 0, lower: 0 },
+  orbit: { label: "Orbit", hint: "Circles around the car", zoom: 17.8, pitch: 62, lower: 0.1 },
+} as const;
+type View = keyof typeof VIEWS;
+const FLY_MS = 1400;
+const ORBIT_DEG_S = 9;
+
 const color = (d: MapDriver) => (d.stale ? "#a8a29e" : d.onTrip ? "#0284c7" : "#059669");
 const ago = (s: number | null) => (s == null ? "no location yet" : s < 3 ? "live" : s < 60 ? `${Math.round(s)}s ago` : `${Math.round(s / 60)} min ago`);
 const kmh = (d: MapDriver) => (d.stale || d.speed == null ? null : Math.round(d.speed));
@@ -83,7 +93,12 @@ export function DriverMap({ initial }: { initial: MapDriver[] }) {
   const cars = useRef(new Map<string, Car>());
   const framed = useRef(false);
   const follow = useRef("");
+  const view = useRef<View>("drone");
+  /** shown in the buttons; null = the admin moved the map away */
+  const [camera, setCamera] = useState<View | null>(null);
   const draw = useRef(() => {});
+  /** sends the camera to a car and keeps it there */
+  const fly = useRef<(id: string, to?: View) => void>(() => {});
   const [drivers, setDrivers] = useState(initial);
   const [offline, setOffline] = useState(false);
   const [ping, setPing] = useState<number | null>(null);
@@ -129,7 +144,7 @@ export function DriverMap({ initial }: { initial: MapDriver[] }) {
 
   useEffect(() => {
     if (!el.current) return;
-    const m = new maplibregl.Map({ container: el.current, style: STYLE, center: RIYADH, zoom: 10, pitch: 55, maxPitch: 70, attributionControl: false, canvasContextAttributes: { antialias: true } });
+    const m = new maplibregl.Map({ container: el.current, style: STYLE, center: RIYADH, zoom: 10, pitch: 55, maxPitch: 75, attributionControl: false, canvasContextAttributes: { antialias: true } });
     m.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-left");
     m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
     const ro = new ResizeObserver(() => m.resize());
@@ -137,6 +152,10 @@ export function DriverMap({ initial }: { initial: MapDriver[] }) {
     const shown = cars.current;
     let frame = 0;
     let last = 0;
+    let roadsAt = 0;
+    /** how far the camera still is from the car it follows; null while flying there or while the admin zooms */
+    let camOff: Pt | null = null;
+    let flyUntil = 0;
 
     const render = () => {
       const t = performance.now();
@@ -145,6 +164,9 @@ export function DriverMap({ initial }: { initial: MapDriver[] }) {
       const ease = 1 - Math.exp(-dt / 0.18); // same smoothness at any frame rate
       last = t;
       let moving = false;
+      // the roads around a car only load once the camera gets there
+      const look = t - roadsAt > 500;
+      if (look) roadsAt = t;
       for (const c of shown.values()) {
         const speed = c.d.stale ? 0 : (c.d.speed ?? 0);
         const driving = speed > DRIVING;
@@ -163,6 +185,7 @@ export function DriverMap({ initial }: { initial: MapDriver[] }) {
         const hold = !driving && error < DRIFT_M;
         if (!hold) c.p = { lat: c.p.lat + (goal.lat - c.p.lat) * pull, lng: c.p.lng + (goal.lng - c.p.lng) * pull };
         const p = c.p;
+        if (look && roads.current) c.roads = roads.current.near(p);
         const reads = kmh(c.d) == null ? null : c.d.speed!;
         c.dialSpeed += ((reads ?? 0) - c.dialSpeed) * ease * 0.7;
         if (Math.abs((reads ?? 0) - c.dialSpeed) < 0.3) c.dialSpeed = reads ?? 0;
@@ -181,7 +204,26 @@ export function DriverMap({ initial }: { initial: MapDriver[] }) {
       }
       m.triggerRepaint();
       const f = shown.get(follow.current);
-      if (f && moving && !m.isMoving()) m.setCenter([f.now.lng, f.now.lat]);
+      if (f) {
+        // not m.isMoving(): after a drag that stays true until the mouse moves again
+        if (t < flyUntil || m.isZooming() || m.isRotating()) {
+          camOff = null;
+          moving = true;
+        } else {
+          const at = m.getCenter();
+          const off = camOff ?? { lat: at.lat - f.now.lat, lng: at.lng - f.now.lng };
+          const left = resumed ? 0 : Math.exp(-dt / 0.35);
+          camOff = { lat: off.lat * left, lng: off.lng * left };
+          const bearing = m.getBearing();
+          const next =
+            view.current === "orbit" ? bearing + ORBIT_DEG_S * Math.min(dt, 0.05) : bearing + turn(bearing, view.current === "drone" ? f.heading : 0) * (1 - Math.exp(-dt / 0.9));
+          const settled = view.current !== "orbit" && Math.abs(turn(bearing, next)) < 0.01 && Math.abs(camOff.lat) + Math.abs(camOff.lng) < 1e-7;
+          if (moving || !settled) {
+            m.jumpTo({ center: [f.now.lng + camOff.lng, f.now.lat + camOff.lat], bearing: next });
+            moving = true;
+          }
+        }
+      }
       cancelAnimationFrame(frame);
       frame = moving ? requestAnimationFrame(render) : 0;
     };
@@ -206,21 +248,57 @@ export function DriverMap({ initial }: { initial: MapDriver[] }) {
       });
       if (!settled) draw.current();
     });
-    // 3D layers have no click events of their own: take the car nearest to the tap
-    m.on("click", (e) => {
+    // 3D layers have no click events of their own: find the car, or its dial above it, under the pointer
+    const carAt = (x: number, y: number) => {
+      let best = "";
+      let bestPx = Infinity;
       for (const [id, c] of shown) {
         const p = m.project([c.now.lng, c.now.lat]);
-        if (Math.hypot(p.x - e.point.x, p.y - e.point.y) < CAR_PX / 2) {
-          follow.current = id;
-          setSelected(id);
-          return;
+        const px = Math.hypot(p.x - x, p.y - y);
+        const onDial = Math.abs(p.x - x) < 45 && y < p.y && y > p.y - 145;
+        if ((px < CAR_PX * 0.65 || onDial) && px < bestPx) {
+          best = id;
+          bestPx = px;
         }
       }
+      return best;
+    };
+    m.on("click", (e) => {
+      const id = carAt(e.point.x, e.point.y);
+      if (id) fly.current(id);
+    });
+    m.on("mousemove", (e) => {
+      m.getCanvas().style.cursor = carAt(e.point.x, e.point.y) ? "pointer" : "";
     });
     // dragging the map means the admin wants to look elsewhere
     m.on("dragstart", () => {
       follow.current = "";
+      m.scrollZoom.enable();
+      setCamera(null);
     });
+    fly.current = (id, to = view.current) => {
+      const c = shown.get(id);
+      if (!c) return;
+      follow.current = id;
+      view.current = to;
+      setSelected(id);
+      setCamera(to);
+      const v = VIEWS[to];
+      // aim for where the car will be on arrival
+      const speed = c.d.stale ? 0 : (c.d.speed ?? 0);
+      const goal = speed > DRIVING ? ahead(c.now, c.heading, (speed / 3.6) * (FLY_MS / 1000)) : c.now;
+      m.scrollZoom.enable({ around: "center" }); // zooming keeps the car in place
+      flyUntil = performance.now() + FLY_MS;
+      m.flyTo({
+        center: [goal.lng, goal.lat],
+        zoom: v.zoom,
+        pitch: v.pitch,
+        bearing: to === "top" ? 0 : c.heading,
+        padding: { top: m.getContainer().clientHeight * v.lower, bottom: 0, left: 0, right: 0 },
+        duration: FLY_MS,
+      });
+      draw.current();
+    };
     map.current = m;
     return () => {
       cancelAnimationFrame(frame);
@@ -283,12 +361,11 @@ export function DriverMap({ initial }: { initial: MapDriver[] }) {
     draw.current();
   }, [drivers, ready]);
 
-  const focus = (d: MapDriver) => {
-    if (!d.pos) return;
-    follow.current = d.id;
-    setSelected(d.id);
-    const at = cars.current.get(d.id)?.now ?? d.pos;
-    map.current?.flyTo({ center: [at.lng, at.lat], zoom: 17, pitch: 60, duration: 1200 });
+  const stop = () => {
+    follow.current = "";
+    map.current?.scrollZoom.enable();
+    setCamera(null);
+    setSelected("");
   };
 
   const sel = drivers.find((d) => d.id === selected);
@@ -302,7 +379,8 @@ export function DriverMap({ initial }: { initial: MapDriver[] }) {
         </div>
         {offline && <p role="status" className="absolute inset-x-0 bottom-10 mx-auto w-fit rounded-full bg-rose-600 px-3 py-1 text-xs font-semibold text-white">Connection lost. Positions may be old, trying again…</p>}
         {sel && (
-          <div className="absolute top-3 left-3 flex items-center gap-4 rounded-2xl bg-white/95 px-4 py-3 shadow-lg ring-1 ring-line">
+          <div className="absolute top-3 left-3 space-y-3 rounded-2xl bg-white/95 px-4 py-3 shadow-lg ring-1 ring-line">
+          <div className="flex items-center gap-4">
             <div className="text-center">
               <div className="text-3xl leading-none font-bold tabular-nums">{kmh(sel) ?? "–"}</div>
               <div className="text-[11px] text-muted">km/h</div>
@@ -314,13 +392,33 @@ export function DriverMap({ initial }: { initial: MapDriver[] }) {
               {(sel.netMs != null || sel.silent) && <Signal ms={sel.netMs} className="text-xs text-muted" />}
             </div>
           </div>
+            <div className="flex items-center gap-1" role="group" aria-label="Camera">
+              {(Object.keys(VIEWS) as View[]).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  title={VIEWS[v].hint}
+                  aria-pressed={camera === v}
+                  disabled={!sel.pos}
+                  onClick={() => fly.current(sel.id, v)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold ring-1 disabled:opacity-50 ${camera === v ? "bg-brand-600 text-white ring-brand-600" : "bg-white ring-line hover:bg-cream"}`}
+                >
+                  {VIEWS[v].label}
+                </button>
+              ))}
+              <button type="button" onClick={stop} className="ml-1 rounded-lg px-2 py-1.5 text-xs font-medium text-muted hover:bg-cream">
+                Close
+              </button>
+            </div>
+            <p className="text-[11px] text-muted">{camera ? "Following. Drag the map to look around." : "Not following. Choose a camera to follow again."}</p>
+          </div>
         )}
       </div>
       <ul className="max-h-[70vh] space-y-2 overflow-y-auto">
         {drivers.length === 0 && <li className="text-sm text-muted">No active chauffeurs right now.</li>}
         {drivers.map((d) => (
           <li key={d.id}>
-            <button type="button" onClick={() => focus(d)} disabled={!d.pos} className={`flex w-full items-center gap-3 rounded-xl bg-white px-3 py-2 text-left text-sm ring-1 ${selected === d.id ? "ring-brand-600" : "ring-line"} disabled:opacity-60`}>
+            <button type="button" onClick={() => fly.current(d.id)} disabled={!d.pos} className={`flex w-full items-center gap-3 rounded-xl bg-white px-3 py-2 text-left text-sm ring-1 ${selected === d.id ? "ring-brand-600" : "ring-line"} disabled:opacity-60`}>
               <span className="size-3 shrink-0 rounded-full" style={{ backgroundColor: color(d) }} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{d.name}</span>
