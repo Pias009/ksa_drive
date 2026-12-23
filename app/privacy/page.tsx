@@ -6,6 +6,8 @@ export const metadata = { title: "Privacy" };
 export default function Privacy() {
   return (
     <StaticPage title="Privacy">
+      <h2>Chauffeur location</h2>
+      <p>While a chauffeur is online or on a trip, their phone sends its position to goti. Only the latest position is kept, and only the goti team can see it.</p>
       <ContactCard />
     </StaticPage>
   );

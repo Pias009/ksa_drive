@@ -159,6 +159,10 @@ model DriverProfile {
   currentPlaceId  String?
   currentPlace    Place?       @relation(fields: [currentPlaceId], references: [id])
   lastSeenAt      DateTime?
+  // latest phone position while online / on a trip (admin live map only, no history)
+  lat             Float?
+  lng             Float?
+  locAt           DateTime?
   acceptAnywhere  Boolean      @default(true)
   earningsTotal   Float        @default(0)
 

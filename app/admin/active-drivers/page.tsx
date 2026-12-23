@@ -33,7 +33,7 @@ export default async function ActiveDrivers({ searchParams }: PageProps<"/admin/
   return (
     <div>
       <LiveRefresh seconds={8} />
-      <PageTitle title="Active chauffeurs" sub="Chauffeurs currently online or on a trip. No GPS: area is what the chauffeur selected when going active." />
+      <PageTitle title="Active chauffeurs" sub="Chauffeurs currently online or on a trip. Area is what the chauffeur selected when going active; see Live map for phone positions." />
       <div className="mb-4 flex flex-wrap gap-2">
         <Link href="?" className={cn("rounded-full px-3 py-1.5 text-sm ring-1", !cityId ? "bg-brand-600 text-white ring-brand-600" : "bg-white ring-line")}>All cities</Link>
         {cities.map((c) => (

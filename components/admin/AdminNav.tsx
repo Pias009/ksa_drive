@@ -17,6 +17,7 @@ export function AdminNav({ counts, isSuper }: { counts: Counts; isSuper: boolean
     { href: "/admin/hourly", label: "Hourly bookings", icon: "clock", badge: counts.hourlyWaiting, tone: "bg-amber-400 text-amber-950" },
     { href: "/admin/verification", label: "Chauffeur verification", icon: "shieldCheck", badge: counts.pendingDrivers, tone: "bg-amber-400 text-amber-950" },
     { href: "/admin/active-drivers", label: "Active chauffeurs", icon: "activity", badge: counts.online, tone: "bg-emerald-400 text-emerald-950" },
+    { href: "/admin/live-map", label: "Live map", icon: "pin" },
     { href: "/admin/rides", label: "All rides", icon: "car", badge: counts.liveRides, tone: "bg-sky-300 text-sky-950" },
     { href: "/admin/users", label: "Users", icon: "users" },
     { href: "/admin/places", label: "Places", icon: "pin", badge: counts.pendingPlaces, tone: "bg-amber-400 text-amber-950" },

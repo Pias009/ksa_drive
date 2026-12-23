@@ -1,3 +1,4 @@
+import 'driver_location.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -81,6 +82,7 @@ class Session extends ChangeNotifier {
   Future<String> loggedInNow() => refresh();
 
   Future<void> logout() async {
+    DriverLocation.I.stop();
     try {
       await Api.I.rpc('logout');
     } catch (_) {}
