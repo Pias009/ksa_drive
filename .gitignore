@@ -58,3 +58,6 @@ uploads/
 
 # maplibre worker, copied from node_modules on install (scripts/copy-maplibre-worker.mjs)
 /public/maplibre/
+
+# database exports (personal data)
+/backups/

@@ -3,8 +3,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { LogoStacked } from "@/components/Logo";
 import { Icon } from "@/components/icons";
+import { useTimings } from "@/components/useTimings";
 
-const INTRO_MS = 3600;
 const KEY = "otg_intro_seen";
 
 /**
@@ -13,6 +13,7 @@ const KEY = "otg_intro_seen";
  * overlay. A tiny inline script hides it before the first paint when it was already seen this session.
  */
 export function IntroGate({ children, videoSrc }: { children: ReactNode; videoSrc?: string | null }) {
+  const { introMs } = useTimings();
   const isDev = process.env.NODE_ENV !== "production";
   const [phase, setPhase] = useState<"intro" | "leaving" | "done">(isDev ? "done" : "intro");
 
@@ -28,9 +29,9 @@ export function IntroGate({ children, videoSrc }: { children: ReactNode; videoSr
 
   useEffect(() => {
     if (phase !== "intro" || videoSrc || isDev) return;
-    const t = setTimeout(finish, INTRO_MS);
+    const t = setTimeout(finish, introMs);
     return () => clearTimeout(t);
-  }, [phase, videoSrc, isDev]);
+  }, [phase, videoSrc, isDev, introMs]);
 
   function finish() {
     try {

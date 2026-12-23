@@ -12,6 +12,7 @@ import '../../core/nav.dart';
 import '../../ui/feedback.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
+import '../../widgets/live_trip_map.dart';
 import '../../widgets/place_input.dart';
 import '../../widgets/ride_map.dart';
 import '../../widgets/ride_parts.dart';
@@ -160,7 +161,7 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
         if (_actionErr.isNotEmpty) ...[const SizedBox(height: 16), AlertBox(_actionErr)],
         if (!const ['COMPLETED', 'CANCELLED', 'EXPIRED'].contains(status)) ...[
           const SizedBox(height: 16),
-          RideMap(points: RideMap.stopsToPoints(stops), route: true, stats: true, live: true, height: 256),
+          LiveTripMap(rideId: widget.id, status: status, points: RideMap.stopsToPoints(stops), height: 256),
         ],
         if (r.s('scheduledAt') != null && const ['OPEN', 'ASSIGNED', 'ACCEPTED'].contains(status)) ...[
           const SizedBox(height: 16),
@@ -260,16 +261,6 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
                   Text('Your ride has started', style: TextStyle(fontWeight: FontWeight.w600, color: C.emerald900, fontSize: 15)),
                   Text('Have a safe trip.', style: TextStyle(fontSize: 14, color: C.emerald800)),
                 ]),
-              ),
-              Material(
-                color: C.rose600,
-                borderRadius: BorderRadius.circular(12),
-                elevation: 2,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => openExternal('tel:911'),
-                  child: const Padding(padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10), child: Text('SOS 911', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white))),
-                ),
               ),
             ]),
           ),

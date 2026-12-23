@@ -83,13 +83,13 @@ async function HourlyTab({ cats }: { cats: { id: string; name: string; multiplie
         <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
           <div>
             <p className="font-semibold">Hourly bookings</p>
-            <p className="text-xs text-muted">Car and chauffeur booked by the hour from one pickup place. Price = rate per hour × hours × car type, then VAT and the fare range.</p>
+            <p className="text-xs text-muted">Car and chauffeur booked by the hour from one pickup place. Price = rate per hour × hours × car type, then VAT.</p>
           </div>
           <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", on ? "bg-emerald-100 text-emerald-800" : "bg-stone-200 text-stone-700")}>{on ? "Open for booking" : "Switched off"}</span>
         </div>
         <HourlySettingsForm s={s} />
         <p className="mt-4 text-xs text-muted">
-          Hourly minimum fare, VAT and the allowed fare range are in <Link href="?tab=incity" className="text-brand-700 underline">In-city rides → General settings</Link> (a city&apos;s own settings win there). Car type multipliers are in{" "}
+          Hourly minimum fare, VAT and the minimum offer are in <Link href="?tab=incity" className="text-brand-700 underline">In-city rides → General settings</Link> (a city&apos;s own settings win there). Car type multipliers are in{" "}
           <Link href="?tab=intercity" className="text-brand-700 underline">City to city</Link>. Bookings: <Link href="/admin/hourly" className="text-brand-700 underline">Hourly bookings</Link>.
         </p>
       </Card>
@@ -251,7 +251,7 @@ async function InCityTab({ cities, cityId, href, cats }: { cities: CityRow[]; ci
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="font-semibold">{city ? `General settings · ${city.nameEn}` : "General settings · default"}</p>
-                <p className="text-xs text-muted">Extra stops, allowed fare range, VAT and commission.{city && !ownGeneral ? " Using the default; saving gives this city its own." : ""}</p>
+                <p className="text-xs text-muted">Extra stops, minimum offer, VAT and commission.{city && !ownGeneral ? " Using the default; saving gives this city its own." : ""}</p>
               </div>
               {city && ownGeneral && <ActionButton action={resetCityFare.bind(null, city.id)} variant="ghost" confirm="Use the default settings?">Use default</ActionButton>}
             </div>

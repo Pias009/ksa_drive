@@ -103,7 +103,7 @@ export default async function AssignBooking({ params }: PageProps<"/admin/bookin
 
           <Card className="p-5">
             <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">Trip price</p>
-            <FareEditor rideId={r.id} fare={r.finalFare ?? r.offeredFare} min={r.minFare} max={r.maxFare} recommended={r.recommendedFare} locked={["CANCELLED", "EXPIRED"].includes(r.status)} />
+            <FareEditor rideId={r.id} fare={r.finalFare ?? r.offeredFare} min={r.minFare} recommended={r.recommendedFare} locked={["CANCELLED", "EXPIRED"].includes(r.status)} />
           </Card>
 
           {r.driver && ["ASSIGNED", "ACCEPTED"].includes(r.status) && (

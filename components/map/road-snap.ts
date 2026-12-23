@@ -1,5 +1,5 @@
 import type { maplibregl } from "@/components/map/maplibre";
-import { bearingDeg } from "@/lib/geo";
+import { bearing } from "@/lib/geo";
 
 // Keeps cars on the road using the road shapes the map has already loaded: instant, and no positions leave the page.
 
@@ -42,7 +42,7 @@ export class Roads {
           const p = { lng: line[i - 1][0], lat: line[i - 1][1] };
           const q = { lng: line[i][0], lat: line[i][1] };
           const [a, b] = oneway === -1 ? [q, p] : [p, q];
-          this.segments.push({ a, b, heading: bearingDeg(a, b), oneway: oneway !== 0 });
+          this.segments.push({ a, b, heading: bearing(a, b), oneway: oneway !== 0 });
         }
       }
     }

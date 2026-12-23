@@ -7,23 +7,33 @@ import 'package:geolocator/geolocator.dart';
 import 'api.dart';
 import 'location.dart';
 
-/// Sends the chauffeur's position to the admin live map while they're online or on a trip
+/// Sends the chauffeur's position and speed to the goti team (admin live map) and the passenger of their current
+/// booking while they're online or on a trip
 /// (website: components/driver/LocationShare.tsx). Keeps going in the background, e.g. while Google Maps is open.
 class DriverLocation {
   DriverLocation._();
   static final I = DriverLocation._();
 
-  static const _moving = Duration(milliseconds: 900), _parked = Duration(seconds: 20);
+  /// No new reading for this long means the car is standing still.
+  static const _speedOld = Duration(seconds: 5);
+
+  /// While driving, every GPS reading is reported (about one a second).
+  static const _moving = Duration(milliseconds: 900);
+
+  /// How often to report while standing still; the server's answer carries the value set in the dev panel (faster around a trip).
+  Duration _every = const Duration(seconds: 20);
 
   StreamSubscription<Position>? _sub;
   Timer? _timer;
   Position? _latest;
-  DateTime _sentAt = DateTime(0);
-  double _sentSpeed = 0;
+  DateTime _sentAt = DateTime(0), _problemAt = DateTime(0);
   _SpeedFilter _filter = _SpeedFilter();
-  double _speed = 0;
+  double _speed = 0, _sentSpeed = 0;
   List<int> _pings = [];
   bool _starting = false, _wanted = false, _sending = false;
+
+  /// The phone has given a speed at least once (geolocator gives 0 when it doesn't know).
+  bool _knowsSpeed = false;
 
   /// Call with each availability the server reports.
   void sync(String availability) => availability == 'ONLINE' || availability == 'ON_TRIP' ? _start() : stop();
@@ -38,15 +48,20 @@ class DriverLocation {
       _sub = Geolocator.getPositionStream(locationSettings: _backgroundSettings()).listen(
         (p) {
           _latest = p;
-          _speed = _filter.add(p.speed < 0 ? 0 : p.speed * 3.6, p.timestamp);
+          if (p.speed > 0) _knowsSpeed = true;
+          _speed = _filter.add(math.max(0, p.speed) * 3.6, p.timestamp);
           _send();
         },
-        onError: (Object _) => stop(), // permission or GPS switched off; the next sync tries again
+        // permission or GPS switched off; the next sync tries again
+        onError: (Object _) {
+          stop();
+          _reportProblem();
+        },
       );
       // a parked phone may report no new fix, so repeat the last one
       _timer = Timer.periodic(const Duration(seconds: 1), (_) => _send());
     } on LocationError catch (_) {
-      // blocked or GPS off: the next sync tries again
+      await _reportProblem(); // blocked or GPS off: the next sync tries again
     } finally {
       _starting = false;
     }
@@ -60,8 +75,9 @@ class DriverLocation {
     _timer = null;
     _latest = null;
     _filter = _SpeedFilter();
-    _speed = 0;
+    _speed = _sentSpeed = 0;
     _pings = [];
+    _knowsSpeed = false;
     _sentAt = DateTime(0);
   }
 
@@ -69,24 +85,30 @@ class DriverLocation {
     final p = _latest;
     // one at a time: on a slow network the next report carries the newest position instead of queueing old ones
     if (p == null || _sending) return;
-    // no new reading for a while means the car is standing still
-    final speed = DateTime.now().difference(p.timestamp).inSeconds > 5 ? 0.0 : _speed;
+    final kmh = DateTime.now().difference(p.timestamp) > _speedOld ? 0.0 : _speed;
     // the report right after a drive counts as moving too, so the map shows the stop at once
-    final moving = speed > 4 || _sentSpeed > 4;
-    if (DateTime.now().difference(_sentAt) < (moving ? _moving : _parked)) return;
+    final moving = kmh > 4 || _sentSpeed > 4;
+    if (DateTime.now().difference(_sentAt) < (moving ? _moving : _every)) return;
     _sentAt = DateTime.now();
-    _sentSpeed = speed;
+    _sentSpeed = kmh;
     _sending = true;
     final watch = Stopwatch()..start();
     try {
       final d = await Api.I.post('/api/driver/location', {
-        'lat': p.latitude, 'lng': p.longitude, 'speed': speed, if (speed > 4) 'heading': p.heading,
+        'lat': p.latitude,
+        'lng': p.longitude,
+        'acc': p.accuracy,
+        // left out when the phone doesn't know its speed: the server works it out from the positions
+        if (_knowsSpeed) 'kmh': kmh,
+        if (kmh > 4) 'heading': p.heading,
         'netMs': ?_ping,
+        'src': 'app',
       });
       // network time only: without what the server says it spent working
       final took = d['took'];
       _pings.add(math.max(1, watch.elapsedMilliseconds - (took is num ? took.round() : 0)));
       if (_pings.length > 5) _pings.removeAt(0);
+      _setEvery(d);
       if (d['saved'] == false) stop(); // gone offline (e.g. set offline by the team)
     } on ApiException catch (e) {
       if (e.status == 401) stop();
@@ -99,13 +121,32 @@ class DriverLocation {
   /// Typical network round trip over the last few reports.
   int? get _ping => _pings.isEmpty ? null : ([..._pings]..sort())[(_pings.length - 1) ~/ 2];
 
+  /// Tells the dev panel why there is no position, at most once per [_every] (sync retries every few seconds).
+  Future<void> _reportProblem() async {
+    if (DateTime.now().difference(_problemAt) < _every) return;
+    _problemAt = DateTime.now();
+    try {
+      final problem = !await Geolocator.isLocationServiceEnabled()
+          ? 'GPS_OFF'
+          : await locationAllowed()
+              ? 'NO_SIGNAL'
+              : 'BLOCKED';
+      _setEvery(await Api.I.post('/api/driver/location', {'problem': problem, 'src': 'app'}));
+    } catch (_) {/* no network: the next try reports it */}
+  }
+
+  void _setEvery(dynamic answer) {
+    final s = answer['everySec'];
+    if (s is num && s >= 5) _every = Duration(seconds: s.round());
+  }
+
   LocationSettings _backgroundSettings() => switch (defaultTargetPlatform) {
         TargetPlatform.android => AndroidSettings(
             accuracy: LocationAccuracy.high,
             intervalDuration: const Duration(seconds: 1),
             foregroundNotificationConfig: const ForegroundNotificationConfig(
               notificationTitle: "You're active on goti",
-              notificationText: 'Your location is shared with the goti team.',
+              notificationText: 'Shared with the goti team, and your passenger from 2 hours before pickup.',
               enableWakeLock: true,
               setOngoing: true,
             ),

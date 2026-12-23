@@ -22,7 +22,6 @@ const FIELDS: { k: keyof Cfg; label: string; hint: string; step: string }[] = [
   { k: "perStop", label: "Per extra destination (SAR)", hint: "Each destination after the first", step: "0.5" },
   { k: "minFare", label: "Hourly minimum fare (SAR)", hint: "Before VAT, hourly bookings", step: "1" },
   { k: "minPct", label: "Lowest offer (% below)", hint: "e.g. 10 → recommended −10%", step: "1" },
-  { k: "maxPct", label: "Highest offer (% above)", hint: "e.g. 30 → recommended +30%", step: "1" },
   { k: "roadFactor", label: "Road factor", hint: "Straight line → road km (1.3 typical)", step: "0.05" },
   { k: "avgSpeed", label: "Average speed (km/h)", hint: "For time estimates", step: "1" },
   { k: "commissionPct", label: "Platform commission (%)", hint: "Of fare before VAT", step: "0.5" },
@@ -357,7 +356,7 @@ export function FareSimulator({ categories }: { categories: { id: string; name: 
         <div className="rounded-xl bg-brand-50 p-3 text-sm">
           <p className="text-xs font-medium uppercase tracking-wider text-muted">{q.intercity ? "City to city" : "In city"}</p>
           <p className="text-2xl font-semibold text-brand-700">{sar(q.recommended)}</p>
-          <p className="text-xs text-muted">Allowed {sar(q.min)} – {sar(q.max)} · {q.km} km · ~{q.minutes} min</p>
+          <p className="text-xs text-muted">Minimum offer {sar(q.min)} · {q.km} km · ~{q.minutes} min</p>
           <dl className="mt-2 space-y-0.5 text-xs">
             <div className="flex justify-between"><dt>Base</dt><dd>{sar(q.base)}</dd></div>
             <div className="flex justify-between"><dt>Distance</dt><dd>{sar(q.kmCost)}</dd></div>

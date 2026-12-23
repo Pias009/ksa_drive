@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import type { MapProps } from "@/components/map/MapLibreMap";
 
-export type { MapPoint, RouteInfo } from "@/components/map/MapLibreMap";
+export type { LiveCar, MapPoint, RouteInfo } from "@/components/map/MapLibreMap";
 
 const VectorMap = dynamic(() => import("@/components/map/MapLibreMap").then((m) => m.MapLibreMap), {
   ssr: false,

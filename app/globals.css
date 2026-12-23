@@ -170,6 +170,8 @@ body {
 .otg-pinmap .maplibregl-ctrl-top-right, .otg-pinmap .maplibregl-ctrl-top-left { top: calc(env(safe-area-inset-top) + 4.25rem); }
 .otg-p-stop { width: 20px; height: 20px; border-radius: 6px; background: #f59e0b; color: #000; font: 700 11px/1 var(--font-sans); }
 .otg-p-car { width: 30px; height: 30px; border-radius: 9999px; background: #fff; color: #000; border: 2px solid #000; }
+.otg-car { color: #12807f; line-height: 0; filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.4)); z-index: 2; }
+.otg-car-stale { color: #a8a29e; }
 .otg-chip {
   position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
   white-space: nowrap; max-width: 180px; overflow: hidden; text-overflow: ellipsis;
@@ -312,4 +314,16 @@ body {
     display: block;
     text-align: center;
   }
+}
+
+/* loading page between page changes (components/RouteLoader.tsx); transform only, so it runs off the main thread */
+.route-bar {
+  animation: route-bar 1s ease-in-out infinite;
+}
+@keyframes route-bar {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(200%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .route-bar { animation: none; width: 100%; }
 }

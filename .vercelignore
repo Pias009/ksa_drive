@@ -6,3 +6,4 @@ lib/embedded-db.ts
 docs/
 .env*
 !.env.example
+backups/

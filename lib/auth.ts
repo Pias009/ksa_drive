@@ -84,6 +84,20 @@ export const requirePassenger = () => requireUser(["PASSENGER", ...ADMIN_ROLES])
 export const requireDriver = () => requireUser(["DRIVER", ...ADMIN_ROLES]);
 export const requireAdmin = () => requireUser(ADMIN_ROLES);
 
+/** Dev panel pages. Checks the role itself: requireUser(["SUPER_ADMIN"]) also lets normal admins through. */
+export async function requireSuperAdmin(): Promise<CurrentUser> {
+  const user = await requireUser(ADMIN_ROLES);
+  if (user.role !== "SUPER_ADMIN") redirect(homeFor(user.role as Role));
+  return user;
+}
+
+/** Dev panel actions: throws unless the user is the super admin. */
+export async function authSuperAdmin(): Promise<CurrentUser> {
+  const user = await authUser(ADMIN_ROLES);
+  if (user.role !== "SUPER_ADMIN") throw new ActionError("Only the super admin can do this.");
+  return user;
+}
+
 /**
  * Home / sign-up screens: a passenger or chauffeur already logged in (checked against the database, so a stale
  * cookie doesn't count) goes straight to their part of the app instead of signing up or logging in again.

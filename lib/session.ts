@@ -73,6 +73,7 @@ export function needsRefresh(session: VerifiedSession) {
 
 /** Who may open which part of the app. Shared by proxy.ts, the pages and the login redirect. */
 export const ROUTE_RULES: { prefix: string; roles: Role[] }[] = [
+  { prefix: "/dev", roles: ["SUPER_ADMIN"] },
   { prefix: "/admin", roles: ["ADMIN", "SUPER_ADMIN"] },
   { prefix: "/driver", roles: ["DRIVER", "ADMIN", "SUPER_ADMIN"] },
   { prefix: "/ride", roles: ["PASSENGER", "ADMIN", "SUPER_ADMIN"] },

@@ -102,9 +102,9 @@ export async function createRide(input: CreateRideInput): Promise<ActionState> {
     if (d.arrival && !d.arrival.ref) throw new Error("Add your flight, train, bus or boat number so the chauffeur can find you.");
 
     const q = await quoteTrip({ placeIds: d.placeIds, breaks: d.breaks, categoryId: d.categoryId, at: scheduledAt, pickupPoint: d.pickupPoint ?? null, dropPoint: isHourly ? null : d.dropPoint ?? null, hours: isHourly ? d.hours : null });
-    // hourly bookings are a fixed price (rate × hours × car type); other trips can offer within the range
+    // hourly bookings are a fixed price (rate × hours × car type); other trips can offer any amount from the minimum up
     const fare = d.tripType === "HOURLY" ? q.recommended : Math.round(d.offeredFare);
-    if (fare < q.min || fare > q.max) throw new Error(`Your fare must be between ${sar(q.min)} and ${sar(q.max)}.`);
+    if (fare < q.min) throw new Error(`Your fare must be at least ${sar(q.min)}.`);
     // only car types with a free chauffeur at that time can be booked
     if (d.categoryId) {
       const free = (await categoryAvailability(q.cityId, scheduledAt, q.minutes))[d.categoryId]?.free ?? 0;

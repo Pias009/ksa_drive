@@ -110,7 +110,7 @@ export default async function AdminRides({ searchParams }: PageProps<"/admin/rid
                 </td>
                 <td data-label="Passenger" className="px-4 py-2.5"><Link href={`/admin/users/${r.passengerId}`} className="hover:underline">{r.passenger.name}</Link></td>
                 <td data-label="Chauffeur" className="px-4 py-2.5">{r.driver ? <Link href={`/admin/users/${r.driverId}`} className="hover:underline">{r.driver.name}</Link> : <span className="text-muted">—</span>}</td>
-                <td data-label="Fare" className="px-4 py-2.5 text-right">{sar(r.finalFare ?? r.offeredFare)}<p className="text-[11px] text-muted">{sar(r.minFare)}–{sar(r.maxFare)}</p></td>
+                <td data-label="Fare" className="px-4 py-2.5 text-right">{sar(r.finalFare ?? r.offeredFare)}<p className="text-[11px] text-muted">min {sar(r.minFare)}</p></td>
                 <td data-label="Assignments" className="px-4 py-2.5 text-center">{r._count.assignments}</td>
                 <td data-label="Status" className="px-4 py-2.5"><StatusPill status={r.status} label={RIDE_STATUS_LABEL[r.status]} tone={RIDE_STATUS_TONE[r.status]} /></td>
               </tr>

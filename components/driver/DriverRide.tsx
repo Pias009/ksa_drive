@@ -14,6 +14,7 @@ import { confirmSheet, toast } from "@/components/feedback/feedback";
 import type { SoundName } from "@/components/feedback/sound";
 import { useStatusAlert } from "@/components/feedback/useStatusAlert";
 import { usePoll } from "@/components/usePoll";
+import { useTimings } from "@/components/useTimings";
 import { Icon } from "@/components/icons";
 import { MapView } from "@/components/map/MapView";
 import { Alert, Avatar, ButtonLink, Card, StatusPill } from "@/components/ui";
@@ -23,7 +24,8 @@ import { RIDE_STATUS_TONE, tripLabel, tripSize } from "@/lib/constants";
 import { cn, sar, whatsappLink } from "@/lib/utils";
 
 export function DriverRide({ id }: { id: string }) {
-  const { data: r, error, refresh } = usePoll<DriverView>(`/api/rides/${id}`, 3000);
+  const { ridePollSec } = useTimings();
+  const { data: r, error, refresh } = usePoll<DriverView>(`/api/rides/${id}`, ridePollSec * 1000);
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok?: string; error?: string } | null>(null);
   const [showMap, setShowMap] = useState(false);

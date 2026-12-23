@@ -14,14 +14,12 @@ export function FareEditor({
   rideId,
   fare,
   min,
-  max,
   recommended,
   locked,
 }: {
   rideId: string;
   fare: number;
   min: number;
-  max: number;
   recommended: number;
   /** cancelled / expired trips can't be repriced */
   locked?: boolean;
@@ -29,7 +27,7 @@ export function FareEditor({
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState(String(fare));
   const n = Number(value);
-  const outside = Number.isFinite(n) && n > 0 && (n < min || n > max);
+  const outside = Number.isFinite(n) && n > 0 && n < min;
 
   return (
     <div className="space-y-3">
@@ -42,7 +40,7 @@ export function FareEditor({
         )}
       </div>
       <p className="text-xs text-muted">
-        Passenger range {sar(min)} – {sar(max)} · recommended {sar(recommended)}
+        Passenger minimum {sar(min)} · recommended {sar(recommended)}
       </p>
 
       {open && (
@@ -68,7 +66,7 @@ export function FareEditor({
               Recommended
             </button>
           </div>
-          {outside && <p className="text-xs text-amber-700">Outside the passenger range. That&apos;s allowed for admins.</p>}
+          {outside && <p className="text-xs text-amber-700">Below the passenger minimum. That&apos;s allowed for admins.</p>}
           <input name="reason" maxLength={200} placeholder="Reason (optional, shown to passenger and chauffeur)" className={inputCls} />
           <div className="flex gap-2">
             <SubmitButton size="sm">Save price</SubmitButton>

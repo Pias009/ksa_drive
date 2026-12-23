@@ -1,0 +1,150 @@
+import "server-only";
+import type { CurrentUser } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { haversineKm, type LatLng } from "@/lib/geo";
+import { staleAfterMs } from "@/lib/gps-status";
+import { knownLeg, liveLeg, type Leg } from "@/lib/live-leg";
+import { stopPoint } from "@/lib/stop-point";
+import { getTimings } from "@/lib/timings-store";
+
+// The car of one booking, live, until the trip ends. The team sees it as soon as a chauffeur is assigned, the passenger
+// from 2 hours before pickup (or when the chauffeur sets off earlier): a booking can be assigned a day ahead.
+
+export const LIVE_STATUSES = ["ASSIGNED", "ACCEPTED", "DRIVER_ARRIVED", "STARTED"] as const;
+
+/** A position older than this is from an earlier session: the car isn't shown at all. */
+const HIDE_AFTER_MS = 30 * 60_000;
+/** The passenger sees the car, and the phone reports more often, from this long before pickup. */
+const WATCH_BEFORE_MS = 2 * 3_600_000;
+/** Speed older than this says nothing about now. */
+const SPEED_FRESH_MS = 45_000;
+
+export const liveRideSelect = {
+  id: true,
+  passengerId: true,
+  driverId: true,
+  status: true,
+  scheduledAt: true,
+  pickupLat: true,
+  pickupLng: true,
+  dropLat: true,
+  dropLng: true,
+  stops: {
+    orderBy: { order: "asc" as const },
+    select: { type: true, breakMinutes: true, reachedAt: true, place: { select: { lat: true, lng: true, nameEn: true } } },
+  },
+};
+
+type LiveRide = {
+  id: string;
+  status: string;
+  pickupLat: number | null;
+  pickupLng: number | null;
+  dropLat: number | null;
+  dropLng: number | null;
+  stops: { type: string; breakMinutes: number; reachedAt: Date | null; place: LatLng & { nameEn: string } }[];
+};
+
+/** What the car still has to drive to: the pickup, then the stops it hasn't passed and the drop-off. */
+function aheadOf(ride: LiveRide): { to: "pickup" | "drop" | null; name: string | null; targets: LatLng[]; breakMinutes: number } {
+  const points = ride.stops.map((s, i) => ({ ...s, at: stopPoint(ride, i, ride.stops.length, s.place) }));
+  const xy = (p: LatLng) => ({ lat: p.lat, lng: p.lng });
+  if ((ride.status === "ASSIGNED" || ride.status === "ACCEPTED") && points[0]) return { to: "pickup", name: points[0].place.nameEn, targets: [xy(points[0].at)], breakMinutes: 0 };
+  // an hourly booking without a destination has nothing to arrive at
+  if (ride.status !== "STARTED" || points.length < 2) return { to: null, name: null, targets: [], breakMinutes: 0 };
+  const left = points.slice(1).filter((p, i, all) => i === all.length - 1 || !p.reachedAt);
+  return {
+    to: "drop",
+    name: left[left.length - 1].place.nameEn,
+    targets: left.map((p) => xy(p.at)),
+    breakMinutes: left.reduce((sum, p) => sum + p.breakMinutes, 0),
+  };
+}
+
+const round = (leg: Leg, breakMinutes: number) => ({
+  km: leg.km < 10 ? Math.round(leg.km * 10) / 10 : Math.round(leg.km),
+  minutes: Math.max(1, Math.round(leg.minutes + breakMinutes)),
+  approx: leg.approx,
+});
+
+/** Distance and time left for the admin live map list, without asking the routing servers. */
+export function quickLeft(ride: LiveRide, car: LatLng) {
+  const a = aheadOf(ride);
+  return a.to ? { to: a.to, ...round(knownLeg(ride.id, car, a.targets), a.breakMinutes) } : null;
+}
+
+/** `haveRoute`: the version of the road line the screen already has, so it isn't sent again. Null = not theirs to see. */
+export async function getLiveTrip(rideId: string, user: CurrentUser, haveRoute: number) {
+  const ride = await db.ride.findUnique({
+    where: { id: rideId },
+    select: { ...liveRideSelect, driver: { select: { driver: { select: { availability: true, lat: true, lng: true, locAt: true, speedKmh: true, heading: true } } } } },
+  });
+  if (!ride) return null;
+  const team = user.role === "ADMIN" || user.role === "SUPER_ADMIN";
+  if (ride.passengerId !== user.id && !team) return null;
+
+  const none = { status: ride.status, car: null, busy: false, to: null, toName: null, left: null, arriveAt: null, route: null, opensAt: null as string | null };
+  if (!(LIVE_STATUSES as readonly string[]).includes(ride.status)) return none;
+  const now = Date.now();
+  const onTheWay = ride.status === "ACCEPTED" && Boolean(await db.notification.findFirst({ where: { rideId: ride.id, type: "DRIVER_ON_THE_WAY" }, select: { id: true } }));
+  const opensAt = (ride.status === "ASSIGNED" || ride.status === "ACCEPTED") && ride.scheduledAt ? ride.scheduledAt.getTime() - WATCH_BEFORE_MS : 0;
+  if (!team && !onTheWay && now < opensAt) return { ...none, opensAt: new Date(opensAt).toISOString() };
+
+  const d = ride.driver?.driver;
+  const age = d?.locAt ? now - d.locAt.getTime() : Infinity;
+  if (!d || d.availability === "OFFLINE" || d.lat == null || d.lng == null || age > HIDE_AFTER_MS) return none;
+
+  const here = { lat: d.lat, lng: d.lng };
+  const ahead = aheadOf(ride);
+  const beforePickup = ahead.to === "pickup";
+  const [{ gpsEverySec }, other, leg] = await Promise.all([
+    getTimings(),
+    beforePickup && ride.driverId ? db.ride.findFirst({ where: { driverId: ride.driverId, id: { not: ride.id }, status: { in: ["DRIVER_ARRIVED", "STARTED"] } }, select: { id: true } }) : null,
+    ahead.to ? liveLeg(ride.id, here, ahead.targets) : null,
+  ]);
+  const left = leg ? round(leg, ahead.breakMinutes) : null;
+  const stale = age > staleAfterMs(gpsEverySec);
+  return {
+    ...none,
+    car: {
+      ...here,
+      heading: d.heading,
+      speedKmh: age <= SPEED_FRESH_MS ? d.speedKmh : null,
+      ageSec: Math.round(age / 1000),
+      stale,
+    },
+    /** Still driving another passenger. */
+    busy: Boolean(other),
+    to: ahead.to,
+    toName: ahead.name,
+    left,
+    // a clock time only once the car is really on its way: a booking for tomorrow is assigned today
+    arriveAt: left && !stale && !other && (ride.status === "STARTED" || onTheWay) ? new Date(now + left.minutes * 60_000).toISOString() : null,
+    route: leg?.route ? { v: leg.route.v, alongKm: leg.route.alongKm, line: leg.route.v === haveRoute ? null : leg.route.line.map((p) => [p.lat, p.lng] as [number, number]) } : null,
+  };
+}
+
+export type LiveTrip = NonNullable<Awaited<ReturnType<typeof getLiveTrip>>>;
+
+const REACHED_KM = 0.2;
+
+/**
+ * After a chauffeur's position came in: ticks off the stops the car has reached.
+ * Returns whether someone may be watching this car now, so the phone should report more often.
+ */
+export async function trackTrip(driverId: string, here: LatLng): Promise<boolean> {
+  const rides = await db.ride.findMany({
+    where: {
+      // isSet: MongoDB doesn't count a missing field (bookings made before reachedAt existed) as null
+      driverId,
+      OR: [
+        { status: { in: ["DRIVER_ARRIVED", "STARTED"] } },
+        { status: { in: ["ASSIGNED", "ACCEPTED"] }, OR: [{ scheduledAt: null }, { scheduledAt: { lte: new Date(Date.now() + WATCH_BEFORE_MS) } }] },
+      ],
+    },
+    select: { status: true, stops: { where: { type: "STOP", OR: [{ reachedAt: null }, { reachedAt: { isSet: false } }] }, select: { id: true, place: { select: { lat: true, lng: true } } } } },
+  });
+  const reached = rides.filter((r) => r.status === "STARTED").flatMap((r) => r.stops.filter((s) => haversineKm(here, s.place) <= REACHED_KM).map((s) => s.id));
+  if (reached.length) await db.rideStop.updateMany({ where: { id: { in: reached } }, data: { reachedAt: new Date() } });
+  return rides.length > 0;
+}

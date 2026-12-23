@@ -1,12 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { createCarLayer } from "@/components/map/car-layer";
 import { maplibregl } from "@/components/map/maplibre";
 import { ahead, Roads, snap, type Pt } from "@/components/map/road-snap";
 import { createSpeedometer } from "@/components/map/speedometer";
 import { Signal } from "@/components/Signal";
-import { bearingDeg } from "@/lib/geo";
+import { bearing as bearingTo } from "@/lib/geo";
 import { PingMeter } from "@/lib/signal";
 import "maplibre-gl/dist/maplibre-gl.css";
 
@@ -29,6 +30,8 @@ export type MapDriver = {
   /** age of the position */
   seconds: number | null;
   stale: boolean;
+  /** the booking this chauffeur is driving, or the next one */
+  trip: { rideId: string; passenger: string; to: "pickup" | "drop" | null; km: number | null; minutes: number | null; approx: boolean } | null;
 };
 
 const STYLE = process.env.NEXT_PUBLIC_MAP_STYLE_LIGHT || "https://tiles.openfreemap.org/styles/positron";
@@ -65,6 +68,8 @@ const color = (d: MapDriver) => (d.stale ? "#a8a29e" : d.onTrip ? "#0284c7" : "#
 const ago = (s: number | null) => (s == null ? "no location yet" : s < 3 ? "live" : s < 60 ? `${Math.round(s)}s ago` : `${Math.round(s / 60)} min ago`);
 const kmh = (d: MapDriver) => (d.stale || d.speed == null ? null : Math.round(d.speed));
 const metres = (a: Pt, b: Pt) => new maplibregl.LngLat(a.lng, a.lat).distanceTo(new maplibregl.LngLat(b.lng, b.lat));
+const tripLine = (t: NonNullable<MapDriver["trip"]>) =>
+  t.to && t.km != null ? `${t.approx ? "~" : ""}${t.km} km · ${t.minutes} min to ${t.to === "pickup" ? "pickup" : "drop-off"}` : "At the pickup or on an hourly trip";
 const turn = (from: number, to: number) => ((to - from + 540) % 360) - 180;
 
 type Car = {
@@ -178,7 +183,7 @@ export function DriverMap({ initial }: { initial: MapDriver[] }) {
         if (resumed) c.p = goal;
         else if (rolling) {
           // drawn ahead of the phone (it is braking): slow down instead of rolling back later
-          const early = error > OVERSHOOT_M && Math.abs(turn(c.heading, bearingDeg(c.p, goal))) > 90 ? error - OVERSHOOT_M : 0;
+          const early = error > OVERSHOOT_M && Math.abs(turn(c.heading, bearingTo(c.p, goal))) > 90 ? error - OVERSHOOT_M : 0;
           c.p = ahead(c.p, c.heading, (speed / 3.6) * dt * Math.max(0.1, 1 - early / 12));
         }
         const pull = 1 - Math.exp(-dt / (rolling && error < CATCH_UP_M ? CORRECT_S : 0.8));
@@ -423,12 +428,14 @@ export function DriverMap({ initial }: { initial: MapDriver[] }) {
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{d.name}</span>
                 <span className="block text-xs text-muted">{d.plate ?? "No plate"} · {d.pos ? ago(d.seconds) : "no recent location"}</span>
+                {d.pos && d.trip && <span className="block text-xs tabular-nums text-ink">{tripLine(d.trip)}</span>}
               </span>
               <span className="shrink-0 text-right text-xs">
                 {d.pos && kmh(d) != null && <span className="block font-semibold tabular-nums">{kmh(d)} km/h</span>}
                 {(d.netMs != null || d.silent) && <Signal ms={d.netMs} className="text-[11px] text-muted" />}
               </span>
             </button>
+            {d.trip && <Link href={`/admin/rides/${d.trip.rideId}`} className="block px-3 py-1 text-xs font-medium text-brand-700 hover:underline">Follow {d.trip.passenger}&apos;s trip live →</Link>}
           </li>
         ))}
       </ul>

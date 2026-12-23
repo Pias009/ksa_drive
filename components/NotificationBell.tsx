@@ -6,12 +6,15 @@ import { useEffect, useRef, useState } from "react";
 import { toast, type Tone } from "@/components/feedback/feedback";
 import type { SoundName } from "@/components/feedback/sound";
 import { usePoll } from "@/components/usePoll";
+import { useTimings } from "@/components/useTimings";
 import { cn, timeAgo } from "@/lib/utils";
 
 type N = { id: string; title: string; body: string; url: string | null; read: boolean; createdAt: string; type: string };
 
 /** Pick popup colour + sound from the notification type. */
 function feel(type: string): { tone: Tone; sound: SoundName } {
+  if (type === "DEV_ALERT_CRITICAL") return { tone: "error", sound: "error" };
+  if (type === "DEV_ALERT_WARN") return { tone: "warn", sound: "arrived" };
   if (type === "NEW_ASSIGNMENT") return { tone: "ride", sound: "ride" };
   if (type === "DRIVER_ARRIVED" || type === "PICKUP_CODE" || type === "CODE_ALERT") return { tone: "warn", sound: "arrived" };
   if (type === "RIDE_COMPLETED") return { tone: "success", sound: "complete" };
@@ -31,7 +34,8 @@ export function NotificationBell({ userId, scope }: { userId: string; scope: "ad
   useEffect(() => {
     pathRef.current = pathname;
   }, [pathname]);
-  const { data: polled, refresh } = usePoll<{ userId: string; items: N[]; unread: number }>(`/api/notifications?scope=${scope}`, 5000);
+  const { bellPollSec } = useTimings();
+  const { data: polled, refresh } = usePoll<{ userId: string; items: N[]; unread: number }>(`/api/notifications?scope=${scope}`, bellPollSec * 1000);
   // One browser holds one login. If another tab logged in as someone else, this page was opened for a different
   // account: never show that account's popups here; reload so the page matches who is logged in now.
   const otherAccount = Boolean(polled && polled.userId !== userId);

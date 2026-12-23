@@ -27,7 +27,7 @@ export function AdminNav({ counts, isSuper }: { counts: Counts; isSuper: boolean
     { href: "/admin/reports", label: "Reports", icon: "flag", badge: counts.openReports, tone: "bg-rose-400 text-rose-950" },
     { href: "/admin/broadcast", label: "Broadcast", icon: "megaphone" },
     { href: "/admin/audit", label: "Audit log", icon: "history" },
-    ...(isSuper ? [{ href: "/admin/admins", label: "Admin accounts", icon: "shield" }] : []),
+    ...(isSuper ? [{ href: "/admin/admins", label: "Admin accounts", icon: "shield" }, { href: "/dev", label: "Dev panel", icon: "settings" }] : []),
   ];
   return (
     <nav className="space-y-0.5">
