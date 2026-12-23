@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Outfit } from "next/font/google";
 import { FeedbackHost } from "@/components/feedback/feedback";
+import { RouteLoader } from "@/components/RouteLoader";
 import "./globals.css";
 
 const outfit = Outfit({ variable: "--font-outfit", subsets: ["latin"] });
@@ -24,6 +25,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`${outfit.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col bg-cream text-ink">
         {children}
+        <RouteLoader />
         <FeedbackHost />
       </body>
     </html>

@@ -47,5 +47,5 @@ async function route(request: NextRequest, session: VerifiedSession | null): Pro
 }
 
 export const config = {
-  matcher: ["/admin/:path*", "/driver/:path*", "/ride/:path*", "/profile/:path*", "/onboarding/:path*", "/login", "/join/:path*"],
+  matcher: ["/dev/:path*", "/admin/:path*", "/driver/:path*", "/ride/:path*", "/profile/:path*", "/onboarding/:path*", "/login", "/join/:path*"],
 };

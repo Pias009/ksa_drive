@@ -1,5 +1,4 @@
-// Lightweight geo helpers: no maps API, no live GPS.
-// All distances come from stored place coordinates.
+// Lightweight geo helpers: no maps API.
 
 export type LatLng = { lat: number; lng: number };
 
@@ -55,6 +54,39 @@ export function pointToPolyline(p: LatLng, line: LatLng[]): { distanceKm: number
     walked += segLen;
   }
   return best;
+}
+
+/** Compass direction from a to b in degrees (0 = north, 90 = east). */
+export function bearing(a: LatLng, b: LatLng): number {
+  const dLng = rad(b.lng - a.lng);
+  const y = Math.sin(dLng) * Math.cos(rad(b.lat));
+  const x = Math.cos(rad(a.lat)) * Math.sin(rad(b.lat)) - Math.sin(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.cos(dLng);
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+
+/** The part of a line between two distances (km) from its start. */
+export function cutLine(line: LatLng[], fromKm: number, toKm = Infinity): LatLng[] {
+  const out: LatLng[] = [];
+  let walked = 0;
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1];
+    const b = line[i];
+    const len = haversineKm(a, b);
+    const at = (km: number) => {
+      const t = len === 0 ? 0 : (km - walked) / len;
+      return { lat: a.lat + (b.lat - a.lat) * t, lng: a.lng + (b.lng - a.lng) * t };
+    };
+    if (walked + len > fromKm) {
+      if (!out.length) out.push(fromKm > walked ? at(fromKm) : a);
+      if (walked + len >= toKm) {
+        out.push(at(toKm));
+        return out;
+      }
+      out.push(b);
+    }
+    walked += len;
+  }
+  return out;
 }
 
 export function normalizePlaceName(name: string): string {

@@ -6,7 +6,7 @@ import { notFound } from "next/navigation";
 import { FareEditor } from "@/components/admin/FareEditor";
 import { ActionForm, SubmitButton } from "@/components/forms";
 import { LiveRefresh } from "@/components/LiveRefresh";
-import { MapView } from "@/components/map/MapView";
+import { LiveTripMap } from "@/components/ride/LiveTripMap";
 import { Avatar, Card, inputCls, PageTitle, StatusPill } from "@/components/ui";
 import { adminCancelRide } from "@/lib/actions/admin";
 import { requireAdmin } from "@/lib/auth";
@@ -79,16 +79,16 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
           </div>
 
           <Card className="relative overflow-hidden">
-            <MapView
+            <LiveTripMap
+              rideId={r.id}
+              status={r.status}
               points={r.stops.map((s, i) => ({
                 ...stopPoint(r, i, r.stops.length, s.place),
                 kind: (i === 0 ? "pickup" : i === r.stops.length - 1 ? "drop" : "stop") as "pickup" | "drop" | "stop",
                 label: s.place.nameEn,
               }))}
-              route
-              stats
-              theme="light"
-              className="h-72"
+              mapClass="h-72 sm:h-96"
+              statsClass="p-4"
             />
             <div className="pointer-events-none absolute left-3 top-3 z-[500] flex gap-2">
               <span className="rounded-full bg-white/95 px-3 py-1.5 text-sm font-semibold shadow">{r.tripType === "HOURLY" ? tripSize(r) : `${r.km} km`}</span>

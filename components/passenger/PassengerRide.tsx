@@ -4,8 +4,8 @@ import { ArrivalCard } from "@/components/ride/ArrivalCard";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Spinner } from "@/components/forms";
-import { MapView } from "@/components/map/MapView";
 import { ExtendTrip } from "@/components/passenger/ExtendTrip";
+import { LiveTripMap } from "@/components/ride/LiveTripMap";
 import { TripClock } from "@/components/ride/TripClock";
 import { PickupShare } from "@/components/passenger/PickupShare";
 import { RateAndReport } from "@/components/ride/RateAndReport";
@@ -14,6 +14,7 @@ import type { PassengerView } from "@/components/ride/types";
 import { confirmSheet, toast } from "@/components/feedback/feedback";
 import { useStatusAlert } from "@/components/feedback/useStatusAlert";
 import { usePoll } from "@/components/usePoll";
+import { useTimings } from "@/components/useTimings";
 import { Alert, btn, ButtonLink, Card, StatusPill } from "@/components/ui";
 import { cancelRide } from "@/lib/actions/ride";
 import { RIDE_STATUS_TONE, tripLabel, tripSize } from "@/lib/constants";
@@ -21,7 +22,8 @@ import { Icon } from "@/components/icons";
 import { cn, fmtDateTime, sar } from "@/lib/utils";
 
 export function PassengerRide({ id }: { id: string }) {
-  const { data: r, error, refresh } = usePoll<PassengerView>(`/api/rides/${id}`, 3000);
+  const { ridePollSec } = useTimings();
+  const { data: r, error, refresh } = usePoll<PassengerView>(`/api/rides/${id}`, ridePollSec * 1000);
   const [pending, start] = useTransition();
   const [actionErr, setActionErr] = useState("");
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -74,13 +76,12 @@ export function PassengerRide({ id }: { id: string }) {
         {actionErr && <Alert>{actionErr}</Alert>}
 
         {!["COMPLETED", "CANCELLED", "EXPIRED"].includes(r.status) && (
-          <MapView
+          <LiveTripMap
+            rideId={r.id}
+            status={r.status}
             points={r.stops.map((st, i) => ({ lat: st.lat, lng: st.lng, kind: i === 0 ? "pickup" : i === r.stops.length - 1 ? "drop" : "stop", label: st.name }))}
-            route
-            stats
-            live
-            theme="light"
-            className="h-64 overflow-hidden rounded-3xl sm:h-80"
+            showMe
+            mapClass="h-64 overflow-hidden rounded-3xl sm:h-80"
           />
         )}
 

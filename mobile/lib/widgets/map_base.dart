@@ -146,6 +146,29 @@ Future<Uint8List> pinImage(MapPoint p, int stopNo) async {
   return data!.buffer.asUint8List();
 }
 
+/// The live car seen from above, nose up (website: carElement in MapLibreMap.tsx). Grey when its position is old.
+Future<Uint8List> carImage({required bool stale}) async {
+  const w = 28.0, h = 48.0;
+  final rec = ui.PictureRecorder();
+  final canvas = Canvas(rec);
+  canvas.scale(_pr);
+  final body = RRect.fromRectAndRadius(const Rect.fromLTWH(4, 3, 20, 41), const Radius.circular(7.5));
+  canvas.drawShadow(Path()..addRRect(body), Colors.black, 3, false);
+  canvas.drawRRect(body, Paint()..color = stale ? const Color(0xFFA8A29E) : const Color(0xFF12807F));
+  canvas.drawRRect(
+    body,
+    Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2,
+  );
+  canvas.drawPath(Path()..addPolygon(const [Offset(7.5, 16), Offset(20.5, 16), Offset(19.1, 21.5), Offset(8.9, 21.5)], true), Paint()..color = Colors.white.withValues(alpha: 0.85));
+  canvas.drawPath(Path()..addPolygon(const [Offset(8.6, 37), Offset(19.4, 37), Offset(20.4, 33), Offset(7.6, 33)], true), Paint()..color = Colors.white.withValues(alpha: 0.6));
+  final img = await rec.endRecording().toImage((w * _pr).ceil(), (h * _pr).ceil());
+  final data = await img.toByteData(format: ui.ImageByteFormat.png);
+  return data!.buffer.asUint8List();
+}
+
 Future<void> addPinImage(MapLibreMapController c, String name, Uint8List bytes) => c.addImage(name, bytes, false, _pr);
 
 /// Fits the camera to the points (website: fitBounds with padding, maxZoom 15).
@@ -180,6 +203,25 @@ Future<void> fitPoints(MapLibreMapController c, List<MapPoint> pts, {required do
       await c.moveCamera(u);
     }
   } catch (_) {}
+}
+
+/// The part of a [lng, lat] line that starts [fromKm] from its beginning (website: cutLine in lib/geo.ts).
+List<List<double>> cutLine(List<List<double>> line, double fromKm) {
+  final out = <List<double>>[];
+  var walked = 0.0;
+  for (var i = 1; i < line.length; i++) {
+    final a = line[i - 1], b = line[i];
+    final len = metres(a[1], a[0], b[1], b[0]) / 1000;
+    if (walked + len > fromKm) {
+      if (out.isEmpty) {
+        final t = fromKm > walked ? (fromKm - walked) / len : 0.0;
+        out.add([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+      }
+      out.add(b);
+    }
+    walked += len;
+  }
+  return out;
 }
 
 /// Distance in metres (for the dotted pin → road link).

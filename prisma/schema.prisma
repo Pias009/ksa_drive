@@ -159,10 +159,17 @@ model DriverProfile {
   currentPlaceId  String?
   currentPlace    Place?       @relation(fields: [currentPlaceId], references: [id])
   lastSeenAt      DateTime?
-  // latest phone position while online / on a trip (admin live map only, no history)
+  // latest phone position while online / on a trip (admin live map, and the passenger of the current booking; no history)
   lat             Float?
   lng             Float?
+  speedKmh        Float?
+  heading         Float? // degrees, 0 = north; the last direction driven while standing still
   locAt           DateTime?
+  // GPS health for the dev panel (/dev): set while the phone can't read its position, cleared by the next good one
+  gpsProblem      String? // BLOCKED | NO_ANSWER | NO_SIGNAL | GPS_OFF | UNSUPPORTED
+  gpsProblemAt    DateTime?
+  gpsAccuracy     Float? // metres
+  gpsSource       String? // web | app
   acceptAnywhere  Boolean      @default(true)
   earningsTotal   Float        @default(0)
 
@@ -451,6 +458,7 @@ model RideStop {
   place        Place    @relation(fields: [placeId], references: [id])
   type         StopType
   breakMinutes Int      @default(0)
+  reachedAt    DateTime? // the car came by this stop during the trip (live distance left)
 
   @@index([rideId])
 }

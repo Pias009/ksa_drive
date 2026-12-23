@@ -18,16 +18,30 @@ class RouteInfo {
   const RouteInfo(this.km, this.minutes, this.approx);
 }
 
+/// The assigned car, live. [heading] in degrees (0 = north).
+class LiveCar {
+  final double lat, lng;
+  final double? heading;
+  final bool stale;
+  const LiveCar(this.lat, this.lng, {this.heading, this.stale = false});
+
+  bool same(LiveCar? o) => o != null && o.lat == lat && o.lng == lng && o.heading == heading && o.stale == stale;
+}
+
 /// Ride map (components/map/MapLibreMap.tsx, light theme): pins, the road route with a dotted link to pins
 /// off the road, a "⇅ 37 km · 37 min" chip and, when [live], the person's own position with a locate button.
 class RideMap extends StatefulWidget {
-  const RideMap({super.key, required this.points, this.route = false, this.live = false, this.stats = false, this.onRouteInfo, this.onLocate, this.height = 256, this.radius = 24});
+  const RideMap({super.key, required this.points, this.route = false, this.live = false, this.stats = false, this.onRouteInfo, this.onLocate, this.car, this.carLine, this.height = 256, this.radius = 24});
   final List<MapPoint> points;
   final bool route;
   final bool live;
   final bool stats;
   final void Function(RouteInfo?)? onRouteInfo;
   final void Function(Spot)? onLocate;
+  final LiveCar? car;
+
+  /// Road still ahead of the car, [lng, lat].
+  final List<List<double>>? carLine;
   final double height;
   final double radius;
 
@@ -58,6 +72,8 @@ class _RideMapState extends State<RideMap> {
   bool _meCentered = false;
   bool _geoError = false;
   int _routeSeq = 0;
+  Timer? _glide;
+  ({double lat, double lng, double heading})? _carShown;
 
   String get _key => widget.points.map((p) => p.key).join('|');
 
@@ -69,10 +85,13 @@ class _RideMapState extends State<RideMap> {
       _fit();
     }
     if (_ready && ('$_key${widget.route}' != _routeKey)) _loadRoute();
+    if (_ready && (widget.car == null ? old.car != null : !widget.car!.same(old.car))) _drawCar();
+    if (_ready && !identical(widget.carLine, old.carLine)) _drawCarLine();
   }
 
   @override
   void dispose() {
+    _glide?.cancel();
     _live?.cancel();
     super.dispose();
   }
@@ -87,6 +106,8 @@ class _RideMapState extends State<RideMap> {
       await c.addGeoJsonSource('route', emptyCollection);
       await c.addLineLayer('route', 'route-casing', const LineLayerProperties(lineColor: '#ffffff', lineWidth: 9, lineCap: 'round', lineJoin: 'round'));
       await c.addLineLayer('route', 'route-line', const LineLayerProperties(lineColor: '#000000', lineWidth: 4.5, lineCap: 'round', lineJoin: 'round'));
+      await c.addGeoJsonSource('car-line', emptyCollection);
+      await c.addLineLayer('car-line', 'car-line', const LineLayerProperties(lineColor: '#12807f', lineWidth: 5.5, lineCap: 'round', lineJoin: 'round'));
       await c.addGeoJsonSource('me-acc', emptyCollection);
       await c.addFillLayer('me-acc', 'me-acc', const FillLayerProperties(fillColor: '#3b82f6', fillOpacity: 0.14));
       await c.addGeoJsonSource('me', emptyCollection);
@@ -104,13 +125,79 @@ class _RideMapState extends State<RideMap> {
         ),
         enableInteraction: false,
       );
+      await addPinImage(c, 'car-live', await carImage(stale: false));
+      await addPinImage(c, 'car-stale', await carImage(stale: true));
+      await c.addGeoJsonSource('car', emptyCollection);
+      await c.addSymbolLayer(
+        'car',
+        'car',
+        const SymbolLayerProperties(iconImage: ['get', 'icon'], iconRotate: ['get', 'heading'], iconRotationAlignment: 'map', iconAllowOverlap: true, iconIgnorePlacement: true),
+        enableInteraction: false,
+      );
     } catch (_) {}
     if (!mounted) return;
     setState(() => _ready = true);
     await _drawPins();
     await _fit();
     _loadRoute();
+    _drawCarLine();
+    _drawCar();
     if (widget.live) _startLive();
+  }
+
+  Future<void> _drawCarLine() async {
+    final line = widget.carLine;
+    try {
+      await _c?.setGeoJsonSource(
+        'car-line',
+        line != null && line.length > 1
+            ? {
+                'type': 'Feature',
+                'properties': {},
+                'geometry': {'type': 'LineString', 'coordinates': line},
+              }
+            : emptyCollection,
+      );
+    } catch (_) {}
+  }
+
+  /// Glides the car from where it is shown to its new position.
+  void _drawCar() {
+    _glide?.cancel();
+    final car = widget.car;
+    if (car == null) {
+      _carShown = null;
+      _c?.setGeoJsonSource('car', emptyCollection).catchError((Object _) {});
+      return;
+    }
+    final from = _carShown;
+    final moved = from == null ? double.infinity : metres(from.lat, from.lng, car.lat, car.lng);
+    final heading = car.heading ?? from?.heading ?? 0;
+    if (from == null) _fit(); // first time: the car joins the view
+    // a long jump means the signal came back: no glide
+    if (from == null || moved < 1 || moved > 2000) return _putCar(car.lat, car.lng, heading, car.stale);
+    final turn = (heading - from.heading + 540) % 360 - 180; // the short way round
+    const steps = 25;
+    var i = 0;
+    _glide = Timer.periodic(const Duration(milliseconds: 100), (t) {
+      if (!mounted) return t.cancel();
+      i++;
+      final f = i / steps;
+      _putCar(from.lat + (car.lat - from.lat) * f, from.lng + (car.lng - from.lng) * f, from.heading + turn * math.min(1, f * 3), car.stale);
+      if (i >= steps) t.cancel();
+    });
+  }
+
+  void _putCar(double lat, double lng, double heading, bool stale) {
+    _carShown = (lat: lat, lng: lng, heading: heading);
+    _c?.setGeoJsonSource('car', {
+      'type': 'Feature',
+      'properties': {'icon': stale ? 'car-stale' : 'car-live', 'heading': heading},
+      'geometry': {
+        'type': 'Point',
+        'coordinates': [lng, lat],
+      },
+    }).catchError((Object _) {});
   }
 
   Future<void> _drawPins() async {
@@ -147,7 +234,8 @@ class _RideMapState extends State<RideMap> {
   Future<void> _fit() async {
     final c = _c;
     if (c == null || widget.points.isEmpty) return;
-    await fitPoints(c, widget.points, height: widget.height, stats: widget.stats);
+    final car = widget.car;
+    await fitPoints(c, [...widget.points, if (car != null) MapPoint(car.lat, car.lng, 'car')], height: widget.height, stats: widget.stats);
   }
 
   Future<void> _loadRoute() async {

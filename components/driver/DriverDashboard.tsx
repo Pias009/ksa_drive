@@ -10,6 +10,7 @@ import { play } from "@/components/feedback/sound";
 import { PlaceInput, type PlaceValue } from "@/components/PlaceInput";
 import { Spinner } from "@/components/forms";
 import { usePoll } from "@/components/usePoll";
+import { useTimings } from "@/components/useTimings";
 import { Alert, btn, Card, EmptyState } from "@/components/ui";
 import { goOffline, goOnline } from "@/lib/actions/driver";
 import { acceptOffer, driverOnTheWay, respondAssignment } from "@/lib/actions/ride";
@@ -20,7 +21,8 @@ type Feed = { availability: "OFFLINE" | "ONLINE" | "ON_TRIP"; currentArea: strin
 
 export function DriverDashboard({ name, cityId, initialArea, routes, car }: { name: string; cityId: string | null; initialArea: PlaceValue | null; routes: string[]; car: string }) {
   const router = useRouter();
-  const { data, refresh } = usePoll<Feed>("/api/driver/feed", 4000);
+  const { feedPollSec } = useTimings();
+  const { data, refresh } = usePoll<Feed>("/api/driver/feed", feedPollSec * 1000);
   const [area, setArea] = useState<PlaceValue | null>(initialArea);
   const [changing, setChanging] = useState(false);
   const [locating, setLocating] = useState(false);
