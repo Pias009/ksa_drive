@@ -80,3 +80,11 @@ export function inTimeWindow(hhmm: string, start: string, end: string): boolean 
   if (start <= end) return hhmm >= start && hhmm <= end;
   return hhmm >= start || hhmm <= end; // crosses midnight
 }
+
+/** Compass direction from a to b, in degrees clockwise from north. */
+export function bearingDeg(a: LatLng, b: LatLng): number {
+  const dLng = rad(b.lng - a.lng);
+  const y = Math.sin(dLng) * Math.cos(rad(b.lat));
+  const x = Math.cos(rad(a.lat)) * Math.sin(rad(b.lat)) - Math.sin(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.cos(dLng);
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}

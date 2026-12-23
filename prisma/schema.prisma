@@ -163,6 +163,8 @@ model DriverProfile {
   lat             Float?
   lng             Float?
   locAt           DateTime?
+  speed           Float? // km/h
+  heading         Float? // degrees clockwise from north
   acceptAnywhere  Boolean      @default(true)
   earningsTotal   Float        @default(0)
 

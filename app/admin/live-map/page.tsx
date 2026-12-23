@@ -30,6 +30,8 @@ export default async function LiveMap() {
       plate: d.plateNumber,
       onTrip: d.availability === "ON_TRIP",
       pos: d.lat != null && d.lng != null && age < HIDE_AFTER_MS ? { lat: d.lat, lng: d.lng } : null,
+      speed: d.speed,
+      heading: d.heading,
       seconds: Number.isFinite(age) ? Math.round(age / 1000) : null,
       stale: age > STALE_AFTER_MS,
     };
@@ -37,8 +39,8 @@ export default async function LiveMap() {
 
   return (
     <div>
-      <LiveRefresh seconds={10} />
-      <PageTitle title="Live map" sub="Where active chauffeurs are now. Green is free, blue is on a trip, grey hasn't reported for over 2 minutes." />
+      <LiveRefresh seconds={4} />
+      <PageTitle title="Live map" sub="Where active chauffeurs are now. Green is free, blue is on a trip, grey hasn't reported for over 2 minutes. Tap a car to follow it." />
       <DriverMap drivers={drivers} />
     </div>
   );

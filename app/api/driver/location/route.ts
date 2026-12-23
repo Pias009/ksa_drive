@@ -13,10 +13,14 @@ export async function POST(req: Request) {
   if (typeof lat !== "number" || typeof lng !== "number" || !(Math.abs(lat) <= 90) || !(Math.abs(lng) <= 180)) {
     return NextResponse.json({ error: "Invalid position" }, { status: 400 });
   }
+  // optional: older app builds send only the position
+  const num = (v: unknown, max: number) => (typeof v === "number" && v >= 0 && v <= max ? v : null);
+  const speed = num(body.speed, 300);
+  const heading = num(body.heading, 360);
   const now = new Date();
   const { count } = await db.driverProfile.updateMany({
     where: { userId: user.id, availability: { in: ["ONLINE", "ON_TRIP"] } },
-    data: { lat, lng, locAt: now, lastSeenAt: now },
+    data: { lat, lng, speed, heading, locAt: now, lastSeenAt: now },
   });
   return NextResponse.json({ saved: count > 0 });
 }

@@ -12,7 +12,7 @@ class DriverLocation {
   DriverLocation._();
   static final I = DriverLocation._();
 
-  static const _every = Duration(seconds: 20);
+  static const _moving = Duration(seconds: 4), _parked = Duration(seconds: 20);
 
   StreamSubscription<Position>? _sub;
   Timer? _timer;
@@ -38,7 +38,7 @@ class DriverLocation {
         onError: (Object _) => stop(), // permission or GPS switched off; the next sync tries again
       );
       // a parked phone may report no new fix, so repeat the last one
-      _timer = Timer.periodic(const Duration(seconds: 5), (_) => _send());
+      _timer = Timer.periodic(const Duration(seconds: 2), (_) => _send());
     } on LocationError catch (_) {
       // blocked or GPS off: the next sync tries again
     } finally {
@@ -58,10 +58,13 @@ class DriverLocation {
 
   Future<void> _send() async {
     final p = _latest;
-    if (p == null || DateTime.now().difference(_sentAt) < _every) return;
+    if (p == null) return;
+    // no new reading for a while means the car is standing still
+    final speed = DateTime.now().difference(p.timestamp).inSeconds > 10 || p.speed < 0 ? 0.0 : p.speed * 3.6;
+    if (DateTime.now().difference(_sentAt) < (speed > 4 ? _moving : _parked)) return;
     _sentAt = DateTime.now();
     try {
-      final d = await Api.I.post('/api/driver/location', {'lat': p.latitude, 'lng': p.longitude});
+      final d = await Api.I.post('/api/driver/location', {'lat': p.latitude, 'lng': p.longitude, 'speed': speed, if (speed > 4) 'heading': p.heading});
       if (d['saved'] == false) stop(); // gone offline (e.g. set offline by the team)
     } on ApiException catch (e) {
       if (e.status == 401) stop();
@@ -71,7 +74,7 @@ class DriverLocation {
   LocationSettings _backgroundSettings() => switch (defaultTargetPlatform) {
         TargetPlatform.android => AndroidSettings(
             accuracy: LocationAccuracy.high,
-            intervalDuration: const Duration(seconds: 10),
+            intervalDuration: const Duration(seconds: 3),
             foregroundNotificationConfig: const ForegroundNotificationConfig(
               notificationTitle: "You're active on goti",
               notificationText: 'Your location is shared with the goti team.',
