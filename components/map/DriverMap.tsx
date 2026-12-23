@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { carFeatures } from "@/components/map/car3d";
+import { createCarLayer } from "@/components/map/car-layer";
 import { maplibregl } from "@/components/map/maplibre";
 import { along, roadPath, type Pt } from "@/components/map/road-path";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -25,7 +25,7 @@ const RIYADH: [number, number] = [46.6753, 24.7136];
 /** how long a car takes to glide to its new position: about the time between two reports */
 const GLIDE_MS = 4000;
 /** on-screen length of a car, in pixels */
-const CAR_PX = 44;
+const CAR_PX = 86;
 
 const color = (d: MapDriver) => (d.stale ? "#a8a29e" : d.onTrip ? "#0284c7" : "#059669");
 const ago = (s: number | null) => (s == null ? "no location yet" : s < 60 ? `${s}s ago` : `${Math.round(s / 60)} min ago`);
@@ -47,7 +47,7 @@ export function DriverMap({ drivers }: { drivers: MapDriver[] }) {
 
   useEffect(() => {
     if (!el.current) return;
-    const m = new maplibregl.Map({ container: el.current, style: STYLE, center: RIYADH, zoom: 10, pitch: 55, maxPitch: 70, attributionControl: false });
+    const m = new maplibregl.Map({ container: el.current, style: STYLE, center: RIYADH, zoom: 10, pitch: 55, maxPitch: 70, attributionControl: false, canvasContextAttributes: { antialias: true } });
     m.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-left");
     m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
     const ro = new ResizeObserver(() => m.resize());
@@ -55,12 +55,9 @@ export function DriverMap({ drivers }: { drivers: MapDriver[] }) {
     const shown = cars.current;
 
     const render = () => {
-      const src = m.getSource("cars") as maplibregl.GeoJSONSource | undefined;
-      if (!src) return;
       const t = performance.now();
       let moving = false;
-      const features: GeoJSON.Feature[] = [];
-      for (const [id, c] of shown) {
+      for (const c of shown.values()) {
         if (!c.path.length) continue; // still finding the road
         const k = Math.min(1, (t - c.start) / GLIDE_MS);
         if (k < 1) moving = true;
@@ -68,11 +65,9 @@ export function DriverMap({ drivers }: { drivers: MapDriver[] }) {
         c.now = at.pos;
         // point along the road, turning the short way round
         if (at.heading != null) c.heading += (((at.heading - c.heading + 540) % 360) - 180) * (k < 1 ? 0.25 : 1);
-        const metresPerPx = (78271.517 * Math.cos((c.now.lat * Math.PI) / 180)) / 2 ** m.getZoom();
-        features.push(...carFeatures(id, c.now, c.heading, color(c.d), Math.max(1, (CAR_PX * metresPerPx) / 4.6)));
         c.label.setLngLat([c.now.lng, c.now.lat]).addTo(m);
       }
-      src.setData({ type: "FeatureCollection", features });
+      m.triggerRepaint();
       const f = shown.get(follow.current);
       if (f && moving) m.setCenter([f.now.lng, f.now.lat]);
       cancelAnimationFrame(frame.current);
@@ -81,21 +76,24 @@ export function DriverMap({ drivers }: { drivers: MapDriver[] }) {
     draw.current = render;
 
     m.on("load", () => {
-      m.addSource("cars", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-      m.addLayer({
-        id: "cars",
-        type: "fill-extrusion",
-        source: "cars",
-        paint: { "fill-extrusion-color": ["get", "color"], "fill-extrusion-base": ["get", "base"], "fill-extrusion-height": ["get", "top"] },
-      });
+      m.addLayer(
+        createCarLayer(
+          () => [...shown].filter(([, c]) => c.path.length).map(([id, c]) => ({ id, ...c.now, heading: c.heading, color: color(c.d) })),
+          CAR_PX,
+        ),
+      );
       setReady(true);
     });
-    m.on("zoom", render);
-    m.on("click", "cars", (e) => {
-      const id = e.features?.[0]?.properties?.id as string | undefined;
-      if (!id) return;
+    const pick = (id: string) => {
       follow.current = id;
       setSelected(id);
+    };
+    // 3D layers have no click events of their own: take the car nearest to the tap
+    m.on("click", (e) => {
+      for (const [id, c] of shown) {
+        const p = m.project([c.now.lng, c.now.lat]);
+        if (Math.hypot(p.x - e.point.x, p.y - e.point.y) < CAR_PX / 2) return pick(id);
+      }
     });
     // dragging the map means the admin wants to look elsewhere
     m.on("dragstart", () => {
@@ -131,7 +129,7 @@ export function DriverMap({ drivers }: { drivers: MapDriver[] }) {
       if (!c) {
         const tag = document.createElement("div");
         tag.className = "pointer-events-none rounded-full bg-stone-900/90 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-white shadow";
-        const label = new maplibregl.Marker({ element: tag, anchor: "bottom", offset: [0, -28] });
+        const label = new maplibregl.Marker({ element: tag, anchor: "bottom", offset: [0, -46] });
         c = { d, gps: pos, path: [], now: pos, heading: d.heading ?? 0, start: 0, seq: 0, label };
         shown.set(d.id, c);
       }
