@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:geolocator/geolocator.dart';
 
+import 'gps.dart';
+
 /// One-time device location (website: lib/current-location.ts). Read only when the person taps a button, or once
 /// when a booking screen opens if they already allowed location. Nothing here is tracked in the background
 /// (an online chauffeur's live position is separate: core/driver_location.dart).
@@ -59,8 +61,6 @@ Future<void> ensureLocation() async {
   }
 }
 
-LocationSettings _settings() => const LocationSettings(accuracy: LocationAccuracy.best, distanceFilter: 0);
-
 /// Reads the device location as exactly as the phone can, in at most [maxWait].
 /// [onFix] gets each better reading while waiting (e.g. to move the map right away and refine it).
 Future<Spot> getCurrentSpot({Duration maxWait = const Duration(seconds: 12), void Function(Spot)? onFix}) async {
@@ -94,7 +94,7 @@ Future<Spot> getCurrentSpot({Duration maxWait = const Duration(seconds: 12), voi
     return b.accuracy <= goodM || (t >= 4000 && b.accuracy <= 60) || (t >= 8000 && b.accuracy <= 150);
   }
 
-  sub = Geolocator.getPositionStream(locationSettings: _settings()).listen(
+  sub = Gps.I.watch().listen(
     (p) {
       // never trust a cached fix from earlier
       if (DateTime.now().difference(p.timestamp).inSeconds > 15) return;
@@ -126,7 +126,7 @@ Future<Spot> getCurrentSpot({Duration maxWait = const Duration(seconds: 12), voi
 
 /// Watches the position while a screen needs it (the chauffeur heading to the pickup, to unlock "Arrived").
 /// Used on screen only.
-Stream<Position> watchPosition() => Geolocator.getPositionStream(locationSettings: _settings());
+Stream<Position> watchPosition() => Gps.I.watch();
 
 /// Distance in km between two points (haversine), as on the website (lib/geo.ts).
 double haversineKm(double lat1, double lng1, double lat2, double lng2) {

@@ -14,6 +14,7 @@ import '../../ui/feedback.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../../widgets/driver_parts.dart';
+import '../../widgets/gps_warning.dart';
 import '../../widgets/ride_map.dart';
 import '../../widgets/ride_parts.dart';
 import '../passenger/ride.dart' show RidePolling;
@@ -116,7 +117,7 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
     Widget page(List<Widget> children) => RefreshIndicator(
           color: C.brand600,
           onRefresh: loadRide,
-          child: ListView(padding: const EdgeInsets.fromLTRB(16, 20, 16, 32), children: children),
+          child: ListView(padding: const EdgeInsets.fromLTRB(16, 20, 16, 32), children: [const GpsWarning(), ...children]),
         );
 
     if (!r.b('assigned')) {

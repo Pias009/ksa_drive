@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'config.dart';
@@ -27,7 +27,20 @@ class Api {
 
   static const _cookie = 'otg_session';
   static const _timeout = Duration(seconds: 25);
-  final http.Client _client = http.Client();
+  http.Client _client = http.Client();
+
+  @visibleForTesting
+  set client(http.Client c) => _client = c;
+
+  /// Where the API answers now. Starts as [apiBase] and follows the site if it moves between goti.site and
+  /// www.goti.site (see [_moved]), so that never needs an app update.
+  String _base = apiBase;
+
+  @visibleForTesting
+  String get base => _base;
+
+  @visibleForTesting
+  set base(String b) => _base = b;
 
   /// Current session token (null = logged out).
   String? token;
@@ -50,12 +63,12 @@ class Api {
     query?.forEach((k, v) {
       if (v != null && v.isNotEmpty) q[k] = v;
     });
-    final u = Uri.parse('$apiBase$path');
+    final u = Uri.parse('$_base$path');
     return q.isEmpty ? u : u.replace(queryParameters: {...u.queryParameters, ...q});
   }
 
   /// Absolute URL for a path the server returned (photos, receipts).
-  String absolute(String pathOrUrl) => pathOrUrl.startsWith('http') ? pathOrUrl : '$apiBase$pathOrUrl';
+  String absolute(String pathOrUrl) => pathOrUrl.startsWith('http') ? pathOrUrl : '$_base$pathOrUrl';
 
   /// Headers for images served by the API (driver photos are private files).
   Map<String, String> get imageHeaders => {if (token != null) 'cookie': '$_cookie=$token'};
@@ -111,6 +124,8 @@ class Api {
     http.Response r;
     try {
       r = await run().timeout(_timeout);
+      // dart:io follows a redirect for GET but not for POST: send the request again to the new address
+      if (_moved(r)) r = await run().timeout(_timeout);
     } on TimeoutException {
       throw ApiException('The server took too long to answer. Try again.');
     } on SocketException {
@@ -141,6 +156,19 @@ class Api {
       throw ApiException(data['error']?.toString() ?? 'Something went wrong.', r.statusCode);
     }
     return data;
+  }
+
+  /// True when the answer says the API is at the same site with or without "www." (then [_base] is that address).
+  /// Any other address is ignored: the session token must not leave the goti site.
+  bool _moved(http.Response r) {
+    if (r.statusCode != 307 && r.statusCode != 308) return false;
+    final to = Uri.tryParse(r.headers['location'] ?? '');
+    final from = Uri.parse(_base);
+    if (to == null || to.scheme != 'https' || to.port != 443) return false;
+    String bare(String host) => host.startsWith('www.') ? host.substring(4) : host;
+    if (bare(to.host) != bare(from.host) || to.origin == from.origin) return false;
+    _base = to.origin;
+    return true;
   }
 
   /// The server may also send the session as a cookie (login, renewal); keep it.

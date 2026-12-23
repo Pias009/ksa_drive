@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 
 import 'api.dart';
+import 'gps.dart';
+import 'live.dart';
 import 'location.dart';
 
 /// Sends the chauffeur's position and speed to the goti team (admin live map) and the passenger of their current
@@ -30,7 +32,14 @@ class DriverLocation {
   _SpeedFilter _filter = _SpeedFilter();
   double _speed = 0, _sentSpeed = 0;
   List<int> _pings = [];
-  bool _starting = false, _wanted = false, _sending = false;
+  bool _starting = false, _wanted = false, _asked = false, _sending = false;
+
+  /// Why the position isn't being shared (GPS_OFF, BLOCKED, NO_SIGNAL), or null when all is well. Screens show it.
+  final ValueNotifier<String?> problem = ValueNotifier(null);
+
+  /// While something is wrong: tries again every few seconds, as long as the app is on screen (Android doesn't let
+  /// an app start location from the background).
+  Timer? _retry;
 
   /// The phone has given a speed at least once (geolocator gives 0 when it doesn't know).
   bool _knowsSpeed = false;
@@ -43,25 +52,31 @@ class DriverLocation {
     if (_sub != null || _starting) return;
     _starting = true;
     try {
+      // the phone's permission question comes up once; after that the warning on screen has a button for it
+      if (_asked && !await locationAllowed()) throw LocationError('blocked');
+      _asked = true;
       await ensureLocation();
       if (!_wanted) return;
-      _sub = Geolocator.getPositionStream(locationSettings: _backgroundSettings()).listen(
+      problem.value = null;
+      Gps.I.background(_backgroundSettings());
+      _sub = Gps.I.watch().listen(
         (p) {
           _latest = p;
+          problem.value = null;
           if (p.speed > 0) _knowsSpeed = true;
           _speed = _filter.add(math.max(0, p.speed) * 3.6, p.timestamp);
           _send();
         },
-        // permission or GPS switched off; the next sync tries again
+        // permission or GPS switched off
         onError: (Object _) {
-          stop();
-          _reportProblem();
+          _halt();
+          _failed();
         },
       );
       // a parked phone may report no new fix, so repeat the last one
       _timer = Timer.periodic(const Duration(seconds: 1), (_) => _send());
     } on LocationError catch (_) {
-      await _reportProblem(); // blocked or GPS off: the next sync tries again
+      await _failed();
     } finally {
       _starting = false;
     }
@@ -69,6 +84,14 @@ class DriverLocation {
 
   void stop() {
     _wanted = false;
+    _retry?.cancel();
+    _retry = null;
+    problem.value = null;
+    _halt();
+  }
+
+  void _halt() {
+    Gps.I.background(null);
     _sub?.cancel();
     _sub = null;
     _timer?.cancel();
@@ -121,18 +144,40 @@ class DriverLocation {
   /// Typical network round trip over the last few reports.
   int? get _ping => _pings.isEmpty ? null : ([..._pings]..sort())[(_pings.length - 1) ~/ 2];
 
-  /// Tells the dev panel why there is no position, at most once per [_every] (sync retries every few seconds).
-  Future<void> _reportProblem() async {
-    if (DateTime.now().difference(_problemAt) < _every) return;
-    _problemAt = DateTime.now();
+  /// Shows why there is no position, keeps trying, and tells the dev panel (at most once per [_every]).
+  Future<void> _failed() async {
+    if (!_wanted) return;
+    _retry ??= Timer.periodic(const Duration(seconds: 3), (_) {
+      if (_sub != null) {
+        _retry?.cancel();
+        _retry = null;
+      } else if (Live.I.visible.value) {
+        _start();
+      }
+    });
     try {
-      final problem = !await Geolocator.isLocationServiceEnabled()
+      final why = !await Geolocator.isLocationServiceEnabled()
           ? 'GPS_OFF'
           : await locationAllowed()
               ? 'NO_SIGNAL'
               : 'BLOCKED';
-      _setEvery(await Api.I.post('/api/driver/location', {'problem': problem, 'src': 'app'}));
+      if (!_wanted || _sub != null) return;
+      problem.value = why;
+      if (DateTime.now().difference(_problemAt) < _every) return;
+      _problemAt = DateTime.now();
+      _setEvery(await Api.I.post('/api/driver/location', {'problem': why, 'src': 'app'}));
     } catch (_) {/* no network: the next try reports it */}
+  }
+
+  /// The button on the warning: the phone's question if it can still be asked, else the right settings page.
+  Future<void> fix() async {
+    if (!await Geolocator.isLocationServiceEnabled()) {
+      await Geolocator.openLocationSettings();
+    } else if (!await locationAllowed()) {
+      final p = await Geolocator.requestPermission();
+      if (p == LocationPermission.deniedForever) await Geolocator.openAppSettings();
+    }
+    if (_wanted) await _start();
   }
 
   void _setEvery(dynamic answer) {

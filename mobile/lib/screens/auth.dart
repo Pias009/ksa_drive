@@ -49,7 +49,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         const Positioned(left: 0, right: 0, bottom: 0, child: Skyline()),
         SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 200),
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 const Logo(),
@@ -140,20 +140,16 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   onTap: () => context.push('/login?as=chauffeur'),
                 ),
               ),
+              const SizedBox(height: 24),
+              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                for (final (label, path) in const [('About', '/about'), ('Terms', '/terms'), ('Privacy', '/privacy'), ('Support', '/support')])
+                  GestureDetector(
+                    onTap: () => openWeb(path),
+                    child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6), child: Text(label, style: TextStyle(fontSize: 12, color: C.brand700.withValues(alpha: 0.8)))),
+                  ),
+              ]),
             ]),
           ),
-        ),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 8 + MediaQuery.paddingOf(context).bottom,
-          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            for (final (label, path) in const [('About', '/about'), ('Terms', '/terms'), ('Privacy', '/privacy'), ('Support', '/support')])
-              GestureDetector(
-                onTap: () => openWeb(path),
-                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6), child: Text(label, style: TextStyle(fontSize: 12, color: C.brand700.withValues(alpha: 0.8)))),
-              ),
-          ]),
         ),
       ]),
     );

@@ -14,6 +14,7 @@ import '../../ui/feedback.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../../widgets/driver_parts.dart';
+import '../../widgets/gps_warning.dart';
 import '../../widgets/loaded.dart';
 import '../../widgets/place_input.dart';
 
@@ -190,6 +191,7 @@ class _DriverDashboardState extends State<DriverDashboard> {
     final offers = _offers;
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const GpsWarning(),
       for (final r in d?.l('active') ?? <Json>[])
         Padding(
           padding: const EdgeInsets.only(bottom: 20),
