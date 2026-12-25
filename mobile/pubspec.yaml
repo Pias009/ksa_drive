@@ -46,15 +46,16 @@ dependencies:
   path_provider: ^2.1.6
   open_filex: ^5.0.0
   audioplayers: ^6.8.1
-  google_fonts: ^8.2.1
   package_info_plus: ^10.2.2
   flutter_svg: ^2.6.0
   webview_flutter: ^4.14.1
   webview_flutter_android: ^4.14.1
 
 dev_dependencies:
+  webview_flutter_platform_interface: any
   flutter_test:
     sdk: flutter
+  maplibre_gl_platform_interface: any # the fake map in test/support.dart
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is
@@ -77,6 +78,19 @@ flutter:
   assets:
     - assets/svg/
     - assets/sounds/
+
+  # Outfit (SIL Open Font License, assets/fonts/OFL.txt), shipped with the app so it also works offline.
+  fonts:
+    - family: Outfit
+      fonts:
+        - asset: assets/fonts/Outfit-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Outfit-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Outfit-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Outfit-Bold.ttf
+          weight: 700
 
   # To add assets to your application, add an assets section, like this:
   # assets:

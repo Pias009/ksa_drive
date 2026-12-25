@@ -21,17 +21,17 @@ class AuthShell extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: C.cream,
-      body: Stack(children: [
+      body: Stack(fit: StackFit.expand, children: [
         const Positioned.fill(child: AuthBackdrop()),
         SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 140),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 96),
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 448),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Row(children: [
-                    GestureDetector(onTap: onLogo, child: const Logo()),
+                    Semantics(button: onLogo != null, label: 'goti, back to the start', excludeSemantics: true, child: GestureDetector(onTap: onLogo, behavior: HitTestBehavior.opaque, child: const SizedBox(height: 48, child: Align(alignment: Alignment.centerLeft, widthFactor: 1, child: Logo())))),
                     const Spacer(),
                     ?step,
                   ]),
@@ -359,18 +359,19 @@ class FloatSelect<T> extends StatelessWidget {
           );
           if (picked != null) onChanged(picked);
         },
-        child: SizedBox(
-          height: 56,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.symmetric(vertical: 6),
           child: Row(children: [
             SizedBox(width: icon != null ? 44 : 16, child: icon != null ? Icon(_icon(icon!), size: 19, color: C.muted) : null),
             Expanded(
               child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: C.muted)),
+                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: C.muted)),
                 const SizedBox(height: 2),
                 Text(current ?? hint, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, color: current == null ? C.muted : C.ink)),
               ]),
             ),
-            const Padding(padding: EdgeInsets.only(right: 14), child: Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: C.muted)),
+            const Padding(padding: EdgeInsets.only(right: 14), child: Icon(Icons.keyboard_arrow_down_rounded, size: 22, color: C.muted)),
           ]),
         ),
       ),
@@ -414,6 +415,7 @@ class _PasswordFieldState extends State<PasswordField> {
           autofillHints: [widget.autofill],
           onChanged: (v) => setState(() => _score = passwordStrength(v)),
           trailing: IconButton(
+            tooltip: _show ? 'Hide password' : 'Show password',
             onPressed: () => setState(() => _show = !_show),
             icon: Icon(_show ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 19, color: C.muted),
           ),

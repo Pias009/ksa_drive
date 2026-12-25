@@ -11,6 +11,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../../widgets/app_shell.dart';
 import '../../widgets/loaded.dart';
+import '../../widgets/map_sheet.dart';
 import '../../widgets/pin_picker.dart';
 import '../../widgets/place_input.dart';
 import '../../widgets/ride_map.dart';
@@ -30,7 +31,7 @@ class PassengerHomeScreen extends StatelessWidget {
         builder: (context, d, reload) {
           final toRate = d.mOrNull('toRate');
           if (toRate != null && toRate.mOrNull('driver') != null) {
-            return PageBody(padding: const EdgeInsets.fromLTRB(16, 36, 16, 32), children: [RateGate(ride: toRate, onDone: reload)]);
+            return PageBody(children: [RateGate(ride: toRate, onDone: reload)]);
           }
           return _RiderHome(d: d);
         },
@@ -71,177 +72,145 @@ class _RiderHome extends StatelessWidget {
     final active = d.mOrNull('active');
     final busy = active != null;
     final hourly = d.m('hourly');
-    final recent = d.l('recent');
-    final h = MediaQuery.sizeOf(context).height;
-    final mapH = (h * 0.6).clamp(320.0, 640.0);
-    return ListView(padding: EdgeInsets.zero, physics: const AlwaysScrollableScrollPhysics(), children: [
-      SizedBox(
-        height: mapH,
-        child: Stack(children: [
-          Positioned.fill(child: RideMap(points: const [], height: mapH, radius: 0)),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: 176,
-            child: IgnorePointer(
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [Colors.white, Colors.white.withValues(alpha: 0.75), Colors.white.withValues(alpha: 0)]),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            left: 16,
-            right: 16,
-            bottom: 16,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('${_greeting()},', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Colors.black.withValues(alpha: 0.6))),
-              Text(d.s('firstName') ?? firstName(Session.I.user?.s('name')), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: Colors.black)),
-              const SizedBox(height: 12),
-              if (busy)
-                Container(
-                  height: 56,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  decoration: BoxDecoration(color: C.stone200.withValues(alpha: 0.9), borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.black.withValues(alpha: 0.1))),
-                  child: Row(children: [
-                    Icon(Icons.location_on_outlined, size: 20, color: Colors.black.withValues(alpha: 0.6)),
-                    const SizedBox(width: 12),
-                    Expanded(child: Text('Finish your current ride to book another', style: TextStyle(fontSize: 15, color: Colors.black.withValues(alpha: 0.6)))),
-                  ]),
-                )
-              else ...[
-                Material(
-                  color: Colors.black,
-                  borderRadius: BorderRadius.circular(16),
-                  elevation: 10,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: () => context.push('/ride/book'),
-                    child: SizedBox(
-                      height: 56,
-                      child: Row(children: [
-                        const SizedBox(width: 16),
-                        Container(width: 32, height: 32, decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle), child: const Icon(Icons.location_on_outlined, size: 16, color: Colors.black)),
-                        const SizedBox(width: 12),
-                        const Expanded(child: Text('Where to?', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: Colors.white))),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                          decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(99)),
-                          child: Row(children: [
-                            Icon(Icons.schedule_rounded, size: 14, color: Colors.white.withValues(alpha: 0.8)),
-                            const SizedBox(width: 4),
-                            Text('Schedule', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: Colors.white.withValues(alpha: 0.8))),
-                          ]),
-                        ),
-                        const SizedBox(width: 16),
-                      ]),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Material(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  elevation: 6,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: () => _dropPin(context),
-                    child: Container(
-                      height: 48,
-                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.black.withValues(alpha: 0.1))),
-                      child: Row(children: [
-                        const SizedBox(width: 16),
-                        Container(width: 32, height: 32, decoration: const BoxDecoration(color: C.brand500, shape: BoxShape.circle), child: const Icon(Icons.location_on_outlined, size: 16, color: Colors.white)),
-                        const SizedBox(width: 12),
-                        const Expanded(child: Text('Drop a pin for pickup', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Colors.black))),
-                        Icon(Icons.chevron_right_rounded, size: 18, color: Colors.black.withValues(alpha: 0.4)),
-                        const SizedBox(width: 12),
-                      ]),
-                    ),
-                  ),
-                ),
-              ],
-            ]),
-          ),
-        ]),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (active != null) ...[
-            Material(
-              color: C.brand500,
-              borderRadius: BorderRadius.circular(16),
-              elevation: 6,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: () => context.push('/ride/${active.s('id')}'),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                  child: Row(children: [
-                    const _Ping(),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('${active.s('from')} → ${active.s('to')}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white)),
-                        Text('${active.s('label')} · ${fmtDateTime(active.s('scheduledAt'))}', style: TextStyle(fontSize: 12, color: Colors.white.withValues(alpha: 0.8))),
-                      ]),
-                    ),
-                    const Text('View', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white)),
-                    const Icon(Icons.chevron_right_rounded, size: 18, color: Colors.white),
-                  ]),
-                ),
-              ),
-            ),
-            const SizedBox(height: 28),
-          ],
-          const Text('Ride options', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+    final recent = d.l('recent').take(5).toList();
+    final mapH = (MediaQuery.sizeOf(context).height * 0.3).clamp(180.0, 340.0);
+    return MapSheet(
+      mapHeight: mapH,
+      map: (height, cover) => RideMap(points: const [], height: height, cover: cover, radius: 0, expandable: false),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('${_greeting()},', style: const TextStyle(fontSize: 14, color: C.muted)),
+        const SizedBox(height: 2),
+        Text(d.s('firstName') ?? firstName(Session.I.user?.s('name')), style: const TextStyle(fontSize: 24, height: 1.2, fontWeight: FontWeight.w600, letterSpacing: -0.4, color: Colors.black)),
+        const SizedBox(height: 16),
+        if (active != null) ...[
+          _ActiveRide(ride: active),
           const SizedBox(height: 12),
-          IntrinsicHeight(
-            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Expanded(child: _ServiceTile(href: '/ride/book/district', icon: Icons.directions_car_outlined, title: 'Riyadh', sub: '${leadLabel(d.n('riyadhMinLeadMin').toInt())}+ ahead', disabled: busy)),
-              if (hourly.b('enabled')) ...[
-                const SizedBox(width: 10),
-                Expanded(child: _ServiceTile(href: '/ride/book/hourly', icon: Icons.schedule_rounded, title: 'Hourly', sub: '${leadLabel(hourly.n('leadMin').toInt())}+ ahead', disabled: busy)),
-              ],
-              const SizedBox(width: 10),
-              Expanded(child: _ServiceTile(href: '/ride/book', icon: Icons.route_outlined, title: 'City to city', sub: '${leadLabel(d.n('intercityMinLeadMin').toInt())}+ ahead', disabled: busy)),
-            ]),
-          ),
-          if (recent.isNotEmpty && !busy) ...[
-            const SizedBox(height: 28),
-            const Text('Go again', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 4),
-            for (final p in recent.take(5)) ...[
-              InkWell(
-                onTap: () => context.push('/ride/book?to=${Uri.encodeComponent(p.s('id') ?? '')}'),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 56),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Row(children: [
-                      Container(width: 40, height: 40, decoration: const BoxDecoration(color: C.stone100, shape: BoxShape.circle), child: Icon(Icons.history_rounded, size: 18, color: Colors.black.withValues(alpha: 0.7))),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(p.s('nameEn') ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
-                          if ((p.s('cityName') ?? '').isNotEmpty) Text(p.s('cityName')!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Colors.black.withValues(alpha: 0.45))),
-                        ]),
-                      ),
-                      Icon(Icons.chevron_right_rounded, size: 18, color: Colors.black.withValues(alpha: 0.3)),
+          const Row(children: [
+            Icon(Icons.info_outline_rounded, size: 18, color: C.muted),
+            SizedBox(width: 8),
+            Expanded(child: Text('Finish your current ride to book another.', style: TextStyle(fontSize: 14, color: C.muted))),
+          ]),
+        ] else ...[
+          Material(
+            color: Colors.black,
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => context.push('/ride/book'),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 60),
+                child: Row(children: [
+                  const SizedBox(width: 14),
+                  const IconDisc(Icons.search_rounded, size: 36, color: Colors.black, background: Colors.white),
+                  const SizedBox(width: 12),
+                  const Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text('Where to?', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: Colors.white)))),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(99)),
+                    child: const Row(children: [
+                      Icon(Icons.schedule_rounded, size: 16, color: Colors.white),
+                      SizedBox(width: 6),
+                      Text('Schedule', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: Colors.white)),
                     ]),
                   ),
-                ),
+                  const SizedBox(width: 14),
+                ]),
               ),
-              if (p != recent.take(5).last) Divider(height: 1, color: Colors.black.withValues(alpha: 0.06)),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Material(
+            color: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: C.line)),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => _dropPin(context),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 60),
+                child: const Row(children: [
+                  SizedBox(width: 14),
+                  IconDisc(Icons.location_on_outlined, size: 36),
+                  SizedBox(width: 12),
+                  Expanded(child: Text('Drop a pin for pickup', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: Colors.black))),
+                  Icon(Icons.chevron_right_rounded, size: 20, color: C.muted),
+                  SizedBox(width: 14),
+                ]),
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: 28),
+        const SectionTitle('Ride options'),
+        IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Expanded(child: _ServiceTile(href: '/ride/book/district', icon: Icons.directions_car_outlined, title: 'Riyadh', sub: '${leadLabel(d.n('riyadhMinLeadMin').toInt())} ahead', disabled: busy)),
+            if (hourly.b('enabled')) ...[
+              const SizedBox(width: 12),
+              Expanded(child: _ServiceTile(href: '/ride/book/hourly', icon: Icons.schedule_rounded, title: 'Hourly', sub: '${leadLabel(hourly.n('leadMin').toInt())} ahead', disabled: busy)),
             ],
+            const SizedBox(width: 12),
+            Expanded(child: _ServiceTile(href: '/ride/book', icon: Icons.route_outlined, title: 'City to city', sub: '${leadLabel(d.n('intercityMinLeadMin').toInt())} ahead', disabled: busy)),
+          ]),
+        ),
+        if (recent.isNotEmpty && !busy) ...[
+          const SizedBox(height: 28),
+          const SectionTitle('Go again', gap: 4),
+          for (final (i, p) in recent.indexed) ...[
+            if (i > 0) const Divider(height: 1, indent: 56, color: C.line),
+            InkWell(
+              onTap: () => context.push('/ride/book?to=${Uri.encodeComponent(p.s('id') ?? '')}'),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Row(children: [
+                  const IconDisc(Icons.history_rounded, color: C.ink, background: C.stone100),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(p.s('nameEn') ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+                      if ((p.s('cityName') ?? '').isNotEmpty) Text(p.s('cityName')!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: C.muted)),
+                    ]),
+                  ),
+                  const Icon(Icons.chevron_right_rounded, size: 20, color: C.muted),
+                ]),
+              ),
+            ),
           ],
-        ]),
-      ),
-    ]);
+        ],
+      ]),
+    );
   }
+}
+
+/// The ride going on now: opens it.
+class _ActiveRide extends StatelessWidget {
+  const _ActiveRide({required this.ride});
+  final Json ride;
+  @override
+  Widget build(BuildContext context) => Material(
+        color: C.brand600,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => context.push('/ride/${ride.s('id')}'),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(children: [
+              const _Ping(),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  RouteText(ride.s('from') ?? '', ride.s('to') ?? '', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Colors.white)),
+                  const SizedBox(height: 2),
+                  Text('${ride.s('label')} · ${fmtDateTime(ride.s('scheduledAt'))}', style: TextStyle(fontSize: 13, color: Colors.white.withValues(alpha: 0.85))),
+                ]),
+              ),
+              const SizedBox(width: 12),
+              const Icon(Icons.chevron_right_rounded, size: 24, color: Colors.white),
+            ]),
+          ),
+        ),
+      );
 }
 
 class _Ping extends StatefulWidget {
@@ -283,13 +252,13 @@ class _ServiceTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final body = Padding(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Container(width: 48, height: 48, decoration: BoxDecoration(color: C.stone200, borderRadius: BorderRadius.circular(12)), child: Icon(icon, size: 26, color: Colors.black)),
+        Container(width: 44, height: 44, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)), child: Icon(icon, size: 24, color: Colors.black)),
         const SizedBox(height: 12),
-        Text(title, style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.black, fontSize: 15)),
+        FittedBox(fit: BoxFit.scaleDown, child: Text(title, maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.black, fontSize: 15))),
         const SizedBox(height: 2),
-        Text(sub, style: TextStyle(fontSize: 12, height: 1.3, color: Colors.black.withValues(alpha: 0.5))),
+        Text(sub, style: const TextStyle(fontSize: 12, height: 1.3, color: C.muted)),
       ]),
     );
     return Opacity(
@@ -352,7 +321,7 @@ class _RateGateState extends State<RateGate> {
           color: C.brand700,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('BEFORE YOUR NEXT BOOKING', style: TextStyle(fontSize: 12, letterSpacing: 1, color: Colors.white.withValues(alpha: 0.7))),
+            Text('Before your next booking', style: TextStyle(fontSize: 13, color: Colors.white.withValues(alpha: 0.85))),
             const Text('Please rate your last ride', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: Colors.white)),
           ]),
         ),
@@ -365,14 +334,17 @@ class _RateGateState extends State<RateGate> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(dr.s('name') ?? '', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-                  Text(r.s('route') ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, color: C.muted)),
+                  if ((r.s('route') ?? '').contains(' → '))
+                    RouteText(r.s('route')!.split(' → ').first, r.s('route')!.split(' → ').last, style: const TextStyle(fontSize: 14, color: C.muted))
+                  else
+                    Text(r.s('route') ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, color: C.muted)),
                   Text('${fmtDateTime(r.s('when'))} · ${sar(r.nOrNull('fare'))}', style: const TextStyle(fontSize: 12, color: C.muted)),
                 ]),
               ),
             ]),
             const SizedBox(height: 16),
             Center(child: StarPicker(value: _stars, onChanged: (n) => setState(() => _stars = n))),
-            SizedBox(height: 22, child: Center(child: Text(_labels[_stars], style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: C.brand700)))),
+            Text(_stars == 0 ? 'Tap a star to rate' : _labels[_stars], textAlign: TextAlign.center, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: _stars == 0 ? C.muted : C.brand700)),
             const SizedBox(height: 12),
             TextField(controller: _comment, minLines: 3, maxLines: 5, maxLength: 300, decoration: inputDeco(hint: 'Tell us about the chauffeur and the car (optional)').copyWith(counterText: '')),
             const SizedBox(height: 12),
@@ -395,7 +367,10 @@ class PassengerHistoryScreen extends StatelessWidget {
         path: '/api/v1/passenger/history',
         builder: (context, d, _) => PageBody(children: [
           const PageTitle('My trips', sub: 'Open a trip to see details, rate your chauffeur or book it again.'),
-          RideTable(rides: d.l('rides'), hrefBase: '/ride', otherLabel: 'Chauffeur'),
+          if (d.l('rides').isEmpty)
+            EmptyState(icon: Icons.receipt_long_outlined, title: 'No trips yet', body: 'Your booked and finished trips are listed here.', action: Btn('Book a ride', onPressed: () => context.push('/ride/book/district')))
+          else
+            RideTable(rides: d.l('rides'), hrefBase: '/ride', otherLabel: 'Chauffeur'),
         ]),
       );
 }
@@ -456,10 +431,10 @@ class _SavedPlacesState extends State<_SavedPlaces> {
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
               decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: C.line)),
               child: Row(children: [
-                Icon(s.s('label') == 'Home' ? Icons.home_outlined : (s.s('label') == 'Work' ? Icons.work_outline_rounded : Icons.star_border_rounded), size: 20, color: C.brand700),
+                IconDisc(s.s('label') == 'Home' ? Icons.home_outlined : (s.s('label') == 'Work' ? Icons.work_outline_rounded : Icons.star_border_rounded)),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -467,9 +442,10 @@ class _SavedPlacesState extends State<_SavedPlaces> {
                     Text('${s.s('name')} · ${s.s('city')}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, color: C.muted)),
                   ]),
                 ),
-                TextButton(
+                IconButton(
                   onPressed: _pending ? null : () => _run(() => Api.I.act('removeSavedPlace', args: [s.s('id')])),
-                  child: const Text('Remove', style: TextStyle(fontSize: 14, color: C.rose600)),
+                  tooltip: 'Remove ${s.s('label') ?? 'place'}',
+                  icon: const Icon(Icons.delete_outline_rounded, size: 22, color: C.rose600),
                 ),
               ]),
             ),
@@ -477,28 +453,19 @@ class _SavedPlacesState extends State<_SavedPlaces> {
       const SizedBox(height: 12),
       AppCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('Add a place', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-          const SizedBox(height: 12),
-          Wrap(spacing: 6, runSpacing: 6, children: [
+          const SectionTitle('Add a place'),
+          Wrap(spacing: 8, runSpacing: 8, children: [
             for (final l in const ['Home', 'Work', 'Gym', 'School', 'Family'])
-              GestureDetector(
-                onTap: () => setState(() => _label.text = l),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                  decoration: BoxDecoration(color: _label.text == l ? C.brand600 : Colors.white, borderRadius: BorderRadius.circular(99), border: Border.all(color: _label.text == l ? C.brand600 : C.line)),
-                  child: Text(l, style: TextStyle(fontSize: 12, color: _label.text == l ? Colors.white : C.ink)),
-                ),
-              ),
+              ChipButton(label: l, on: _label.text == l, onColor: C.brand600, offColor: C.stone100, onTap: () => setState(() => _label.text = l)),
           ]),
-          const SizedBox(height: 12),
-          TextField(controller: _label, maxLength: 30, onChanged: (_) => setState(() {}), decoration: inputDeco().copyWith(counterText: '')),
-          const SizedBox(height: 12),
-          PlaceInput(value: _place, onChanged: (p) => setState(() => _place = p), cityId: widget.d.s('cityId'), placeholder: 'Search the place'),
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Btn(
+          const SizedBox(height: 16),
+          Field(label: 'Name', child: TextField(controller: _label, maxLength: 30, onChanged: (_) => setState(() {}), decoration: inputDeco().copyWith(counterText: ''))),
+          const SizedBox(height: 16),
+          Field(label: 'Place', child: PlaceInput(value: _place, onChanged: (p) => setState(() => _place = p), cityId: widget.d.s('cityId'), placeholder: 'Search the place')),
+          const SizedBox(height: 20),
+          Btn(
               'Save place',
+              expand: true,
               loading: _pending,
               onPressed: _place == null
                   ? null
@@ -506,14 +473,12 @@ class _SavedPlacesState extends State<_SavedPlaces> {
                         await Api.I.act('savePlaceForUser', args: [_place!.s('id'), _label.text]);
                         setState(() => _place = null);
                       }),
-            ),
           ),
         ]),
       ),
       if (recent.isNotEmpty) ...[
-        const SizedBox(height: 20),
-        const Text('Recently used', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.muted)),
-        const SizedBox(height: 8),
+        const SizedBox(height: 28),
+        const SectionTitle('Recently used'),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final p in recent)
             Material(
@@ -522,7 +487,7 @@ class _SavedPlacesState extends State<_SavedPlaces> {
               child: InkWell(
                 customBorder: const StadiumBorder(),
                 onTap: () => setState(() => _place = p),
-                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6), child: Text(p.s('nameEn') ?? '', style: const TextStyle(fontSize: 14))),
+                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12), child: Text(p.s('nameEn') ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14))),
               ),
             ),
         ]),
@@ -542,19 +507,27 @@ class PassengerProfileScreen extends StatelessWidget {
           return PageBody(children: [
             const PageTitle('Profile'),
             AppCard(
-              padding: const EdgeInsets.all(20),
               child: Row(children: [
+                Avatar(name: u.s('name') ?? '', src: Session.I.user?.s('photo'), size: 56),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(u.s('name') ?? '', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                    Text(u.s('name') ?? '', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 17)),
+                    const SizedBox(height: 2),
                     Text('${d.n('trips').toInt()} completed trips', style: const TextStyle(fontSize: 14, color: C.muted)),
+                    const SizedBox(height: 4),
+                    Stars(value: u.n('avgRating'), count: u.n('ratingCount')),
                   ]),
                 ),
-                Stars(value: u.n('avgRating'), count: u.n('ratingCount')),
               ]),
             ),
             const SizedBox(height: 16),
             ProfileForms(user: u, cities: d.l('cities'), onSaved: reload),
+            const SizedBox(height: 16),
+            MenuCard(items: [
+              MenuRow(Icons.help_outline_rounded, 'Help & support', onTap: () => openWeb('/support')),
+              MenuRow(Icons.logout_rounded, 'Log out', danger: true, onTap: () => Session.I.logout()),
+            ]),
           ]);
         },
       );
@@ -634,20 +607,17 @@ class _ProfileFormsState extends State<ProfileForms> {
       AppCard(
         padding: const EdgeInsets.all(20),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('Account', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-          const SizedBox(height: 16),
+          const SectionTitle('Account', gap: 16),
           if (_err1 != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: AlertBox(_err1!)),
           if (_ok1 != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: AlertBox(_ok1!, tone: Tone.success)),
-          Field(label: 'Email', child: TextField(controller: TextEditingController(text: widget.user.s('email') ?? ''), enabled: false, decoration: inputDeco(fill: C.stone100))),
-          const SizedBox(height: 12),
+          Field(label: 'Email', child: TextField(controller: TextEditingController(text: widget.user.s('email') ?? ''), enabled: false, style: const TextStyle(color: C.muted), decoration: inputDeco(fill: C.stone100))),
+          const SizedBox(height: 16),
           Field(label: 'Full name', child: TextField(controller: _name, decoration: inputDeco())),
-          const SizedBox(height: 12),
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(child: Field(label: 'Mobile', child: TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: inputDeco()))),
+          const SizedBox(height: 16),
+          Field(label: 'Mobile', child: TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: inputDeco())),
             if (widget.cities.isNotEmpty) ...[
-              const SizedBox(width: 12),
-              Expanded(
-                child: Field(
+              const SizedBox(height: 16),
+                Field(
                   label: 'City',
                   child: DropdownButtonFormField<String>(
                     initialValue: widget.cities.any((c) => c.s('id') == _city) ? _city : null,
@@ -657,25 +627,22 @@ class _ProfileFormsState extends State<ProfileForms> {
                     decoration: inputDeco(),
                   ),
                 ),
-              ),
             ],
-          ]),
-          const SizedBox(height: 16),
-          Align(alignment: Alignment.centerLeft, child: Btn(_p1 ? 'Please wait…' : 'Save', loading: _p1, onPressed: _save)),
+          const SizedBox(height: 20),
+          Btn(_p1 ? 'Please wait…' : 'Save changes', expand: true, loading: _p1, onPressed: _save),
         ]),
       ),
       const SizedBox(height: 16),
       AppCard(
         padding: const EdgeInsets.all(20),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(hasPw ? 'Change password' : 'Set a password', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-          const SizedBox(height: 16),
+          SectionTitle(hasPw ? 'Change password' : 'Set a password', gap: 16),
           if (_err2 != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: AlertBox(_err2!)),
           if (_ok2 != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: AlertBox(_ok2!, tone: Tone.success)),
-          if (hasPw) ...[Field(label: 'Current password', child: TextField(controller: _current, obscureText: true, decoration: inputDeco())), const SizedBox(height: 12)],
+          if (hasPw) ...[Field(label: 'Current password', child: TextField(controller: _current, obscureText: true, decoration: inputDeco())), const SizedBox(height: 16)],
           Field(label: 'New password', hint: 'At least 8 characters', child: TextField(controller: _next, obscureText: true, decoration: inputDeco())),
-          const SizedBox(height: 16),
-          Align(alignment: Alignment.centerLeft, child: Btn(_p2 ? 'Please wait…' : 'Update password', variant: BtnVariant.secondary, loading: _p2, onPressed: _password)),
+          const SizedBox(height: 20),
+          Btn(_p2 ? 'Please wait…' : 'Update password', variant: BtnVariant.secondary, expand: true, loading: _p2, onPressed: _password),
         ]),
       ),
     ]);

@@ -10,7 +10,7 @@ import { getTimings } from "@/lib/timings-store";
 const TRACK_EVERY_MS = 4_000;
 const tracked = new Map<string, { at: number; watched: boolean }>();
 
-async function track(userId: string, here: { lat: number; lng: number }, nowMs: number) {
+async function track(userId: string, here: { lat: number; lng: number; accuracy: number | null }, nowMs: number) {
   const last = tracked.get(userId);
   if (last && nowMs - last.at < TRACK_EVERY_MS) return last.watched;
   const watched = await trackTrip(userId, here);
@@ -47,7 +47,7 @@ export async function POST(req: Request) {
   const now = new Date();
   const gpsSource = body?.src === "web" ? "web" : "app"; // app versions before the dev panel send no src
   let data;
-  let here: { lat: number; lng: number } | null = null;
+  let here: { lat: number; lng: number; accuracy: number | null } | null = null;
   if (body?.problem !== undefined) {
     if (!GPS_PROBLEMS.includes(body.problem as GpsProblem)) return NextResponse.json({ error: "Invalid problem" }, { status: 400 });
     data = { gpsProblem: body.problem as string, gpsProblemAt: now, gpsSource, lastSeenAt: now };
@@ -64,7 +64,7 @@ export async function POST(req: Request) {
     const alive = { netMs: num(body.netMs, 60_000), gpsProblem: null, gpsProblemAt: null, gpsSource, lastSeenAt: now };
     if (tooRough(gpsAccuracy, before, now.getTime())) data = alive;
     else {
-      here = { lat, lng };
+      here = { lat, lng, accuracy: gpsAccuracy };
       const motion = carMotion(before, { lat, lng, accuracy: gpsAccuracy, speedMps: kmh == null ? null : kmh / 3.6, heading: body.heading }, now.getTime());
       data = { ...alive, lat, lng, ...motion, locAt: now, gpsAccuracy };
     }

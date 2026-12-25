@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import 'core/live.dart';
@@ -35,7 +36,11 @@ class GotiApp extends StatelessWidget {
         theme: buildTheme(),
         routerConfig: _router,
         // Inside MaterialApp so the toast Stack has Directionality, Theme and MediaQuery above it.
-        builder: (context, child) => ToastHost(child: child ?? const SizedBox.shrink()),
+        builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+          // every screen is light: dark clock and battery icons, no grey band behind the gesture bar
+          value: SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent, systemNavigationBarColor: Colors.transparent),
+          child: ToastHost(child: child ?? const SizedBox.shrink()),
+        ),
       );
 }
 
@@ -82,17 +87,17 @@ List<GoRoute> _passengerRoutes() => [
       GoRoute(path: '/ride/book', builder: (context, state) => _screen(state, BookScreen(tripType: 'STANDARD', query: state.uri.queryParameters))),
       GoRoute(path: '/ride/book/district', builder: (context, state) => _screen(state, BookScreen(tripType: 'RIYADH_DISTRICT', query: state.uri.queryParameters))),
       GoRoute(path: '/ride/book/hourly', builder: (context, state) => _screen(state, BookScreen(tripType: 'HOURLY', query: state.uri.queryParameters))),
-      GoRoute(path: '/ride/:id', builder: (context, state) => _shell(state, PassengerRideScreen(id: state.pathParameters['id'] ?? ''), home: '/ride', nav: passengerNav)),
+      GoRoute(path: '/ride/:id', builder: (context, state) => _shell(state, PassengerRideScreen(id: state.pathParameters['id'] ?? ''), home: '/ride', nav: passengerNav, title: 'Your trip')),
       GoRoute(path: '/profile', builder: (context, state) => _shell(state, const PassengerProfileScreen(), home: '/ride', nav: passengerNav)),
     ];
 
 List<GoRoute> _driverRoutes() => [
       GoRoute(path: '/driver', builder: (context, state) => _shell(state, const DriverHomeScreen(), home: '/driver', nav: driverNav)),
       GoRoute(path: '/driver/history', builder: (context, state) => _shell(state, const DriverHistoryScreen(), home: '/driver', nav: driverNav)),
-      GoRoute(path: '/driver/routes', builder: (context, state) => _shell(state, const DriverRoutesScreen(), home: '/driver', nav: driverNav)),
+      GoRoute(path: '/driver/routes', builder: (context, state) => _shell(state, const DriverRoutesScreen(), home: '/driver', nav: driverNav, title: 'Your routes', parent: '/driver/profile')),
       GoRoute(path: '/driver/profile', builder: (context, state) => _shell(state, const DriverProfileScreen(), home: '/driver', nav: driverNav)),
-      GoRoute(path: '/driver/earnings', builder: (context, state) => _shell(state, const DriverEarningsScreen(), home: '/driver', nav: driverNav)),
-      GoRoute(path: '/driver/ride/:id', builder: (context, state) => _shell(state, DriverRideScreen(id: state.pathParameters['id'] ?? ''), home: '/driver', nav: driverNav)),
+      GoRoute(path: '/driver/earnings', builder: (context, state) => _shell(state, const DriverEarningsScreen(), home: '/driver', nav: driverNav, title: 'Earnings', parent: '/driver/profile')),
+      GoRoute(path: '/driver/ride/:id', builder: (context, state) => _shell(state, DriverRideScreen(id: state.pathParameters['id'] ?? ''), home: '/driver', nav: driverNav, title: 'Ride details')),
       GoRoute(path: '/driver/profile/edit', builder: (context, state) => const WebPage('/driver/profile/edit')),
       GoRoute(path: '/driver/onboarding', builder: (context, state) => const WebPage('/driver/onboarding')),
       GoRoute(path: '/driver/pending', builder: (context, state) => const WebPage('/driver/pending')),
@@ -101,10 +106,10 @@ List<GoRoute> _driverRoutes() => [
 /// The app's own screen, or the website's version when the server says so (WebScreens).
 Widget _screen(GoRouterState state, Widget child) => WebScreens.contains(state.matchedLocation) ? WebPage(state.uri.toString()) : child;
 
-Widget _shell(GoRouterState state, Widget child, {required String home, required List<NavItem> nav}) {
+Widget _shell(GoRouterState state, Widget child, {required String home, required List<NavItem> nav, String? title, String? parent}) {
   Live.I.path = state.uri.toString();
   final web = WebScreens.contains(state.matchedLocation);
-  return AppShell(home: home, nav: nav, path: state.matchedLocation, child: web ? WebContent(state.uri.toString(), key: ValueKey(state.uri)) : child);
+  return AppShell(home: home, nav: nav, path: state.matchedLocation, title: title, parent: parent, child: web ? WebContent(state.uri.toString(), key: ValueKey(state.uri)) : child);
 }
 
 /// A path on the goti site, never another address.

@@ -20,6 +20,65 @@ class Skyline extends StatelessWidget {
   Widget build(BuildContext context) => IgnorePointer(child: SizedBox(height: height, width: double.infinity, child: SvgPicture.asset('assets/svg/skyline.svg', fit: BoxFit.cover, alignment: Alignment.bottomCenter)));
 }
 
+/// A page that scrolls as one piece: content on top, then the footer and the skyline resting at the bottom edge.
+class _SkylinePage extends StatelessWidget {
+  const _SkylinePage({required this.child, this.footer});
+  final Widget child;
+  final Widget? footer;
+  @override
+  Widget build(BuildContext context) => CustomScrollView(slivers: [
+        SliverSafeArea(
+          bottom: false,
+          sliver: SliverToBoxAdapter(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: Padding(padding: const EdgeInsets.fromLTRB(20, 12, 20, 24), child: child),
+              ),
+            ),
+          ),
+        ),
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [?footer, const Skyline(height: 140)]),
+        ),
+      ]);
+}
+
+/// Small white label above a big heading.
+class _Tag extends StatelessWidget {
+  const _Tag({required this.text, required this.leading});
+  final String text;
+  final Widget leading;
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(99), border: Border.all(color: C.line)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          leading,
+          const SizedBox(width: 8),
+          Flexible(child: Text(text, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: C.brand700))),
+        ]),
+      );
+}
+
+/// One line of a list with a check mark.
+class _Check extends StatelessWidget {
+  const _Check(this.text, {required this.color, required this.mark});
+  final String text;
+  final Color color;
+  final Color mark;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(padding: const EdgeInsets.only(top: 1), child: Icon(Icons.check_rounded, size: 18, color: mark)),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text, style: TextStyle(fontSize: 14, height: 1.4, color: color))),
+        ]),
+      );
+}
+
 /// The welcome screen for visitors (components/Welcome.tsx).
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
@@ -45,33 +104,20 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     final riyadh = _n('riyadhMinLeadMin', 60), hourly = _n('hourlyMinLeadMin', 60), intercity = _n('intercityMinLeadMin', 1440);
     return Scaffold(
       backgroundColor: C.cream,
-      body: Stack(children: [
-        const Positioned(left: 0, right: 0, bottom: 0, child: Skyline()),
-        SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      body: _SkylinePage(
+        footer: Wrap(alignment: WrapAlignment.center, spacing: 4, children: [
+          for (final (label, path) in const [('About', '/about'), ('Terms', '/terms'), ('Privacy', '/privacy'), ('Support', '/support')]) LinkBtn(label, color: C.brand700, onTap: () => openWeb(path)),
+        ]),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 const Logo(),
                 const Spacer(),
-                TextButton(
-                  onPressed: () => context.push('/login'),
-                  style: TextButton.styleFrom(foregroundColor: C.brand700, shape: const StadiumBorder()),
-                  child: const Text('Log in', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
-                ),
+                LinkBtn('Log in', size: 15, color: C.brand700, onTap: () => context.push('/login')),
               ]),
-              const SizedBox(height: 40),
+              const SizedBox(height: 28),
               Rise(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(99), border: Border.all(color: C.line)),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Container(width: 6, height: 6, decoration: const BoxDecoration(color: C.emerald500, shape: BoxShape.circle)),
-                      const SizedBox(width: 8),
-                      const Text('Ride sharing across Saudi Arabia', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: C.brand700)),
-                    ]),
-                  ),
+                  _Tag(text: 'Ride sharing across Saudi Arabia', leading: Container(width: 6, height: 6, decoration: const BoxDecoration(color: C.emerald500, shape: BoxShape.circle))),
                   const SizedBox(height: 12),
                   const Text('Riyadh Chauffeur.', style: TextStyle(fontSize: 36, height: 1.08, fontWeight: FontWeight.w600, letterSpacing: -0.8, color: C.ink)),
                   const SizedBox(height: 28),
@@ -104,17 +150,18 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                               const Text('Ride inside Riyadh', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white, height: 1.2)),
                               const SizedBox(height: 2),
-                              Text('Malls, centres & places · book ${leadLabel(riyadh)} ahead', style: TextStyle(fontSize: 14, color: Colors.white.withValues(alpha: 0.7))),
+                              Text('Malls, centres & places · book ${leadLabel(riyadh)} ahead', style: TextStyle(fontSize: 14, color: Colors.white.withValues(alpha: 0.85))),
                             ]),
                           ),
-                          const Text('→', style: TextStyle(fontSize: 20, color: C.sand)),
+                          const SizedBox(width: 8),
+                          const Icon(Icons.arrow_forward_rounded, size: 22, color: C.sand),
                         ]),
                       ),
                     ),
                   ),
                 ]),
               ),
-              const SizedBox(height: 40),
+              const SizedBox(height: 24),
               Rise(
                 delay: 80,
                 child: _JoinCard(
@@ -140,18 +187,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   onTap: () => context.push('/login?as=chauffeur'),
                 ),
               ),
-              const SizedBox(height: 24),
-              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                for (final (label, path) in const [('About', '/about'), ('Terms', '/terms'), ('Privacy', '/privacy'), ('Support', '/support')])
-                  GestureDetector(
-                    onTap: () => openWeb(path),
-                    child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6), child: Text(label, style: TextStyle(fontSize: 12, color: C.brand700.withValues(alpha: 0.8)))),
-                  ),
-              ]),
             ]),
-          ),
-        ),
-      ]),
+      ),
     );
   }
 }
@@ -175,27 +212,17 @@ class _JoinCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(20),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(color: primary ? Colors.white.withValues(alpha: 0.15) : C.brand50, borderRadius: BorderRadius.circular(16)),
-              child: Icon(icon, color: primary ? Colors.white : C.brand600),
-            ),
-            const SizedBox(height: 20),
-            Text(title, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: fg)),
-            const SizedBox(height: 12),
-            for (final p in points)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('✓  ', style: TextStyle(fontSize: 14, color: primary ? Colors.white.withValues(alpha: 0.85) : C.muted)),
-                  Expanded(child: Text(p, style: TextStyle(fontSize: 14, color: primary ? Colors.white.withValues(alpha: 0.85) : C.muted))),
-                ]),
-              ),
-            const SizedBox(height: 18),
-            Text('Get started →', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: primary ? C.sand : C.brand600)),
+            Row(children: [
+              IconDisc(icon, size: 44, color: primary ? Colors.white : C.brand600, background: primary ? Colors.white.withValues(alpha: 0.15) : C.brand50),
+              const SizedBox(width: 12),
+              Expanded(child: Text(title, style: TextStyle(fontSize: 18, height: 1.25, fontWeight: FontWeight.w600, color: fg))),
+              const SizedBox(width: 8),
+              Icon(Icons.arrow_forward_rounded, size: 22, color: primary ? C.sand : C.brand600),
+            ]),
+            const SizedBox(height: 8),
+            for (final p in points) _Check(p, color: primary ? Colors.white.withValues(alpha: 0.92) : C.muted, mark: primary ? C.sand : C.brand600),
           ]),
         ),
       ),
@@ -314,9 +341,11 @@ class _FooterBtn extends StatelessWidget {
           child: SizedBox(
             height: 48,
             child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              const SizedBox(width: 8),
               Icon(icon, size: 18, color: primary ? Colors.white : C.brand700),
               const SizedBox(width: 8),
-              Flexible(child: Text(label, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w600, color: primary ? Colors.white : C.brand700))),
+              Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: primary ? Colors.white : C.brand700)))),
+              const SizedBox(width: 8),
             ]),
           ),
         ),
@@ -381,11 +410,7 @@ class _JoinPassengerScreenState extends State<JoinPassengerScreen> {
     return AuthShell(
       onLogo: () => context.go('/welcome'),
       title: 'Join as a Customer',
-      step: TextButton(
-        onPressed: () => context.go('/login?as=customer'),
-        style: TextButton.styleFrom(foregroundColor: C.brand700, shape: const StadiumBorder(), minimumSize: const Size(0, 44)),
-        child: const Text('Log in', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-      ),
+      step: LinkBtn('Log in', size: 15, color: C.brand700, onTap: () => context.go('/login?as=customer')),
       child: AutofillGroup(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           FormMessage(error: _error),
@@ -409,11 +434,11 @@ class _JoinPassengerScreenState extends State<JoinPassengerScreen> {
           Rise(delay: 240, child: PasswordField(controller: _pw)),
           const SizedBox(height: 20),
           Btn(_busy ? 'Creating account…' : 'Create account', size: BtnSize.lg, expand: true, loading: _busy, trailing: Icons.arrow_forward_rounded, onPressed: _submit),
-          const SizedBox(height: 12),
+          const SizedBox(height: 4),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            GestureDetector(onTap: () => openWeb('/terms'), child: const Text('Terms', style: TextStyle(fontSize: 12, color: C.muted))),
-            const Text('  ·  ', style: TextStyle(fontSize: 12, color: C.muted)),
-            GestureDetector(onTap: () => openWeb('/privacy'), child: const Text('Privacy', style: TextStyle(fontSize: 12, color: C.muted))),
+            LinkBtn('Terms', size: 13, color: C.muted, onTap: () => openWeb('/terms')),
+            const SizedBox(width: 8),
+            LinkBtn('Privacy', size: 13, color: C.muted, onTap: () => openWeb('/privacy')),
           ]),
         ]),
       ),
@@ -506,9 +531,9 @@ class _JoinDriverScreenState extends State<JoinDriverScreen> {
           Row(children: [
             Container(width: 28, height: 28, alignment: Alignment.center, decoration: const BoxDecoration(color: C.brand50, shape: BoxShape.circle), child: Text('$n', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: C.brand700))),
             const SizedBox(width: 12),
-            Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: C.ink)),
+            Expanded(child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: C.ink))),
           ]),
-          if (hint != null) Padding(padding: const EdgeInsets.only(left: 40, top: 4), child: Text(hint, style: const TextStyle(fontSize: 12, color: C.muted))),
+          if (hint != null) Padding(padding: const EdgeInsets.only(left: 40, top: 4), child: Text(hint, style: const TextStyle(fontSize: 13, color: C.muted))),
           const SizedBox(height: 16),
           for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(height: 12), children[i]],
         ]),
@@ -518,40 +543,24 @@ class _JoinDriverScreenState extends State<JoinDriverScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Color.alphaBlend(C.sandLight.withValues(alpha: 0.4), C.cream),
-      body: Stack(children: [
-        const Positioned(left: 0, right: 0, bottom: 0, child: Skyline(height: 160)),
-        SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 190),
+      body: _SkylinePage(
             child: AutofillGroup(
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Row(children: [
                   GestureDetector(onTap: () => context.go('/welcome'), child: const Logo()),
                   const Spacer(),
-                  TextButton(
-                    onPressed: () => context.go('/login?as=chauffeur'),
-                    style: TextButton.styleFrom(foregroundColor: C.brand700, shape: const StadiumBorder(), minimumSize: const Size(0, 44)),
-                    child: const Text('Log in', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                  ),
+                  LinkBtn('Log in', size: 15, color: C.brand700, onTap: () => context.go('/login?as=chauffeur')),
                 ]),
-                const SizedBox(height: 32),
+                const SizedBox(height: 24),
                 Rise(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(99), border: Border.all(color: C.line)),
-                      child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(Icons.trip_origin_rounded, size: 14, color: C.brand700),
-                        SizedBox(width: 8),
-                        Text('Chauffeur sign-up · step 1 of 5', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: C.brand700)),
-                      ]),
-                    ),
+                    const _Tag(text: 'Chauffeur sign-up · step 1 of 5', leading: Icon(Icons.trip_origin_rounded, size: 14, color: C.brand700)),
                     const SizedBox(height: 12),
-                    const Text('Drive with Riyadh Chauffeur', style: TextStyle(fontSize: 30, height: 1.15, fontWeight: FontWeight.w600, letterSpacing: -0.6, color: C.ink)),
+                    const Text('Drive with Riyadh Chauffeur', style: TextStyle(fontSize: 28, height: 1.2, fontWeight: FontWeight.w600, letterSpacing: -0.6, color: C.ink)),
                     const SizedBox(height: 12),
                     const Text(
                       "We take bookings across Saudi Arabia: inside Riyadh and between Riyadh, Dammam, Al Qassim, Makkah, Madinah and Jeddah. You don't pick a city: our team assigns rides on the routes you drive.",
-                      style: TextStyle(fontSize: 16, color: C.muted),
+                      style: TextStyle(fontSize: 15, height: 1.5, color: C.muted),
                     ),
                     const SizedBox(height: 24),
                     Container(
@@ -564,15 +573,9 @@ class _JoinDriverScreenState extends State<JoinDriverScreen> {
                           SizedBox(width: 8),
                           Text('Saudi Arabia only', style: TextStyle(fontWeight: FontWeight.w600, color: Colors.white)),
                         ]),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 4),
                         for (final r in _requirements)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              const Text('✓  ', style: TextStyle(color: C.sand, fontSize: 14)),
-                              Expanded(child: Text(r, style: TextStyle(fontSize: 14, color: Colors.white.withValues(alpha: 0.85)))),
-                            ]),
-                          ),
+                          _Check(r, color: Colors.white.withValues(alpha: 0.92), mark: C.sand),
                       ]),
                     ),
                   ]),
@@ -598,10 +601,10 @@ class _JoinDriverScreenState extends State<JoinDriverScreen> {
                             borderRadius: BorderRadius.circular(16),
                             onTap: () => setState(() => _idType = v),
                             child: SizedBox(
-                              height: 64,
+                              height: 72,
                               child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                                 Text(l, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _idType == v ? Colors.white : C.ink)),
-                                Text(s, style: TextStyle(fontSize: 12, color: (_idType == v ? Colors.white : C.ink).withValues(alpha: 0.75))),
+                                Text(s, style: TextStyle(fontSize: 13, color: _idType == v ? Colors.white : C.muted)),
                               ]),
                             ),
                           ),
@@ -633,8 +636,7 @@ class _JoinDriverScreenState extends State<JoinDriverScreen> {
                             child: Container(
                               height: 44,
                               padding: const EdgeInsets.symmetric(horizontal: 16),
-                              alignment: Alignment.center,
-                              child: Text(l, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: _langs.contains(l) ? Colors.white : C.muted)),
+                              child: Center(widthFactor: 1, child: Text(l, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: _langs.contains(l) ? Colors.white : C.muted))),
                             ),
                           ),
                         ),
@@ -646,23 +648,19 @@ class _JoinDriverScreenState extends State<JoinDriverScreen> {
                 const SizedBox(height: 20),
                 Btn(_busy ? 'Creating account…' : 'Continue to car details', size: BtnSize.lg, expand: true, loading: _busy, trailing: Icons.arrow_forward_rounded, onPressed: _submit),
                 const SizedBox(height: 12),
-                Wrap(alignment: WrapAlignment.center, children: [
-                  const Text('By continuing you agree to our ', style: TextStyle(fontSize: 12, color: C.muted)),
-                  GestureDetector(onTap: () => openWeb('/terms'), child: const Text('Terms', style: TextStyle(fontSize: 12, color: C.muted, decoration: TextDecoration.underline))),
-                  const Text(' and ', style: TextStyle(fontSize: 12, color: C.muted)),
-                  GestureDetector(onTap: () => openWeb('/privacy'), child: const Text('Privacy policy', style: TextStyle(fontSize: 12, color: C.muted, decoration: TextDecoration.underline))),
-                  const Text('.', style: TextStyle(fontSize: 12, color: C.muted)),
-                ]),
-                const SizedBox(height: 20),
+                const Text('By continuing you agree to our terms and privacy policy.', textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: C.muted)),
                 Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  const Text('Already a chauffeur? ', style: TextStyle(fontSize: 14, color: C.muted)),
-                  GestureDetector(onTap: () => context.go('/login?as=chauffeur'), child: const Text('Log in', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.brand700))),
+                  LinkBtn('Terms', size: 13, color: C.brand700, onTap: () => openWeb('/terms')),
+                  const SizedBox(width: 8),
+                  LinkBtn('Privacy policy', size: 13, color: C.brand700, onTap: () => openWeb('/privacy')),
+                ]),
+                Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  const Text('Already a chauffeur?', style: TextStyle(fontSize: 14, color: C.muted)),
+                  LinkBtn('Log in', color: C.brand700, onTap: () => context.go('/login?as=chauffeur')),
                 ]),
               ]),
             ),
-          ),
-        ),
-      ]),
+      ),
     );
   }
 }
@@ -716,21 +714,17 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       title: 'Forgot password?',
       sub: 'Enter the email or mobile number on your account. Our team will call you with a temporary password.',
       footer: Center(
-        child: GestureDetector(
-          onTap: () => context.go(as != null ? '/login?as=$as' : '/login'),
-          child: const Text('← Back to log in', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.brand700)),
-        ),
+        child: LinkBtn('Back to log in', icon: Icons.arrow_back_rounded, color: C.brand700, onTap: () => context.go(as != null ? '/login?as=$as' : '/login')),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         FormMessage(error: _error, ok: _ok),
         FloatField(controller: _id, label: 'Email or mobile', icon: 'user', keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.username]),
         const SizedBox(height: 12),
         Btn(_busy ? 'Sending…' : 'Send reset request', size: BtnSize.lg, expand: true, loading: _busy, onPressed: _submit),
-        const SizedBox(height: 16),
-        Wrap(children: [
-          const Text('Need help sooner? Visit ', style: TextStyle(fontSize: 12, color: C.muted)),
-          GestureDetector(onTap: () => openWeb('/support'), child: const Text('Support', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: C.brand700))),
-          const Text('.', style: TextStyle(fontSize: 12, color: C.muted)),
+        const SizedBox(height: 8),
+        Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          const Text('Need help sooner?', style: TextStyle(fontSize: 14, color: C.muted)),
+          LinkBtn('Contact support', color: C.brand700, onTap: () => openWeb('/support')),
         ]),
       ]),
     );

@@ -31,19 +31,29 @@ Future<void> restyleMap(MapLibreMapController c) async {
         continue;
       }
       final layout = layer['layout'];
-      if (layout is Map && layout['text-field'] != null) {
-        await c.setLayerProperties(
-          id,
-          const SymbolLayerProperties(textField: [
-            'coalesce',
-            ['get', 'name:en'],
-            ['get', 'name:latin'],
-            ['get', 'name'],
-          ]),
-        );
+      if (layout is Map && isNameLabel(layout['text-field'])) {
+        await c.setLayerProperties(id, const EnglishNames());
       }
     } catch (_) {}
   }
+}
+
+/// True for labels that show a name; road-number shields ("65") keep their number.
+bool isNameLabel(Object? textField) => textField != null && jsonEncode(textField).contains('name');
+
+/// Changes a label's text and nothing else. SymbolLayerProperties would also send null for every other setting, which
+/// resets the label's font to one the map server doesn't have; the map then draws no roads at all, only an empty box.
+class EnglishNames implements LayerProperties {
+  const EnglishNames();
+  @override
+  Map<String, dynamic> toJson({bool skipNulls = true}) => const {
+        'text-field': [
+          'coalesce',
+          ['get', 'name:en'],
+          ['get', 'name:latin'],
+          ['get', 'name'],
+        ],
+      };
 }
 
 Future<List<Map<String, dynamic>>> _loadStyleLayers() async {
@@ -171,12 +181,18 @@ Future<Uint8List> carImage({required bool stale}) async {
 
 Future<void> addPinImage(MapLibreMapController c, String name, Uint8List bytes) => c.addImage(name, bytes, false, _pr);
 
-/// Fits the camera to the points (website: fitBounds with padding, maxZoom 15).
-Future<void> fitPoints(MapLibreMapController c, List<MapPoint> pts, {required double height, required bool stats, bool animate = false}) async {
+/// Where to aim the camera so that the spot is in the middle of the part of the map not hidden by a sheet of [cover] pixels.
+LatLng aimAbove(double lat, double lng, double zoom, double cover) {
+  final metresPerPx = 40075016.7 * math.cos(lat * math.pi / 180) / (512 * math.pow(2, zoom));
+  return LatLng(lat - cover / 2 * metresPerPx / 111320, lng);
+}
+
+/// Fits the camera to the points (website: fitBounds with padding, maxZoom 15). [cover]: pixels hidden at the bottom.
+Future<void> fitPoints(MapLibreMapController c, List<MapPoint> pts, {required double height, required bool stats, double cover = 0, bool animate = false}) async {
   if (pts.isEmpty) return;
   CameraUpdate u;
   if (pts.length == 1) {
-    u = CameraUpdate.newLatLngZoom(LatLng(pts[0].lat, pts[0].lng), 14);
+    u = CameraUpdate.newLatLngZoom(aimAbove(pts[0].lat, pts[0].lng, 14, cover), 14);
   } else {
     var s = pts.map((p) => p.lat).reduce(math.min), n = pts.map((p) => p.lat).reduce(math.max);
     var w = pts.map((p) => p.lng).reduce(math.min), e = pts.map((p) => p.lng).reduce(math.max);
@@ -192,8 +208,10 @@ Future<void> fitPoints(MapLibreMapController c, List<MapPoint> pts, {required do
       w = m - minSpan / 2;
       e = m + minSpan / 2;
     }
-    final top = math.min(110.0, height * 0.3);
-    final bottom = math.min(stats ? 80.0 : 50.0, height * 0.22);
+    final open = height - cover;
+    // a pin's label stands above it, the distance chip sits at the bottom: a small map needs a larger share for them
+    final top = math.min(110.0, open * 0.42);
+    final bottom = cover + math.min(stats ? 80.0 : 50.0, open * 0.3);
     u = CameraUpdate.newLatLngBounds(LatLngBounds(southwest: LatLng(s, w), northeast: LatLng(n, e)), left: 44, right: 44, top: top, bottom: bottom);
   }
   try {

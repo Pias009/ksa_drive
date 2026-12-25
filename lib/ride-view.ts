@@ -2,6 +2,7 @@ import { pinnedLabel, stopPoint } from "@/lib/stop-point";
 import "server-only";
 import { db } from "@/lib/db";
 import { sweepStale } from "@/lib/dispatch";
+import { extraOfRide, type ExtraDistance } from "@/lib/extra-distance";
 import { getSettings } from "@/lib/settings";
 import { arrivalMode, RIDE_STATUS_LABEL } from "@/lib/constants";
 import { parseJSON } from "@/lib/utils";
@@ -100,6 +101,8 @@ export async function getRideView(rideId: string, user: CurrentUser) {
       : savedOt
         ? { ...savedOt, bookedEndAt: new Date(savedOt.bookedEndAt) }
         : null,
+    /** Metres driven past the drop-off and their charge: so far while on the trip, then as charged. Null when none. */
+    extra: ride.status === "STARTED" ? extraOfRide(ride, ride.extensions) : (parseJSON<{ extra?: ExtraDistance | null }>(ride.fareBreakdown, {}).extra ?? null),
     passengerDoneAt: ride.passengerDoneAt,
     extensionsTotal: Math.round(ride.extensions.filter((e) => e.status === "ACCEPTED").reduce((a, e) => a + e.amount, 0) * 100) / 100,
     myRating: ride.ratings.find((r) => r.fromUserId === user.id) ?? null,

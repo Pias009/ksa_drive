@@ -1,11 +1,15 @@
 import "server-only";
 import type { CurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { extraOfRide, trackExtra, type ExtraState } from "@/lib/extra-distance";
 import { haversineKm, type LatLng } from "@/lib/geo";
 import { staleAfterMs } from "@/lib/gps-status";
 import { knownLeg, liveLeg, type Leg } from "@/lib/live-leg";
+import { notify } from "@/lib/notify";
+import { getSettings } from "@/lib/settings";
 import { stopPoint } from "@/lib/stop-point";
 import { getTimings } from "@/lib/timings-store";
+import { sar } from "@/lib/utils";
 
 // The car of one booking, live, until the trip ends. The team sees it as soon as a chauffeur is assigned, the passenger
 // from 2 hours before pickup (or when the chauffeur sets off earlier): a booking can be assigned a day ahead.
@@ -83,7 +87,7 @@ export async function getLiveTrip(rideId: string, user: CurrentUser, haveRoute: 
   const team = user.role === "ADMIN" || user.role === "SUPER_ADMIN";
   if (ride.passengerId !== user.id && !team) return null;
 
-  const none = { status: ride.status, car: null, busy: false, to: null, toName: null, left: null, arriveAt: null, route: null, opensAt: null as string | null };
+  const none = { status: ride.status, car: null, busy: false, to: null, toName: null, left: null, arriveAt: null, route: null, opensAt: null as string | null, onTheWay: false };
   if (!(LIVE_STATUSES as readonly string[]).includes(ride.status)) return none;
   const now = Date.now();
   const onTheWay = ride.status === "ACCEPTED" && Boolean(await db.notification.findFirst({ where: { rideId: ride.id, type: "DRIVER_ON_THE_WAY" }, select: { id: true } }));
@@ -92,7 +96,7 @@ export async function getLiveTrip(rideId: string, user: CurrentUser, haveRoute: 
 
   const d = ride.driver?.driver;
   const age = d?.locAt ? now - d.locAt.getTime() : Infinity;
-  if (!d || d.availability === "OFFLINE" || d.lat == null || d.lng == null || age > HIDE_AFTER_MS) return none;
+  if (!d || d.availability === "OFFLINE" || d.lat == null || d.lng == null || age > HIDE_AFTER_MS) return { ...none, onTheWay };
 
   const here = { lat: d.lat, lng: d.lng };
   const ahead = aheadOf(ride);
@@ -106,6 +110,7 @@ export async function getLiveTrip(rideId: string, user: CurrentUser, haveRoute: 
   const stale = age > staleAfterMs(gpsEverySec);
   return {
     ...none,
+    onTheWay,
     car: {
       ...here,
       heading: d.heading,
@@ -133,10 +138,10 @@ export type LiveTrip = NonNullable<Awaited<ReturnType<typeof getLiveTrip>>>;
 const REACHED_KM = 0.2;
 
 /**
- * After a chauffeur's position came in: ticks off the stops the car has reached.
+ * After a chauffeur's position came in: ticks off the stops the car has reached and counts the metres driven past the drop-off.
  * Returns whether someone may be watching this car now, so the phone should report more often.
  */
-export async function trackTrip(driverId: string, here: LatLng): Promise<boolean> {
+export async function trackTrip(driverId: string, here: LatLng & { accuracy: number | null }): Promise<boolean> {
   const rides = await db.ride.findMany({
     where: {
       // isSet: MongoDB doesn't count a missing field (bookings made before reachedAt existed) as null
@@ -146,9 +151,46 @@ export async function trackTrip(driverId: string, here: LatLng): Promise<boolean
         { status: { in: ["ASSIGNED", "ACCEPTED"] }, OR: [{ scheduledAt: null }, { scheduledAt: { lte: new Date(Date.now() + WATCH_BEFORE_MS) } }] },
       ],
     },
-    select: { status: true, stops: { where: { type: "STOP", OR: [{ reachedAt: null }, { reachedAt: { isSet: false } }] }, select: { id: true, place: { select: { lat: true, lng: true } } } } },
+    select: {
+      id: true, status: true, tripType: true, passengerId: true, passengerDoneAt: true, km: true, roadKm: true, finalFare: true, offeredFare: true,
+      pickupLat: true, pickupLng: true, dropLat: true, dropLng: true,
+      dropReachedAt: true, extraM: true, extraLat: true, extraLng: true, extraAt: true,
+      stops: { orderBy: { order: "asc" }, select: { id: true, type: true, reachedAt: true, place: { select: { lat: true, lng: true } } } },
+    },
   });
-  const reached = rides.filter((r) => r.status === "STARTED").flatMap((r) => r.stops.filter((s) => haversineKm(here, s.place) <= REACHED_KM).map((s) => s.id));
-  if (reached.length) await db.rideStop.updateMany({ where: { id: { in: reached } }, data: { reachedAt: new Date() } });
+  for (const r of rides) {
+    if (r.status !== "STARTED") continue;
+    const open = r.stops.filter((s) => s.type === "STOP" && !s.reachedAt);
+    const reached = open.filter((s) => haversineKm(here, s.place) <= REACHED_KM).map((s) => s.id);
+    if (reached.length) await db.rideStop.updateMany({ where: { id: { in: reached } }, data: { reachedAt: new Date() } });
+    // the drop-off counts only after every stop: a round trip starts where it ends
+    if (!open.length) await countExtra(r, here);
+  }
   return rides.length > 0;
+}
+
+type TrackedRide = Parameters<typeof extraOfRide>[0] & ExtraState & Parameters<typeof stopPoint>[0] & { id: string; passengerId: string; passengerDoneAt: Date | null; stops: { place: LatLng }[] };
+
+/** Metres driven past the drop-off, until the passenger's "Trip finished". The passenger is told once, when it starts. */
+async function countExtra(r: TrackedRide, here: LatLng & { accuracy: number | null }) {
+  const last = r.stops.length - 1;
+  if (r.tripType === "HOURLY" || last < 1 || r.passengerDoneAt) return;
+  const { extraFreeM } = await getSettings();
+  const next = trackExtra(r, { ...here, at: new Date() }, stopPoint(r, last, last + 1, r.stops[last].place), extraFreeM);
+  if (!next) return;
+  const { count } = await db.ride.updateMany({ where: { id: r.id, status: "STARTED" }, data: next });
+  if (!count || r.extraM || !next.extraM) return;
+  const type = "EXTRA_DISTANCE";
+  if (await db.notification.findFirst({ where: { rideId: r.id, type }, select: { id: true } })) return;
+  const added = await db.rideExtension.findMany({ where: { rideId: r.id, status: "ACCEPTED" }, select: { kind: true, status: true, amount: true } });
+  const extra = extraOfRide({ ...r, extraM: next.extraM }, added);
+  if (!extra) return;
+  await notify({
+    userId: r.passengerId,
+    rideId: r.id,
+    type,
+    title: "You're going past your drop-off",
+    body: `Extra distance is added to your fare at ${sar(extra.perKm)} per km, the price of your trip. Finished? Tap "Trip finished" on the ride page.`,
+    url: `/ride/${r.id}`,
+  });
 }

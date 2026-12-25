@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../core/sound.dart';
 import 'icons.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 /// Popups at the top of the screen and the confirm sheet (components/feedback/feedback.tsx).
 
@@ -77,7 +78,7 @@ class _ToastCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (bg, fg, ic) = switch (t.tone) {
-      ToastTone.success => (C.emerald600, Colors.white, Icons.check_circle_outline_rounded),
+      ToastTone.success => (C.emerald700, Colors.white, Icons.check_circle_outline_rounded),
       ToastTone.error => (C.rose600, Colors.white, Icons.error_outline_rounded),
       ToastTone.warn => (C.amber400, Colors.black, Icons.notifications_active_outlined),
       ToastTone.ride => (C.brand700, Colors.white, Icons.directions_car_rounded),
@@ -102,17 +103,17 @@ class _ToastCard extends StatelessWidget {
               t.onTap?.call();
             },
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+              child: Row(children: [
                 Icon(ic, color: fg, size: 22),
-                const SizedBox(width: 10),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(t.title, style: TextStyle(color: fg, fontWeight: FontWeight.w600, fontSize: 15)),
-                    if (t.body != null && t.body!.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(t.body!, style: TextStyle(color: fg.withValues(alpha: 0.88), fontSize: 13.5))),
+                    if (t.body != null && t.body!.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(t.body!, style: TextStyle(color: fg, fontSize: 14))),
                   ]),
                 ),
-                GestureDetector(onTap: () => _toasts.remove(t.id), child: Icon(Icons.close_rounded, size: 18, color: fg.withValues(alpha: 0.7))),
+                IconButton(onPressed: () => _toasts.remove(t.id), tooltip: 'Close', constraints: const BoxConstraints(minWidth: 44, minHeight: 44), padding: EdgeInsets.zero, icon: Icon(Icons.close_rounded, size: 20, color: fg)),
               ]),
             ),
           ),
@@ -158,24 +159,9 @@ Future<bool> confirmSheet({
         if (bodyWidget != null) ...[const SizedBox(height: 8), DefaultTextStyle(style: const TextStyle(fontSize: 14.5, color: C.muted, height: 1.35), textAlign: TextAlign.center, child: bodyWidget)],
         if (body != null) ...[const SizedBox(height: 8), Text(body, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14.5, color: C.muted, height: 1.35))],
         const SizedBox(height: 20),
-        SizedBox(
-          width: double.infinity,
-          height: 54,
-          child: FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: danger ? C.rose600 : Colors.black, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-            onPressed: () => Navigator.of(c).pop(true),
-            child: Text(confirmLabel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-          ),
-        ),
+        Btn(confirmLabel, variant: danger ? BtnVariant.danger : BtnVariant.black, size: BtnSize.lg, expand: true, onPressed: () => Navigator.of(c).pop(true)),
         const SizedBox(height: 8),
-        SizedBox(
-          width: double.infinity,
-          height: 50,
-          child: TextButton(
-            onPressed: () => Navigator.of(c).pop(false),
-            child: Text(cancelLabel, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: C.ink)),
-          ),
-        ),
+        Btn(cancelLabel, variant: BtnVariant.ghost, size: BtnSize.lg, expand: true, onPressed: () => Navigator.of(c).pop(false)),
       ]),
     ),
   );
