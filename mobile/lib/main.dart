@@ -19,21 +19,28 @@ import 'ui/feedback.dart';
 import 'ui/motion.dart';
 import 'ui/theme.dart';
 import 'widgets/app_shell.dart';
+import 'widgets/splash.dart';
 import 'widgets/web_page.dart';
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  runApp(GotiApp(boot: _boot()));
+}
+
+/// Everything the first page needs. The opening screen is up meanwhile.
+Future<void> _boot() async {
   await Future.wait([Session.I.init(), Sound.init(), WebScreens.init(), Alerts.init()]);
   Live.I.init();
   Session.I.addListener(Notifications.I.start); // login, logout, another account
   Notifications.I.start();
-  runApp(const GotiApp());
-  WidgetsBinding.instance.addPostFrameCallback((_) => Alerts.openLaunch());
 }
 
 /// The app: the website's screens for passengers and chauffeurs, on the same API.
 class GotiApp extends StatelessWidget {
-  const GotiApp({super.key});
+  const GotiApp({super.key, this.boot});
+
+  /// The app's start: the opening screen stays until it is done. Null = already started.
+  final Future<void>? boot;
 
   @override
   Widget build(BuildContext context) => MaterialApp.router(
@@ -44,10 +51,11 @@ class GotiApp extends StatelessWidget {
         // Inside MaterialApp so the toast Stack has Directionality, Theme and MediaQuery above it.
         builder: (context, child) {
           _keepUpright(MediaQuery.sizeOf(context).shortestSide);
+          final app = ToastHost(child: child ?? const SizedBox.shrink());
           return AnnotatedRegion<SystemUiOverlayStyle>(
             // every screen is light: dark clock and battery icons, no grey band behind the gesture bar
             value: SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent, systemNavigationBarColor: Colors.transparent),
-            child: ToastHost(child: child ?? const SizedBox.shrink()),
+            child: boot == null ? app : Splash(boot: boot!, onOpen: Alerts.openLaunch, child: app),
           );
         },
       );

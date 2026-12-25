@@ -10,6 +10,8 @@ import '../../ui/widgets.dart';
 import '../../widgets/app_shell.dart';
 import '../../widgets/loaded.dart';
 import '../../widgets/ride_parts.dart';
+import '../../widgets/map_credit.dart';
+import '../../widgets/voice_test.dart';
 
 /// /driver/history — the chauffeur's trips.
 class DriverHistoryScreen extends StatelessWidget {
@@ -99,11 +101,14 @@ class DriverProfileScreen extends StatelessWidget {
               MenuRow(Icons.assignment_outlined, 'Your documents', onTap: () => openWeb('/driver/profile/edit#documents')),
               MenuRow(Icons.route_outlined, 'Your routes', onTap: () => context.push('/driver/routes')),
               MenuRow(Icons.account_balance_wallet_outlined, 'Earnings', onTap: () => context.push('/driver/earnings')),
+              MenuRow(Icons.record_voice_over_outlined, 'Test voice alerts', onTap: () => openVoiceTest(context)),
               MenuRow(Icons.help_outline_rounded, 'Help center', onTap: () => openWeb('/support')),
               MenuRow(Icons.shield_outlined, 'Legal', onTap: () => openWeb('/terms')),
             ]),
             const SizedBox(height: 16),
             MenuCard(items: [MenuRow(Icons.logout_rounded, 'Log out', danger: true, onTap: () => Session.I.logout())]),
+            const SizedBox(height: 20),
+            const MapCredit(),
           ]);
         },
       );

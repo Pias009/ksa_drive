@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The road of the logo, faint, in the middle of the launch screen: lib/widgets/splash.dart then draws the white road over it.
+     132dp wide in the 288dp Android 12+ gives a launch picture. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp" android:height="288dp" android:viewportWidth="288" android:viewportHeight="288">
+    <group android:scaleX="1.32" android:scaleY="1.32" android:translateX="78" android:translateY="78">
+        <path android:pathData="M14,84 C34,78 52,70 50,60 C48,50 30,50 32,40 C34,28 56,26 74,26" android:strokeColor="#3C8385" android:strokeWidth="9" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+</vector>

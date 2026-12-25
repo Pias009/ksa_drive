@@ -45,7 +45,7 @@ enum _Camera { trip, car, free }
 /// "37 km · 37 min" chip and the car with a locate button. The car is the assigned one ([car]) or,
 /// on the chauffeur's own screens ([live]), this phone's position. No blue GPS dot: passengers only see the car.
 class RideMap extends StatefulWidget {
-  const RideMap({super.key, required this.points, this.route = false, this.live = false, this.stats = false, this.onRouteInfo, this.onLocate, this.car, this.carLine, this.carAlongKm = 0, this.carNote, this.height = 256, this.radius = 24, this.cover, this.topInset = 0, this.expandable = true, this.corner});
+  const RideMap({super.key, required this.points, this.route = false, this.live = false, this.stats = false, this.onRouteInfo, this.onLocate, this.car, this.carLine, this.carAlongKm = 0, this.carNote, this.height = 256, this.radius = 24, this.cover, this.topInset = 0, this.expandable = true, this.corner, this.locate = true});
   final List<MapPoint> points;
   final bool route;
 
@@ -73,6 +73,9 @@ class RideMap extends StatefulWidget {
 
   /// Shows a button that opens this map full screen.
   final bool expandable;
+
+  /// Off while something lies over the map: the round button that finds the car steps aside.
+  final bool locate;
 
   /// Shown in the top right corner, above the map's buttons.
   final Widget? corner;
@@ -504,7 +507,8 @@ class _RideMapState extends State<RideMap> {
               tiltGesturesEnabled: false,
               compassEnabled: false,
               myLocationEnabled: false,
-              attributionButtonPosition: widget.cover == null && (widget.stats || widget.topInset > 0 || widget.corner != null) ? AttributionButtonPosition.bottomLeft : AttributionButtonPosition.topLeft,
+              attributionEnabled: false, // the credit is on the opening screen and in Profile (MapCredit)
+              foregroundLoadColor: const Color(0xFFF4F1E8), // not black while the map loads
               gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{Factory<OneSequenceGestureRecognizer>(() => EagerGestureRecognizer())},
             ),
           ),
@@ -515,7 +519,10 @@ class _RideMapState extends State<RideMap> {
               ?widget.corner,
               if (widget.live || widget.car != null) ...[
                 if (widget.corner != null) const SizedBox(height: 8),
-                _locateButton(),
+                IgnorePointer(
+                  ignoring: !widget.locate,
+                  child: AnimatedOpacity(opacity: widget.locate ? 1 : 0, duration: const Duration(milliseconds: 200), child: _locateButton()),
+                ),
               ],
               if (widget.expandable && widget.corner == null) ...[
                 if (widget.live || widget.car != null) const SizedBox(height: 8),

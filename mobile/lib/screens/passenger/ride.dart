@@ -32,6 +32,9 @@ mixin RidePolling<T extends StatefulWidget> on State<T> {
   /// Status → title, text, colour, notification type whose voice is played (null = the colour's chime), milliseconds shown.
   Map<String, (String, String?, ToastTone, String?, int?)> get statusAlerts;
 
+  /// The page itself shows that the trip is now [status], so no message is needed on top.
+  bool showsStatus(String status) => false;
+
   void startPolling() => _poller = Poller(loadRide, every);
 
   Future<void> loadRide() async {
@@ -42,7 +45,7 @@ mixin RidePolling<T extends StatefulWidget> on State<T> {
       if (_prevStatus != null && st != null && st != _prevStatus) {
         final m = statusAlerts[st];
         if (m?.$4 != null) Sound.voice(m!.$4);
-        if (m != null) toast(m.$1, body: m.$2, tone: m.$3, sound: m.$4 == null ? null : '', id: 'status-$st-${DateTime.now().millisecondsSinceEpoch}', duration: m.$5 != null ? Duration(milliseconds: m.$5!) : null);
+        if (m != null && !showsStatus(st)) toast(m.$1, body: m.$2, tone: m.$3, sound: m.$4 == null ? null : '', id: 'status-$st-${DateTime.now().millisecondsSinceEpoch}', duration: m.$5 != null ? Duration(milliseconds: m.$5!) : null);
       }
       _prevStatus = st;
       setState(() {
@@ -86,6 +89,9 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
         'CANCELLED': ('Ride cancelled', null, ToastTone.error, null, null),
         'EXPIRED': ('No chauffeur confirmed in time', 'You can post the trip again.', ToastTone.error, 'RIDE_EXPIRED', null),
       };
+
+  @override
+  bool showsStatus(String status) => _activeStatuses.contains(status) && (ModalRoute.of(context)?.isCurrent ?? true);
 
   bool _pending = false;
   String _actionErr = '';
@@ -225,7 +231,7 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
   /// While the trip is on: the map with the status in its corner, and the chauffeur with every button at the bottom.
   Widget _active(Json r, String status) => LayoutBuilder(
         builder: (context, box) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Expanded(child: LiveTripMap(rideId: widget.id, status: status, points: RideMap.stopsToPoints(r.l('stops')))),
+          Expanded(child: LiveTripMap(rideId: widget.id, status: status, onTheWay: r.b('onTheWay'), points: RideMap.stopsToPoints(r.l('stops')))),
           ConstrainedBox(
             constraints: BoxConstraints(maxHeight: box.maxHeight * 0.65),
             child: DecoratedBox(
@@ -246,15 +252,7 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
     final problem = _actionErr.isNotEmpty ? _actionErr : loadError;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: Entrance.items([
       if (problem != null) ...[AlertBox(problem), const SizedBox(height: 12)],
-      if (driver != null)
-        DriverSummary(d: driver)
-      else
-        const Row(children: [
-          Searching(size: 60, child: IconDisc(Icons.support_agent_rounded, size: 60, color: Colors.white, background: C.brand600)),
-          SizedBox(width: 12),
-          Expanded(child: Text('Finding your chauffeur', style: TextStyle(fontSize: 17, height: 1.3, fontWeight: FontWeight.w600, color: C.ink))),
-        ]),
-      const SizedBox(height: 12),
+      if (driver != null) ...[DriverSummary(d: driver), const SizedBox(height: 12)],
       if (status == 'DRIVER_ARRIVED') ...[
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),

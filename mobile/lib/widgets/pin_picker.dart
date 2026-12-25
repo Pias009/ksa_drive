@@ -281,8 +281,8 @@ class _PinPickerState extends State<PinPicker> {
             rotateGesturesEnabled: false,
             tiltGesturesEnabled: false,
             compassEnabled: false,
-            attributionButtonPosition: AttributionButtonPosition.bottomLeft,
-            attributionButtonMargins: const math.Point(8, 190),
+            attributionEnabled: false, // see MapCredit
+            foregroundLoadColor: const Color(0xFFF4F1E8),
             onCameraMoveStarted: (reason) => setState(() {
               _moving = true;
               _byHand = reason == CameraMoveReason.gesture;

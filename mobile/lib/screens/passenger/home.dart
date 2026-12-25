@@ -17,6 +17,8 @@ import '../../widgets/pin_picker.dart';
 import '../../widgets/place_input.dart';
 import '../../widgets/ride_map.dart';
 import '../../widgets/ride_parts.dart';
+import '../../widgets/map_credit.dart';
+import '../../widgets/voice_test.dart';
 
 String _greeting() {
   final h = DateTime.now().toUtc().add(const Duration(hours: 3)).hour; // Riyadh time
@@ -240,25 +242,42 @@ class _ServiceTile extends StatelessWidget {
   final bool disabled;
   @override
   Widget build(BuildContext context) {
-    final body = Padding(
-      padding: const EdgeInsets.all(12),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Container(width: 44, height: 44, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)), child: MotionIcon(icon, size: 24, color: Colors.black, delay: 160)),
-        const SizedBox(height: 12),
-        FittedBox(fit: BoxFit.scaleDown, child: Text(title, maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.black, fontSize: 15))),
-        const SizedBox(height: 2),
-        Text(sub, style: const TextStyle(fontSize: 12, height: 1.3, color: C.muted)),
-      ]),
-    );
     return Opacity(
       opacity: disabled ? 0.5 : 1,
       child: Pressable(
         enabled: !disabled,
         scale: 0.95,
-        child: Material(
-          color: C.stone100,
-          borderRadius: BorderRadius.circular(16),
-          child: InkWell(borderRadius: BorderRadius.circular(16), onTap: disabled ? null : () => context.push(href), child: body),
+        child: DecoratedBox(
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), boxShadow: const [BoxShadow(color: Color(0x1410292A), blurRadius: 14, offset: Offset(0, 5))]),
+          child: Material(
+            color: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: const BorderSide(color: C.brand100)),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: disabled ? null : () => context.push(href),
+              child: Ink(
+                decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [C.brand50, Colors.white], stops: [0, 0.7])),
+                padding: const EdgeInsets.fromLTRB(8, 18, 8, 16),
+                child: Column(children: [
+                  Container(
+                    width: 60,
+                    height: 60,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [C.brand500, C.brand700]),
+                      border: Border.all(color: Colors.white, width: 3),
+                      boxShadow: const [BoxShadow(color: Color(0x33084A4C), blurRadius: 10, offset: Offset(0, 4))],
+                    ),
+                    child: Center(child: MotionIcon(icon, size: 28, color: Colors.white, delay: 160)),
+                  ),
+                  const SizedBox(height: 14),
+                  FittedBox(fit: BoxFit.scaleDown, child: Text(title, maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w600, color: C.ink, fontSize: 16, letterSpacing: -0.2))),
+                  const SizedBox(height: 4),
+                  Text(sub, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, height: 1.3, color: C.muted)),
+                ]),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -523,9 +542,12 @@ class PassengerProfileScreen extends StatelessWidget {
             ProfileForms(user: u, cities: d.l('cities'), onSaved: reload),
             const SizedBox(height: 16),
             MenuCard(items: [
+              MenuRow(Icons.record_voice_over_outlined, 'Test voice alerts', onTap: () => openVoiceTest(context)),
               MenuRow(Icons.help_outline_rounded, 'Help & support', onTap: () => openWeb('/support')),
               MenuRow(Icons.logout_rounded, 'Log out', danger: true, onTap: () => Session.I.logout()),
             ]),
+            const SizedBox(height: 20),
+            const MapCredit(),
           ]);
         },
       );

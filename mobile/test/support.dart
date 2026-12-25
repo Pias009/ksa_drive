@@ -131,6 +131,9 @@ Future<void> settle(WidgetTester t) async {
   await t.pump(const Duration(milliseconds: 300));
 }
 
+/// Shows [w] on its own, ready for [shot].
+Future<void> pumpForShot(WidgetTester t, Widget w) => t.pumpWidget(RepaintBoundary(key: _boundary, child: w));
+
 /// Saves a picture when SHOTS_DIR is set.
 Future<void> shot(WidgetTester t, String name) async {
   final dir = Platform.environment['SHOTS_DIR'];

@@ -19,6 +19,10 @@ class Sound {
   static String get lastSaid => _said;
   static DateTime _saidAt = DateTime(0);
 
+  /// Tests have no loudspeaker: they get the name of every sound instead.
+  @visibleForTesting
+  static void Function(String name)? heard;
+
   static Future<void> init() async {
     final p = await SharedPreferences.getInstance();
     enabled.value = p.getString(_key) != 'off';
@@ -33,9 +37,11 @@ class Sound {
   }
 
   /// tap · pop · success · error · notify · ride · arrived · complete
-  static void play(String name) {
+  /// Buttons (tap) are felt, never heard. [always] plays it with the sounds switched off too.
+  static void play(String name, {bool always = false}) {
     _vibrate(name);
-    if (!enabled.value) return;
+    if (name == 'tap' || (!enabled.value && !always)) return;
+    if (heard != null) return heard!(name);
     try {
       final spoken = name.startsWith('voice/');
       // one player for all spoken lines: a newer line replaces the one being said
@@ -54,6 +60,9 @@ class Sound {
     _saidAt = now;
     play('voice/$name');
   }
+
+  /// Plays one spoken line because the user asked to hear it.
+  static void sample(String type) => play('voice/${voiceOf(type)}', always: true);
 
   static void _vibrate(String name) {
     switch (name) {

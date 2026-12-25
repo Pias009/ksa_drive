@@ -3,17 +3,26 @@ import 'package:flutter/material.dart';
 import '../core/api.dart';
 import '../core/format.dart';
 import '../core/live.dart';
+import '../ui/motion.dart';
 import '../ui/theme.dart';
 import 'map_base.dart';
 import 'ride_map.dart';
+import 'trip_status_popup.dart';
 
-/// Trip map that fills its space, with the assigned car on it and the trip's status in the top right corner
-/// ("On the way · 12 min"). Before a chauffeur is assigned it is the plain route map.
+/// Trip map that fills its space, with the assigned car on it and the trip's status as a popup in the middle. Pushed
+/// up, the status is a badge in the top right corner ("On the way · 12 min") that opens the popup again. Before a chauffeur is assigned it is the plain route map.
 class LiveTripMap extends StatefulWidget {
-  const LiveTripMap({super.key, required this.rideId, required this.status, required this.points});
+  const LiveTripMap({super.key, required this.rideId, required this.status, required this.points, this.onTheWay = false});
   final String rideId;
   final String status;
   final List<MapPoint> points;
+
+  /// The chauffeur has set off (from the ride; the live position says it too, a moment later).
+  final bool onTheWay;
+
+  /// Forgets which steps the user pushed away.
+  @visibleForTesting
+  static void showAllAgain() => _LiveTripMapState._hidden.clear();
 
   @override
   State<LiveTripMap> createState() => _LiveTripMapState();
@@ -34,6 +43,15 @@ class _LiveTripMapState extends State<LiveTripMap> {
 
   /// Length of the booked trip by road, from the route on the map.
   num? _tripKm;
+
+  /// Popups the person has pushed away. Each step of a trip has its own, so the next one shows again.
+  static final _hidden = <String>{};
+
+  void _show(String key) {
+    setState(() => _hidden.remove(key));
+    // tapped on the full-screen map: the popup is on the page under it
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) Navigator.of(context, rootNavigator: true).pop();
+  }
 
   bool get _on => _watched.contains(widget.status);
 
@@ -95,11 +113,17 @@ class _LiveTripMapState extends State<LiveTripMap> {
     final stale = car?.b('stale') ?? false;
     // how much of the trip is done, only with the passenger on board: where the car started towards the pickup isn't known
     final done = widget.status == 'STARTED' && car != null && left != null && (_tripKm ?? 0) > 0 ? (1 - left.n('km') / _tripKm!).clamp(0.03, 1.0).toDouble() : null;
+    final step = TripStep.of(widget.status, onTheWay: widget.onTheWay, live: live);
+    final key = '${widget.rideId}:${step.name}';
+    final open = !_hidden.contains(key);
+    final page = ModalRoute.of(context);
     return LayoutBuilder(
-      builder: (context, box) => RideMap(
+      builder: (context, box) => Stack(alignment: Alignment.center, children: [
+      RideMap(
         points: widget.points,
         route: true,
         stats: car == null,
+        locate: !open,
         height: box.maxHeight,
         radius: 0,
         car: car == null ? null : LiveCar(
@@ -116,7 +140,33 @@ class _LiveTripMapState extends State<LiveTripMap> {
         carAlongKm: _alongKm,
         carNote: car == null || stale ? null : (widget.status == 'DRIVER_ARRIVED' ? 'Here' : (left == null ? null : '${left.b('approx') ? '~' : ''}${left.n('minutes').round()} min')),
         onRouteInfo: (r) => setState(() => _tripKm = r?.km),
-        corner: TripStatusBadge(status: widget.status, label: label, detail: detail, done: done, faded: _offline || stale, maxWidth: box.maxWidth * 0.7),
+        corner: _BadgeSpot(
+          page: page,
+          popupOpen: open,
+          child: TripStatusBadge(status: widget.status, label: label, detail: detail, done: done, faded: _offline || stale, maxWidth: box.maxWidth * 0.7, onTap: () => _show(key)),
+        ),
+      ),
+      TripStatusPopup(step: step, open: open, detail: detail, room: box.biggest, onHide: () => setState(() => _hidden.add(key))),
+      ]),
+    );
+  }
+}
+
+/// The badge steps aside while the popup says the same. On the full-screen map (another page) it is always there.
+class _BadgeSpot extends StatelessWidget {
+  const _BadgeSpot({required this.page, required this.popupOpen, required this.child});
+  final ModalRoute<Object?>? page;
+  final bool popupOpen;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final away = popupOpen && ModalRoute.of(context) == page;
+    final ms = Duration(milliseconds: still(context) ? 0 : 260);
+    return IgnorePointer(
+      ignoring: away,
+      child: ExcludeSemantics(
+        excluding: away,
+        child: AnimatedOpacity(opacity: away ? 0 : 1, duration: ms, child: AnimatedScale(scale: away ? 0.6 : 1, alignment: Alignment.topRight, duration: ms, curve: Curves.easeOutBack, child: child)),
       ),
     );
   }
@@ -148,7 +198,7 @@ class _LiveTripMapState extends State<LiveTripMap> {
 }
 
 class TripStatusBadge extends StatelessWidget {
-  const TripStatusBadge({super.key, required this.status, required this.label, this.detail, this.done, this.faded = false, required this.maxWidth});
+  const TripStatusBadge({super.key, required this.status, required this.label, this.detail, this.done, this.faded = false, required this.maxWidth, this.onTap});
   final String status, label;
   final String? detail;
 
@@ -159,6 +209,9 @@ class TripStatusBadge extends StatelessWidget {
   final bool faded;
   final double maxWidth;
 
+  /// Opens the status popup.
+  final VoidCallback? onTap;
+
   @override
   Widget build(BuildContext context) => ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
@@ -166,7 +219,10 @@ class TripStatusBadge extends StatelessWidget {
           color: Colors.white,
           elevation: 6,
           borderRadius: BorderRadius.circular(16),
-          child: Padding(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: onTap,
+            child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
               Row(mainAxisSize: MainAxisSize.min, children: [
@@ -181,10 +237,12 @@ class TripStatusBadge extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Flexible(child: _Swap(label, const TextStyle(fontSize: 16, height: 1.25, fontWeight: FontWeight.w600, color: C.ink))),
+                if (onTap != null) const Padding(padding: EdgeInsets.only(left: 4), child: Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: C.muted)),
               ]),
               if (detail != null) _Swap(detail!, const TextStyle(fontSize: 13, height: 1.35, color: C.muted, fontFeatures: [FontFeature.tabularFigures()])),
               if (done != null) Padding(padding: const EdgeInsets.only(top: 8, bottom: 2), child: _TripBar(done!, faded: faded)),
             ]),
+          ),
           ),
         ),
       );

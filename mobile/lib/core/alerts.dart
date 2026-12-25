@@ -40,6 +40,12 @@ const voices = {
 const _chauffeurOnly = {'NEW_OFFER', 'NEW_ASSIGNMENT', 'ASSIGNMENT_EXPIRED', 'ASSIGNMENT_REMOVED', 'PICKUP_SHARED', 'PASSENGER_DONE', 'EXTENSION_REQUEST', 'PASSENGER_CANCELLED', 'DRIVER_APPROVED', 'DRIVER_REJECTED'};
 const _both = {'BOOKED_TIME_UP', 'FARE_CHANGED', 'ADMIN_CANCELLED', 'MESSAGE'};
 
+/// The spoken alerts a chauffeur or a passenger can get, as type → name.
+Map<String, String> voicesFor({required bool driver}) => {
+      for (final e in voices.entries)
+        if (_both.contains(e.key) || _chauffeurOnly.contains(e.key) == driver) e.key: e.value,
+    };
+
 /// Part of the channel name. Android keeps a channel's sound forever, so a changed clip needs a new number here and in lib/voice.ts.
 const voiceVersion = 1;
 
@@ -112,8 +118,7 @@ class Alerts {
   static Future<void> login({required bool driver}) async {
     if (!_ready) return;
     try {
-      for (final e in voices.entries) {
-        if (!_both.contains(e.key) && _chauffeurOnly.contains(e.key) != driver) continue;
+      for (final e in voicesFor(driver: driver).entries) {
         await _android?.createNotificationChannel(AndroidNotificationChannel(channelOf(e.key), e.value, importance: Importance.max, sound: _sound(e.key)));
       }
       await _android?.requestNotificationsPermission();

@@ -367,39 +367,3 @@ class _LoopState extends State<Loop> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) => RepaintBoundary(child: AnimatedBuilder(animation: _a, builder: (c, child) => widget.builder(c, _a.value, child), child: widget.child));
 }
-
-/// Rings that spread out from [child] while the app is looking for something.
-class Searching extends StatelessWidget {
-  const Searching({super.key, required this.size, required this.child, this.color = C.brand500});
-  final double size;
-  final Widget child;
-  final Color color;
-  @override
-  Widget build(BuildContext context) => SizedBox(
-        width: size,
-        height: size,
-        child: Stack(clipBehavior: Clip.none, fit: StackFit.expand, children: [
-          Loop(
-            duration: const Duration(milliseconds: 2200),
-            builder: (_, t, _) => CustomPaint(painter: _Rings(t, color)),
-          ),
-          child,
-        ]),
-      );
-}
-
-class _Rings extends CustomPainter {
-  _Rings(this.t, this.color);
-  final double t;
-  final Color color;
-  @override
-  void paint(Canvas canvas, Size size) {
-    for (final phase in const [0.0, 0.5]) {
-      final v = (t + phase) % 1;
-      canvas.drawCircle(size.center(Offset.zero), size.width / 2 * (1 + 0.4 * v), Paint()..color = color.withValues(alpha: 0.28 * (1 - v)));
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _Rings old) => old.t != t || old.color != color;
-}

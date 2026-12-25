@@ -142,7 +142,7 @@ Future<bool> confirmSheet({
 }) async {
   final ctx = rootNavigatorKey.currentContext;
   if (ctx == null) return false;
-  Sound.play('pop');
+  Sound.play('tap');
   final ok = await showModalBottomSheet<bool>(
     context: ctx,
     backgroundColor: Colors.white,
