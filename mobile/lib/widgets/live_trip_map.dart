@@ -30,7 +30,8 @@ class _LiveTripMapState extends State<LiveTripMap> {
   // the road line is only sent when it changed (about once a minute), so the last one is kept
   num _roadV = 0;
   List<List<double>> _road = const [];
-  List<List<double>>? _ahead;
+  bool _roadOn = false;
+  double _alongKm = 0;
 
   bool get _on => _watched.contains(widget.status);
 
@@ -48,7 +49,7 @@ class _LiveTripMapState extends State<LiveTripMap> {
       _poller!.stop();
       _poller = null;
       _live = null;
-      _ahead = null;
+      _roadOn = false;
     }
   }
 
@@ -75,7 +76,8 @@ class _LiveTripMapState extends State<LiveTripMap> {
       setState(() {
         _live = d;
         _offline = false;
-        _ahead = route != null && route.n('v') == _roadV ? cutLine(_road, route.n('alongKm').toDouble()) : null;
+        _roadOn = route != null && route.n('v') == _roadV;
+        _alongKm = _roadOn ? route!.n('alongKm').toDouble() : 0;
       });
     } catch (_) {
       if (mounted) setState(() => _offline = true);
@@ -93,8 +95,18 @@ class _LiveTripMapState extends State<LiveTripMap> {
         stats: car == null,
         live: true,
         height: widget.height,
-        car: car == null ? null : LiveCar(car.n('lat').toDouble(), car.n('lng').toDouble(), heading: car.nOrNull('heading')?.toDouble(), stale: car.b('stale')),
-        carLine: car == null ? null : _ahead,
+        car: car == null ? null : LiveCar(
+                car.n('lat').toDouble(),
+                car.n('lng').toDouble(),
+                heading: car.nOrNull('heading')?.toDouble(),
+                stale: car.b('stale'),
+                speedKmh: car.nOrNull('speedKmh')?.toDouble(),
+                accuracy: car.nOrNull('accuracy')?.toDouble(),
+                at: car.nOrNull('at')?.toInt(),
+                ageMs: car.nOrNull('ageMs')?.toInt(),
+              ),
+        carLine: car == null || !_roadOn ? null : _road,
+        carAlongKm: _alongKm,
       ),
       if (live != null) ...[const SizedBox(height: 12), if (car == null) _waiting(live) else _stats(live, car)],
     ]);

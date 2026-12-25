@@ -77,7 +77,7 @@ export function quickLeft(ride: LiveRide, car: LatLng) {
 export async function getLiveTrip(rideId: string, user: CurrentUser, haveRoute: number) {
   const ride = await db.ride.findUnique({
     where: { id: rideId },
-    select: { ...liveRideSelect, driver: { select: { driver: { select: { availability: true, lat: true, lng: true, locAt: true, speedKmh: true, heading: true } } } } },
+    select: { ...liveRideSelect, driver: { select: { driver: { select: { availability: true, lat: true, lng: true, locAt: true, speedKmh: true, heading: true, gpsAccuracy: true } } } } },
   });
   if (!ride) return null;
   const team = user.role === "ADMIN" || user.role === "SUPER_ADMIN";
@@ -110,7 +110,11 @@ export async function getLiveTrip(rideId: string, user: CurrentUser, haveRoute: 
       ...here,
       heading: d.heading,
       speedKmh: age <= SPEED_FRESH_MS ? d.speedKmh : null,
+      accuracy: d.gpsAccuracy,
+      /** tells a new position from a repeated one */
+      at: d.locAt!.getTime(),
       ageSec: Math.round(age / 1000),
+      ageMs: age,
       stale,
     },
     /** Still driving another passenger. */

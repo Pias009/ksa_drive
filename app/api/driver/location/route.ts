@@ -18,6 +18,17 @@ async function track(userId: string, here: { lat: number; lng: number }, nowMs: 
   return watched;
 }
 
+/**
+ * A phone that loses GPS for a moment falls back to Wi-Fi or cell towers, hundreds of metres off, and would throw the car
+ * onto another road and back. Such a reading is skipped while there is a recent, much better one.
+ */
+const ROUGH_M = 40;
+const GOOD_FOR_MS = 10_000;
+function tooRough(accuracy: number | null, before: { gpsAccuracy: number | null; locAt: Date | null } | null, nowMs: number) {
+  if (accuracy == null || accuracy <= ROUGH_M || before?.gpsAccuracy == null || !before.locAt) return false;
+  return accuracy > before.gpsAccuracy * 2.5 && nowMs - before.locAt.getTime() < GOOD_FOR_MS;
+}
+
 /** km/h from any version of the page or app: `kmh` now; `speed` was m/s when sent with `src`, km/h before that. */
 function speedOf(body: Record<string, unknown>): number | null {
   if (typeof body.kmh === "number") return body.kmh;
@@ -48,16 +59,20 @@ export async function POST(req: Request) {
     }
     const num = (v: unknown, max: number) => (typeof v === "number" && v >= 0 && v <= max ? v : null);
     const gpsAccuracy = num(body.acc, 1e6);
-    here = { lat, lng };
     const kmh = speedOf(body);
     const before = user.driver;
-    const motion = carMotion(before, { lat, lng, accuracy: gpsAccuracy, speedMps: kmh == null ? null : kmh / 3.6, heading: body.heading }, now.getTime());
-    data = { lat, lng, ...motion, netMs: num(body.netMs, 60_000), locAt: now, gpsProblem: null, gpsProblemAt: null, gpsAccuracy, gpsSource, lastSeenAt: now };
+    const alive = { netMs: num(body.netMs, 60_000), gpsProblem: null, gpsProblemAt: null, gpsSource, lastSeenAt: now };
+    if (tooRough(gpsAccuracy, before, now.getTime())) data = alive;
+    else {
+      here = { lat, lng };
+      const motion = carMotion(before, { lat, lng, accuracy: gpsAccuracy, speedMps: kmh == null ? null : kmh / 3.6, heading: body.heading }, now.getTime());
+      data = { ...alive, lat, lng, ...motion, locAt: now, gpsAccuracy };
+    }
   }
   const [{ count }, { gpsEverySec, tripGpsSec }, watched] = await Promise.all([
     db.driverProfile.updateMany({ where: { userId: user.id, availability: { in: ["ONLINE", "ON_TRIP"] } }, data }),
     getTimings(),
-    here ? track(user.id, here, now.getTime()) : false,
+    here ? track(user.id, here, now.getTime()) : (tracked.get(user.id)?.watched ?? false),
   ]);
   return NextResponse.json({ saved: count > 0, everySec: watched ? Math.min(tripGpsSec, gpsEverySec) : gpsEverySec, took: performance.now() - began });
 }

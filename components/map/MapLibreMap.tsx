@@ -2,8 +2,11 @@
 
 import { maplibregl } from "@/components/map/maplibre";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { useEffect, useRef, useState } from "react";
-import { bearing } from "@/lib/geo";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Roads } from "@/components/map/road-snap";
+import { CarTrack, type CarReport } from "@/lib/car-track";
+import { cutLine, pointToPolyline, type LatLng } from "@/lib/geo";
+import { segmentsNear, toSegments, type Segment } from "@/lib/road-match";
 
 export type MapPoint = {
   lat: number;
@@ -15,13 +18,26 @@ export type MapPoint = {
 export type RouteInfo = { km: number; minutes: number; approx: boolean };
 
 /** A car that moves: `heading` in degrees (0 = north), greyed out when `stale`. */
-export type LiveCar = { lat: number; lng: number; heading: number | null; stale: boolean; label?: string };
+export type LiveCar = {
+  lat: number;
+  lng: number;
+  heading: number | null;
+  stale: boolean;
+  label?: string;
+  speedKmh?: number | null;
+  /** when the position came in, and how old it was when it was sent here (ms) */
+  at?: number;
+  ageMs?: number;
+  /** metres */
+  accuracy?: number | null;
+};
 
 export type MapProps = {
   points: MapPoint[];
   car?: LiveCar | null;
-  /** Road still ahead of the car, [lat, lng]. */
+  /** Road route the car is driving, [lat, lng], and how much of it is behind the car. Only the part ahead is drawn. */
   carLine?: [number, number][] | null;
+  carAlongKm?: number;
   /** Draw the road route through pickup → stops → drop. */
   route?: boolean;
   /** Show the viewer's live location (browser GPS) as a pulsing dot. */
@@ -127,16 +143,16 @@ function carElement() {
   return el;
 }
 
-const GLIDE_MS = 2_500;
-
 /** Vector map with ride pins. Import through <MapView> (client-only). */
-export function MapLibreMap({ points, car = null, carLine = null, route = false, live = false, onLocate, onRouteInfo, stats = false, theme = "dark", zoomButtons, className = "" }: MapProps) {
+export function MapLibreMap({ points, car = null, carLine = null, carAlongKm = 0, route = false, live = false, onLocate, onRouteInfo, stats = false, theme = "dark", zoomButtons, className = "" }: MapProps) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const markers = useRef<maplibregl.Marker[]>([]);
   const meMarker = useRef<maplibregl.Marker | null>(null);
   const meFixed = useRef(false);
   const carMarker = useRef<maplibregl.Marker | null>(null);
+  const track = useRef<CarTrack | null>(null);
+  const engine = useRef<{ near: (p: LatLng) => Segment[]; drawLine: () => void; go: () => void } | null>(null);
   const moved = useRef(false); // the viewer panned or zoomed: leave the view alone
   const [ready, setReady] = useState(false);
   const [me, setMe] = useState<{ lat: number; lng: number } | null>(null);
@@ -236,14 +252,85 @@ export function MapLibreMap({ points, car = null, carLine = null, route = false,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pointsKey, theme]);
 
-  // The moving car: glides from where it is shown to each new position.
-  const { lat: carLat, lng: carLng, heading: carHeading = null, stale: carStale = false, label: carLabel } = car ?? {};
+  // The moving car: drives on along its road between the phone's reports (lib/car-track.ts).
+  const { lat: carLat, lng: carLng, heading: carHeading = null, stale: carStale = false, label: carLabel, speedKmh: carSpeed = null, at: carAt = null, ageMs: carAge = null, accuracy: carAccuracy = null } = car ?? {};
+  const routeRoads = useMemo(() => (carLine ? toSegments(carLine.map(([lat, lng]) => ({ lat, lng }))) : []), [carLine]);
+  const line = useRef({ carLine, carAlongKm, routeRoads });
+  useEffect(() => {
+    line.current = { carLine, carAlongKm, routeRoads };
+  });
+
   useEffect(() => {
     const m = map.current;
     if (!m || !ready) return;
+    const tileRoads = new Roads(m);
+    let frame = 0;
+    let last = 0;
+    let lookedAt = 0;
+    let lineAt = 0;
+
+    const near = (p: LatLng) => [...tileRoads.near(p), ...segmentsNear(line.current.routeRoads, p)];
+    /** the road still ahead starts at the car as it is drawn */
+    const drawLine = () => {
+      const { carLine: all, carAlongKm: reported } = line.current;
+      const src = m.getSource("car-line") as maplibregl.GeoJSONSource | undefined;
+      const pts = all?.map(([lat, lng]) => ({ lat, lng })) ?? [];
+      let from = reported;
+      if (track.current && pts.length > 1) {
+        const start = Math.max(0, reported - 0.1);
+        const at = pointToPolyline(track.current.now, cutLine(pts, start, reported + 0.4));
+        if (at.distanceKm < 0.05) from = start + at.alongKm;
+      }
+      const left = cutLine(pts, from);
+      src?.setData(left.length > 1 ? { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: left.map((p) => [p.lng, p.lat]) } } : EMPTY);
+    };
+    const render = () => {
+      const t = performance.now();
+      const dt = (t - last) / 1000;
+      last = t;
+      const c = track.current;
+      const marker = carMarker.current;
+      if (!c || !marker) {
+        frame = 0;
+        return;
+      }
+      if (t - lookedAt > 500) {
+        lookedAt = t;
+        c.roads = near(c.p);
+      }
+      const moving = c.step(t, dt);
+      marker.setLngLat([c.now.lng, c.now.lat]).setRotation(c.heading);
+      if (t - lineAt > 1000 || !moving) {
+        lineAt = t;
+        drawLine();
+      }
+      frame = moving ? requestAnimationFrame(render) : 0;
+    };
+    engine.current = {
+      near,
+      drawLine,
+      go: () => {
+        if (frame) return;
+        last = performance.now();
+        frame = requestAnimationFrame(render);
+      },
+    };
+    return () => {
+      cancelAnimationFrame(frame);
+      engine.current = null;
+      track.current = null;
+    };
+  }, [ready]);
+
+  // A new report from the car.
+  useEffect(() => {
+    const m = map.current;
+    const e = engine.current;
+    if (!m || !ready || !e) return;
     if (carLat == null || carLng == null) {
       carMarker.current?.remove();
       carMarker.current = null;
+      track.current = null;
       return;
     }
     const to = { lat: carLat, lng: carLng };
@@ -252,43 +339,29 @@ export function MapLibreMap({ points, car = null, carLine = null, route = false,
       [...points, to].forEach((p) => b.extend([p.lng, p.lat]));
       m.fitBounds(b, { padding: { top: 90, bottom: 50, left: 50, right: 50 }, maxZoom: 15, duration });
     };
-    let mk = carMarker.current;
-    if (!mk) {
-      mk = carMarker.current = new maplibregl.Marker({ element: carElement(), anchor: "center", rotationAlignment: "map" }).setLngLat([to.lng, to.lat]).setRotation(carHeading ?? 0).addTo(m);
+    const report: CarReport = { pos: to, speed: carSpeed, heading: carHeading, at: carAt, seconds: carAge == null ? null : carAge / 1000, stale: carStale, accuracy: carAccuracy };
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const t = performance.now();
+    if (track.current && !still) track.current.update(report, t);
+    else track.current = new CarTrack(report, e.near(to), t);
+    const { now, heading } = track.current;
+    if (!carMarker.current) {
+      carMarker.current = new maplibregl.Marker({ element: carElement(), anchor: "center", rotationAlignment: "map" }).setLngLat([now.lng, now.lat]).addTo(m);
       if (!moved.current) fit(0);
-    }
-    const el = mk.getElement();
+    } else if (!moved.current && !m.getBounds().contains([to.lng, to.lat])) fit(600);
+    const el = carMarker.current.getElement();
     el.classList.toggle("otg-car-stale", carStale);
     el.title = carLabel ?? "Chauffeur's car";
-
-    const marker = mk;
-    const from = marker.getLngLat();
-    const metres = from.distanceTo(new maplibregl.LngLat(to.lng, to.lat));
-    if (!moved.current && !m.getBounds().contains([to.lng, to.lat])) fit(600);
-    const a0 = marker.getRotation();
-    const a1 = carHeading ?? (metres > 15 ? bearing(from, to) : a0);
-    const turn = ((a1 - a0 + 540) % 360) - 180; // the short way round
-    // a long jump (signal came back) or reduced motion: no glide
-    if (metres < 1 || metres > 2_000 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      marker.setLngLat([to.lng, to.lat]).setRotation(a1);
-      return;
-    }
-    const t0 = performance.now();
-    let frame = requestAnimationFrame(function step(now) {
-      const t = Math.min(1, Math.max(0, (now - t0) / GLIDE_MS));
-      marker.setLngLat([from.lng + (to.lng - from.lng) * t, from.lat + (to.lat - from.lat) * t]);
-      marker.setRotation(a0 + turn * Math.min(1, t * 3));
-      if (t < 1) frame = requestAnimationFrame(step);
-    });
-    return () => cancelAnimationFrame(frame);
+    if (still) {
+      carMarker.current.setLngLat([now.lng, now.lat]).setRotation(heading);
+      e.drawLine();
+    } else e.go();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [carLat, carLng, carHeading, carStale, carLabel, ready]);
+  }, [carLat, carLng, carHeading, carSpeed, carAt, carStale, carLabel, ready]);
 
   useEffect(() => {
-    if (!ready) return;
-    const src = map.current?.getSource("car-line") as maplibregl.GeoJSONSource | undefined;
-    src?.setData(carLine && carLine.length > 1 ? { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: carLine.map(([la, ln]) => [ln, la]) } } : EMPTY);
-  }, [carLine, ready]);
+    if (ready) engine.current?.drawLine();
+  }, [carLine, carAlongKm, ready]);
 
   // Road route.
   useEffect(() => {
@@ -300,6 +373,7 @@ export function MapLibreMap({ points, car = null, carLine = null, route = false,
     if (!route || stopsOnly.length < 2) {
       src?.setData(EMPTY);
       walk?.setData(EMPTY);
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- no route to ask for: clear the last one
       setInfo(null);
       onRouteRef.current?.(null);
       return;

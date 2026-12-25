@@ -8,6 +8,7 @@
     "vercel-build": "prisma generate && node scripts/copy-maplibre-worker.mjs && next build",
     "start": "next start",
     "lint": "eslint",
+    "test": "tsx --test lib/*.test.ts",
     "postinstall": "prisma generate && node scripts/copy-maplibre-worker.mjs",
     "db:push": "prisma db push",
     "db:deploy": "prisma db push && tsx scripts/mongo-indexes.ts",
