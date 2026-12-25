@@ -9,6 +9,7 @@ import { Spinner } from "@/components/forms";
 import { RateAndReport } from "@/components/ride/RateAndReport";
 import { TimelineList } from "@/components/ride/parts";
 import { TripClock } from "@/components/ride/TripClock";
+import { metresText } from "@/lib/extra-distance";
 import type { DriverView } from "@/components/ride/types";
 import { confirmSheet, toast } from "@/components/feedback/feedback";
 import type { SoundName } from "@/components/feedback/sound";
@@ -90,6 +91,7 @@ export function DriverRide({ id }: { id: string }) {
           {r.overtime && r.overtime.charge > 0 && (
             <SummaryRow icon="clock" label={`Overtime · ${r.overtime.overMin} min past booked time (${r.overtime.chargedMin} charged × ${sar(r.overtime.perMin)})`} value={`+ ${sar(r.overtime.charge)}`} />
           )}
+          {r.extra && <SummaryRow icon="route" label={`Past the drop-off · ${metresText(r.extra.meters)} × ${sar(r.extra.perKm)}/km`} value={`+ ${sar(r.extra.charge)}`} />}
           {r.extensionsTotal > 0 && (
             <SummaryRow
               icon="plus"
@@ -165,7 +167,7 @@ export function DriverRide({ id }: { id: string }) {
                 navLabel={r.stops.length > 2 ? `Directions · ${r.stops.length - 2} stop(s), then drop-off` : "Directions to drop-off"}
                 pending={pending}
                 onEnd={async () => {
-                  if (await confirmSheet({ title: "End this trip?", body: "Make sure you've reached the drop-off. The final fare, including any waiting, extensions and overtime, is shown next.", confirmLabel: "End trip", icon: "check" })) act(() => completeRide(r.id), "complete");
+                  if (await confirmSheet({ title: "End this trip?", body: "Make sure you've reached the drop-off. The final fare, including any waiting, extensions, overtime and extra distance, is shown next.", confirmLabel: "End trip", icon: "check" })) act(() => completeRide(r.id), "complete");
                 }}
               >
                 <TripClock r={r} role="driver" onChange={refresh} />

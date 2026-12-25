@@ -9,7 +9,9 @@ import '../core/config.dart';
 import '../core/location.dart';
 import '../core/sound.dart';
 import '../ui/theme.dart';
+import '../ui/widgets.dart';
 import 'map_base.dart';
+import 'map_sheet.dart';
 import 'place_input.dart';
 
 /// What /api/route/nearest says is around a point (lib/spot-text.ts SpotAbout).
@@ -112,6 +114,11 @@ class _PinPickerState extends State<PinPicker> {
   MapLibreMapController? _c;
   late LatLng _center = LatLng(widget.start?.lat ?? riyadhLat, widget.start?.lng ?? riyadhLng);
   bool _moving = false;
+  bool _byHand = false; // a finger moves the map (not the zoom or location button)
+  bool _small = false; // panel pulled down: only the address stays
+
+  /// While the map is dragged, everything over it goes away: the map is full screen.
+  bool get _clear => _moving && _byHand;
   _Near? _near;
   _Road? _road;
   SpotAbout? _about;
@@ -275,13 +282,15 @@ class _PinPickerState extends State<PinPicker> {
             compassEnabled: false,
             attributionButtonPosition: AttributionButtonPosition.bottomLeft,
             attributionButtonMargins: const math.Point(8, 190),
-            onCameraMoveStarted: (_) {
-              if (!_moving) setState(() => _moving = true);
-            },
+            onCameraMoveStarted: (reason) => setState(() {
+              _moving = true;
+              _byHand = reason == CameraMoveReason.gesture;
+            }),
             onCameraIdle: () {
               final t = _c?.cameraPosition?.target;
               setState(() {
                 _moving = false;
+                _byHand = false;
                 if (t != null) _center = t;
               });
               _lookup();
@@ -338,7 +347,7 @@ class _PinPickerState extends State<PinPicker> {
           left: 12,
           right: 12,
           top: math.max(12, pad.top),
-          child: Row(children: [
+          child: _fade(Row(children: [
             _roundBtn(Icons.arrow_back_rounded, () => Navigator.of(context).pop(), color: Colors.black),
             Expanded(
               child: Center(
@@ -356,22 +365,23 @@ class _PinPickerState extends State<PinPicker> {
               ),
             ),
             _roundBtn(Icons.my_location_rounded, _locating ? null : _locate, color: C.brand600, busy: _locating),
-          ]),
+          ])),
         ),
         // zoom buttons
         Positioned(
           right: 12,
           top: math.max(12, pad.top) + 60 + (_geoErr.isNotEmpty || (_geoAcc != null && (_locating || _geoAcc! > roughM)) ? 64 : 0),
-          child: Material(
+          child: _fade(Material(
             color: Colors.white,
             elevation: 4,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(12),
+            clipBehavior: Clip.antiAlias,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              InkWell(onTap: () => _c?.animateCamera(CameraUpdate.zoomIn()), child: const SizedBox(width: 36, height: 36, child: Icon(Icons.add_rounded, size: 20))),
-              Container(width: 36, height: 1, color: C.line),
-              InkWell(onTap: () => _c?.animateCamera(CameraUpdate.zoomOut()), child: const SizedBox(width: 36, height: 36, child: Icon(Icons.remove_rounded, size: 20))),
+              InkWell(onTap: () => _c?.animateCamera(CameraUpdate.zoomIn()), child: const SizedBox(width: 44, height: 44, child: Icon(Icons.add_rounded, size: 22, semanticLabel: 'Zoom in'))),
+              Container(width: 44, height: 1, color: C.line),
+              InkWell(onTap: () => _c?.animateCamera(CameraUpdate.zoomOut()), child: const SizedBox(width: 44, height: 44, child: Icon(Icons.remove_rounded, size: 22, semanticLabel: 'Zoom out'))),
             ]),
-          ),
+          )),
         ),
         if (_geoErr.isEmpty && _geoAcc != null && (_locating || _geoAcc! > roughM))
           Positioned(
@@ -403,84 +413,102 @@ class _PinPickerState extends State<PinPicker> {
           left: 0,
           right: 0,
           bottom: 0,
-          child: Container(
-            padding: EdgeInsets.fromLTRB(16, 16, 16, math.max(16, pad.bottom)),
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-              boxShadow: [BoxShadow(color: Color(0x26000000), blurRadius: 30, offset: Offset(0, -8))],
-            ),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Row(children: [
-                  Container(width: 40, height: 40, decoration: const BoxDecoration(color: C.stone100, shape: BoxShape.circle), child: const Icon(Icons.location_on_outlined, size: 18)),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _moving || _loading
-                        ? Text('Finding the road and landmarks…', style: TextStyle(fontSize: 14, color: Colors.black.withValues(alpha: 0.5)))
-                        : _near == null
-                            ? Text("Couldn't find a nearby area$areaIn. Move the pin a little and try again.", style: const TextStyle(fontSize: 14, color: C.rose700))
-                            : !_near!.served
-                                ? Text('This spot is outside our service area$areaIn. Move the pin into the city.', style: const TextStyle(fontSize: 14, color: C.rose700))
-                                : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                    Row(children: [
-                                      Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: Colors.black))),
-                                      if (_about?.roadAr != null) ...[
-                                        const SizedBox(width: 8),
-                                        ConstrainedBox(
-                                          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.35),
-                                          child: Text(_about!.roadAr!, textDirection: TextDirection.rtl, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Colors.black.withValues(alpha: 0.55))),
-                                        ),
-                                      ],
-                                    ]),
-                                    if (subtitle.isNotEmpty) Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Colors.black.withValues(alpha: 0.55))),
-                                    if (_offRoad)
-                                      Padding(
-                                        padding: const EdgeInsets.only(top: 2),
-                                        child: Text(
-                                          '•••  ${_road!.distanceM < 1000 ? '${_road!.distanceM.round()} m' : '${(_road!.distanceM / 1000).toStringAsFixed(1)} km'} to the road · ${drop ? 'the ride ends at the dot' : 'your chauffeur stops at the dot'}',
-                                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: C.brand600),
-                                        ),
-                                      ),
-                                  ]),
+          child: AnimatedSlide(
+            offset: Offset(0, _clear ? 1.1 : 0),
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onVerticalDragUpdate: (_) {},
+              onVerticalDragEnd: _panelDrag,
+              child: Container(
+                padding: EdgeInsets.fromLTRB(16, 0, 16, math.max(16, pad.bottom)),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                  boxShadow: [BoxShadow(color: Color(0x26000000), blurRadius: 30, offset: Offset(0, -8))],
+                ),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  SheetHandle(label: _small ? 'Show confirm button' : 'Show full map', onTap: () => setState(() => _small = !_small), onDragEnd: _panelDrag),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Row(children: [
+                      const IconDisc(Icons.location_on_outlined, color: C.ink, background: C.stone100),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _moving || _loading
+                            ? Text('Finding the road and landmarks…', style: const TextStyle(fontSize: 14, color: C.muted))
+                            : _near == null
+                                ? Text("Couldn't find a nearby area$areaIn. Move the pin a little and try again.", style: const TextStyle(fontSize: 14, color: C.rose700))
+                                : !_near!.served
+                                    ? Text('This spot is outside our service area$areaIn. Move the pin into the city.', style: const TextStyle(fontSize: 14, color: C.rose700))
+                                    : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                        Row(children: [
+                                          Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16, color: Colors.black))),
+                                          if (_about?.roadAr != null) ...[
+                                            const SizedBox(width: 8),
+                                            ConstrainedBox(
+                                              constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.35),
+                                              child: Text(_about!.roadAr!, textDirection: TextDirection.rtl, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: C.muted)),
+                                            ),
+                                          ],
+                                        ]),
+                                        if (subtitle.isNotEmpty) Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: C.muted)),
+                                        if (_offRoad)
+                                          Padding(
+                                            padding: const EdgeInsets.only(top: 2),
+                                            child: Text(
+                                              '${_road!.distanceM < 1000 ? '${_road!.distanceM.round()} m' : '${(_road!.distanceM / 1000).toStringAsFixed(1)} km'} to the road · ${drop ? 'the ride ends at the dot' : 'your chauffeur stops at the dot'}',
+                                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: C.brand600),
+                                            ),
+                                          ),
+                                      ]),
+                      ),
+                    ]),
+                  ),
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.topCenter,
+                    child: _small ? const SizedBox(width: double.infinity) : Padding(padding: const EdgeInsets.only(top: 12), child: Btn(
+                    drop ? 'Confirm drop-off here' : 'Confirm pickup here',
+                    variant: BtnVariant.black,
+                    size: BtnSize.lg,
+                    expand: true,
+                    onPressed: !canConfirm
+                        ? null
+                        : () {
+                            final n = _near!;
+                            Sound.play('tap');
+                            final r = _road;
+                            Navigator.of(context).pop(PinResult(
+                              _center.latitude,
+                              _center.longitude,
+                              n.place,
+                              n.distanceKm,
+                              r != null ? (lat: r.lat, lng: r.lng, name: r.name) : null,
+                              _about,
+                            ));
+                          },
+                  )),
                   ),
                 ]),
               ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                height: 56,
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Colors.black,
-                    disabledBackgroundColor: C.stone200,
-                    disabledForegroundColor: Colors.black.withValues(alpha: 0.4),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  ),
-                  onPressed: !canConfirm
-                      ? null
-                      : () {
-                          final n = _near!;
-                          Sound.play('tap');
-                          final r = _road;
-                          Navigator.of(context).pop(PinResult(
-                            _center.latitude,
-                            _center.longitude,
-                            n.place,
-                            n.distanceKm,
-                            r != null ? (lat: r.lat, lng: r.lng, name: r.name) : null,
-                            _about,
-                          ));
-                        },
-                  child: Text(drop ? 'Confirm drop-off here' : 'Confirm pickup here', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                ),
-              ),
-            ]),
+            ),
           ),
         ),
       ]),
     );
+  }
+
+  Widget _fade(Widget child) => IgnorePointer(
+        ignoring: _clear,
+        child: AnimatedOpacity(opacity: _clear ? 0 : 1, duration: const Duration(milliseconds: 180), child: child),
+      );
+
+  void _panelDrag(DragEndDetails d) {
+    final v = d.primaryVelocity ?? 0;
+    if (v != 0) setState(() => _small = v > 0);
   }
 
   Widget _roundBtn(IconData ic, VoidCallback? onTap, {required Color color, bool busy = false}) => Material(
@@ -491,8 +519,8 @@ class _PinPickerState extends State<PinPicker> {
           customBorder: const CircleBorder(),
           onTap: onTap,
           child: SizedBox(
-            width: 44,
-            height: 44,
+            width: 48,
+            height: 48,
             child: busy ? _Pulse(child: Icon(ic, color: color, size: 22)) : Icon(ic, color: color, size: 22),
           ),
         ),

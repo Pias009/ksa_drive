@@ -29,11 +29,11 @@ class DriverHomeScreen extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
-            _Stat("Today's trips", '${d.n('todayTrips').round()}'),
-            const SizedBox(width: 12),
-            _Stat("Today's earnings", sar(d.n('todayEarned'))),
-            const SizedBox(width: 12),
-            _Stat('Rating', d.nOrNull('rating') != null ? '★ ${d.n('rating').toStringAsFixed(1)}' : 'New'),
+            _Stat('Trips today', '${d.n('todayTrips').round()}'),
+            const SizedBox(width: 8),
+            _Stat('Earned today', sar(d.n('todayEarned'))),
+            const SizedBox(width: 8),
+            _Stat('Rating', d.nOrNull('rating') != null ? d.n('rating').toStringAsFixed(1) : 'New', star: d.nOrNull('rating') != null),
           ]),
           const SizedBox(height: 20),
           DriverDashboard(home: d, reloadHome: reload),
@@ -44,16 +44,21 @@ class DriverHomeScreen extends StatelessWidget {
 }
 
 class _Stat extends StatelessWidget {
-  const _Stat(this.label, this.value);
+  const _Stat(this.label, this.value, {this.star = false});
   final String label, value;
+  final bool star;
   @override
   Widget build(BuildContext context) => Expanded(
         child: AppCard(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          padding: const EdgeInsets.all(12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: C.muted)),
+            FitLine(height: 18, child: Text(label, style: const TextStyle(fontSize: 13, color: C.muted))),
             const SizedBox(height: 2),
-            FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: C.ink))),
+            FitLine(height: 24, child: Row(children: [
+              if (star) const Icon(Icons.star_rounded, size: 20, color: C.amber500),
+              if (star) const SizedBox(width: 4),
+              Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: C.ink)),
+            ])),
           ]),
         ),
       );
@@ -194,24 +199,25 @@ class _DriverDashboardState extends State<DriverDashboard> {
         Padding(
           padding: const EdgeInsets.only(bottom: 20),
           child: Material(
-            color: C.sky600,
+            color: C.sky800,
             borderRadius: BorderRadius.circular(16),
-            elevation: 4,
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
               onTap: () => context.push('/driver/ride/${r.s('id')}'),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 child: Row(children: [
-                  const Icon(Icons.directions_car_outlined, size: 22, color: Colors.white),
+                  const Icon(Icons.directions_car_outlined, size: 24, color: Colors.white),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text.rich(TextSpan(style: const TextStyle(fontSize: 14, color: Colors.white), children: [
-                      const TextSpan(text: 'Ride in progress', style: TextStyle(fontWeight: FontWeight.w700)),
-                      TextSpan(text: ' · ${r.l('stops').firstOrNull?.s('name') ?? ''} → ${r.l('stops').lastOrNull?.s('name') ?? ''}'),
-                    ])),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Text('Ride in progress', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white)),
+                      const SizedBox(height: 2),
+                      RouteText(r.l('stops').firstOrNull?.s('name') ?? '', r.l('stops').lastOrNull?.s('name') ?? '', style: const TextStyle(fontSize: 14, color: Colors.white)),
+                    ]),
                   ),
-                  const Text('Open →', style: TextStyle(fontWeight: FontWeight.w600, color: Colors.white)),
+                  const SizedBox(width: 8),
+                  const Icon(Icons.chevron_right_rounded, size: 24, color: Colors.white),
                 ]),
               ),
             ),
@@ -233,7 +239,8 @@ class _DriverDashboardState extends State<DriverDashboard> {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       const Text('Active · On drive now', style: TextStyle(fontWeight: FontWeight.w600, color: C.emerald900, fontSize: 15)),
-                      Text.rich(TextSpan(style: TextStyle(fontSize: 14, color: C.emerald800.withValues(alpha: 0.8)), children: [
+                      const SizedBox(height: 2),
+                      Text.rich(TextSpan(style: const TextStyle(fontSize: 14, height: 1.35, color: C.emerald800), children: [
                         const TextSpan(text: 'Near '),
                         TextSpan(text: d?.s('currentArea') ?? _area?.s('nameEn') ?? '', style: const TextStyle(fontWeight: FontWeight.w700)),
                         const TextSpan(text: ' · The team can see you and assign rides to you'),
@@ -243,9 +250,9 @@ class _DriverDashboardState extends State<DriverDashboard> {
                 ]),
                 const SizedBox(height: 16),
                 Row(children: [
-                  Expanded(child: Btn('Change area', variant: BtnVariant.secondary, size: BtnSize.sm, expand: true, onPressed: () => setState(() => _changing = true))),
+                  Expanded(child: Btn('Change area', variant: BtnVariant.secondary, expand: true, onPressed: () => setState(() => _changing = true))),
                   const SizedBox(width: 8),
-                  Expanded(child: Btn('Go offline', variant: BtnVariant.ghost, size: BtnSize.sm, expand: true, onPressed: _pending ? null : _offline)),
+                  Expanded(child: Btn('Go offline', variant: BtnVariant.secondary, expand: true, onPressed: _pending ? null : _offline)),
                 ]),
               ]),
             )
@@ -255,19 +262,20 @@ class _DriverDashboardState extends State<DriverDashboard> {
               padding: const EdgeInsets.all(20),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 const Text('On a trip', style: TextStyle(fontWeight: FontWeight.w600, color: C.sky900, fontSize: 15)),
-                Text("You'll be active again when you complete this ride.", style: TextStyle(fontSize: 14, color: C.sky800.withValues(alpha: 0.8))),
+                Text("You'll be active again when you complete this ride.", style: const TextStyle(fontSize: 14, color: C.sky800)),
               ]),
             )
           else
             Padding(
               padding: const EdgeInsets.all(16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Text(_changing ? 'Where are you now?' : "You're offline, ${widget.home.s('name') ?? ''}", style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                Text(_changing ? 'Where are you now?' : "You're offline, ${widget.home.s('name') ?? ''}", style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 18)),
+                const SizedBox(height: 4),
                 const Text('Go active so the team can assign you rides. Best-rated active chauffeurs get priority.', style: TextStyle(fontSize: 14, color: C.muted)),
                 const SizedBox(height: 12),
                 PlaceInput(value: _area, onChanged: (p) => setState(() => _area = p), cityId: widget.home.s('cityId'), allowCreate: false, online: false, placeholder: 'Your current area, e.g. Olaya', dot: 'pickup'),
                 const SizedBox(height: 12),
-                Btn(_changing ? 'Update area' : 'Go active', size: BtnSize.lg, expand: true, loading: _pending, icon: _pending ? null : Icons.circle, onPressed: _pending || _area == null ? null : () => _online(_area)),
+                Btn(_changing ? 'Update area' : 'Go active', size: BtnSize.lg, expand: true, loading: _pending, icon: _pending ? null : Icons.power_settings_new_rounded, onPressed: _pending || _area == null ? null : () => _online(_area)),
                 const SizedBox(height: 8),
                 Btn(_locating ? 'Locating…' : 'Use my location once', variant: BtnVariant.secondary, size: BtnSize.lg, expand: true, icon: Icons.my_location_rounded, onPressed: _locating ? null : _locateOnce),
                 if (_changing) ...[const SizedBox(height: 8), Btn('Cancel', variant: BtnVariant.ghost, size: BtnSize.lg, expand: true, onPressed: () => setState(() => _changing = false))],
@@ -275,24 +283,10 @@ class _DriverDashboardState extends State<DriverDashboard> {
             ),
           Container(
             decoration: const BoxDecoration(border: Border(top: BorderSide(color: C.line))),
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-            child: Wrap(spacing: 16, runSpacing: 4, children: [
-              Row(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.directions_car_outlined, size: 14, color: C.muted),
-                const SizedBox(width: 6),
-                Text(widget.home.s('car') ?? '', style: const TextStyle(fontSize: 12, color: C.muted)),
-              ]),
-              if (routes.isNotEmpty)
-                Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Padding(padding: EdgeInsets.only(top: 2), child: Icon(Icons.route_outlined, size: 14, color: C.muted)),
-                  const SizedBox(width: 6),
-                  Flexible(child: Text(routes.join(' | '), style: const TextStyle(fontSize: 12, color: C.muted))),
-                ])
-              else
-                GestureDetector(
-                  onTap: () => context.push('/driver/routes'),
-                  child: const Text('Add your routes', style: TextStyle(fontSize: 12, color: C.brand700, decoration: TextDecoration.underline)),
-                ),
+            padding: EdgeInsets.fromLTRB(16, 12, 16, routes.isEmpty ? 0 : 12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              _infoLine(Icons.directions_car_outlined, widget.home.s('car') ?? ''),
+              if (routes.isNotEmpty) ...[const SizedBox(height: 8), _infoLine(Icons.route_outlined, routes.join('\n'))] else LinkBtn('Add your routes', icon: Icons.add_rounded, color: C.brand700, onTap: () => context.push('/driver/routes')),
             ]),
           ),
         ]),
@@ -335,6 +329,12 @@ class _DriverDashboardState extends State<DriverDashboard> {
   }
 }
 
+Widget _infoLine(IconData icon, String text) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Icon(icon, size: 18, color: C.muted),
+      const SizedBox(width: 10),
+      Expanded(child: Text(text, style: const TextStyle(fontSize: 14, height: 1.35, color: C.muted))),
+    ]);
+
 class _SectionHead extends StatelessWidget {
   const _SectionHead(this.title, {this.count = 0, this.live = false});
   final String title;
@@ -354,7 +354,7 @@ class _SectionHead extends StatelessWidget {
             Row(children: [
               Container(width: 6, height: 6, decoration: const BoxDecoration(color: C.emerald500, shape: BoxShape.circle)),
               const SizedBox(width: 6),
-              const Text('Live', style: TextStyle(fontSize: 12, color: C.muted)),
+              const Text('Live', style: TextStyle(fontSize: 13, color: C.muted)),
             ]),
         ]),
       );
@@ -381,11 +381,11 @@ class _PulseDotState extends State<_PulseDot> with SingleTickerProviderStateMixi
           width: 48,
           height: 48,
           decoration: BoxDecoration(
-            color: C.emerald500,
+            color: C.emerald700,
             shape: BoxShape.circle,
             boxShadow: [BoxShadow(color: C.emerald500.withValues(alpha: 0.5 * (1 - _c.value)), spreadRadius: 12 * _c.value)],
           ),
-          child: const Center(child: Text('●', style: TextStyle(fontSize: 20, color: Colors.white))),
+          child: const Icon(Icons.directions_car_rounded, size: 24, color: Colors.white),
         ),
       );
 }

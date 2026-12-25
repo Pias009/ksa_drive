@@ -15,6 +15,7 @@ export const DEFAULT_SETTINGS = {
   adminDispatch: 1, // 1 = every new booking waits in the admin panel; 0 = offered straight to chauffeurs of its car type
   waitFreeMin: 5, // free waiting at pickup (from the later of pickup time and arrival); after it the car type's waiting rate (Fares & traffic) applies
   overtimeGraceMin: 10, // free minutes after the booked time ends (hourly hours / trip estimate + extensions); then overtime is charged per minute
+  extraFreeM: 200, // around the drop-off nothing is charged; further on, every metre from the drop-off costs trip fee ÷ trip distance
   arriveRadiusM: 500, // "Arrived" unlocks when the chauffeur's phone is this close to an exact pickup pin
   driverAcceptMin: 10, // driver must accept an assignment within this time, else it returns to the admin queue
   routeRadiusKm: 2, // used to suggest drivers whose route covers the trip

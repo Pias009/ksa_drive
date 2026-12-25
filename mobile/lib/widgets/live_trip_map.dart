@@ -7,14 +7,13 @@ import '../ui/theme.dart';
 import 'map_base.dart';
 import 'ride_map.dart';
 
-/// Trip map with the assigned car on it, plus speed, km left and arrival time under the map
-/// (components/ride/LiveTripMap.tsx). Before a chauffeur is assigned it is the plain route map.
+/// Trip map that fills its space, with the assigned car on it and the trip's status in the top right corner
+/// ("On the way · 12 min"). Before a chauffeur is assigned it is the plain route map.
 class LiveTripMap extends StatefulWidget {
-  const LiveTripMap({super.key, required this.rideId, required this.status, required this.points, this.height = 256});
+  const LiveTripMap({super.key, required this.rideId, required this.status, required this.points});
   final String rideId;
   final String status;
   final List<MapPoint> points;
-  final double height;
 
   @override
   State<LiveTripMap> createState() => _LiveTripMapState();
@@ -30,7 +29,8 @@ class _LiveTripMapState extends State<LiveTripMap> {
   // the road line is only sent when it changed (about once a minute), so the last one is kept
   num _roadV = 0;
   List<List<double>> _road = const [];
-  List<List<double>>? _ahead;
+  bool _roadOn = false;
+  double _alongKm = 0;
 
   bool get _on => _watched.contains(widget.status);
 
@@ -48,7 +48,7 @@ class _LiveTripMapState extends State<LiveTripMap> {
       _poller!.stop();
       _poller = null;
       _live = null;
-      _ahead = null;
+      _roadOn = false;
     }
   }
 
@@ -75,7 +75,8 @@ class _LiveTripMapState extends State<LiveTripMap> {
       setState(() {
         _live = d;
         _offline = false;
-        _ahead = route != null && route.n('v') == _roadV ? cutLine(_road, route.n('alongKm').toDouble()) : null;
+        _roadOn = route != null && route.n('v') == _roadV;
+        _alongKm = _roadOn ? route!.n('alongKm').toDouble() : 0;
       });
     } catch (_) {
       if (mounted) setState(() => _offline = true);
@@ -86,79 +87,96 @@ class _LiveTripMapState extends State<LiveTripMap> {
   Widget build(BuildContext context) {
     final live = _on ? _live : null;
     final car = live?.mOrNull('car');
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      RideMap(
+    final (label, detail) = tripStatusText(widget.status, live, offline: _offline);
+    return LayoutBuilder(
+      builder: (context, box) => RideMap(
         points: widget.points,
         route: true,
         stats: car == null,
-        live: true,
-        height: widget.height,
-        car: car == null ? null : LiveCar(car.n('lat').toDouble(), car.n('lng').toDouble(), heading: car.nOrNull('heading')?.toDouble(), stale: car.b('stale')),
-        carLine: car == null ? null : _ahead,
+        height: box.maxHeight,
+        radius: 0,
+        car: car == null ? null : LiveCar(
+                car.n('lat').toDouble(),
+                car.n('lng').toDouble(),
+                heading: car.nOrNull('heading')?.toDouble(),
+                stale: car.b('stale'),
+                speedKmh: car.nOrNull('speedKmh')?.toDouble(),
+                accuracy: car.nOrNull('accuracy')?.toDouble(),
+                at: car.nOrNull('at')?.toInt(),
+                ageMs: car.nOrNull('ageMs')?.toInt(),
+              ),
+        carLine: car == null || !_roadOn ? null : _road,
+        carAlongKm: _alongKm,
+        corner: TripStatusBadge(status: widget.status, label: label, detail: detail, faded: _offline || (car?.b('stale') ?? false), maxWidth: box.maxWidth * 0.7),
       ),
-      if (live != null) ...[const SizedBox(height: 12), if (car == null) _waiting(live) else _stats(live, car)],
-    ]);
-  }
-
-  Widget _waiting(Json live) {
-    final opensAt = live.s('opensAt');
-    return Text(
-      opensAt != null
-          ? 'You can follow the car here from ${fmtDateTime(opensAt)}, 2 hours before pickup, or as soon as your chauffeur sets off.'
-          : "The car appears here as soon as the chauffeur's phone shares its location.",
-      style: const TextStyle(fontSize: 14, color: C.muted),
     );
   }
+}
 
-  Widget _stats(Json live, Json car) {
-    final left = live.mOrNull('left');
-    final arriveAt = live.s('arriveAt');
-    final arrived = live.s('status') == 'DRIVER_ARRIVED';
-    final stale = car.b('stale');
-    final old = stale || _offline;
-    final speed = car.nOrNull('speedKmh');
-    final about = left != null && left.b('approx') ? '~' : '';
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: C.line)),
-        child: Row(children: [
-          _stat('Speed', speed == null || old ? '–' : '${speed.round()}', 'km/h'),
-          _stat(live.s('to') == 'drop' ? 'To drop-off' : 'To pickup', arrived ? '0' : (left == null ? '–' : '$about${kmText(left['km'])}'), 'km'),
-          _stat(
-            arriveAt != null ? 'Arrives' : 'Drive time',
-            arrived ? 'Here' : (arriveAt != null ? fmtTime(arriveAt) : (left == null ? '–' : '$about${left.n('minutes')}')),
-            left == null || arrived ? '' : (arriveAt != null ? 'in ${left.n('minutes')} min' : 'min'),
-          ),
-        ]),
-      ),
-      const SizedBox(height: 8),
-      Row(children: [
-        const SizedBox(width: 4),
-        Container(width: 8, height: 8, decoration: BoxDecoration(color: old ? const Color(0xFFA8A29E) : const Color(0xFF10B981), shape: BoxShape.circle)),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            _offline
-                ? 'Connection problem. Retrying…'
-                : stale
-                    ? 'No new position for ${(car.n('ageSec') / 60).round()} min. The car is shown where it was last.'
-                    : live.b('busy')
-                        ? 'Live. The chauffeur is finishing another trip first.'
-                        : 'Live location of the car',
-            style: const TextStyle(fontSize: 12, color: C.muted),
+/// What the badge on the map says: the step the trip is in, and the time or distance left when the car is live.
+(String, String?) tripStatusText(String status, Json? live, {bool offline = false}) {
+  final car = live?.mOrNull('car');
+  final left = live?.mOrNull('left');
+  final onTheWay = status == 'ACCEPTED' && live != null && (live.b('onTheWay') || live.s('arriveAt') != null);
+  final label = switch (status) {
+    'OPEN' => 'Finding chauffeur',
+    'ASSIGNED' => 'Confirming',
+    'ACCEPTED' => onTheWay ? 'On the way' : 'Confirmed',
+    'DRIVER_ARRIVED' => 'Arrived',
+    'STARTED' => 'Picked up',
+    _ => rideStatusLabel[status] ?? status,
+  };
+  if (offline) return (label, 'Reconnecting…');
+  if (car == null || status == 'DRIVER_ARRIVED') return (label, null);
+  if (car.b('stale')) return (label, 'Seen ${(car.n('ageSec') / 60).ceil()} min ago');
+  if (live!.b('busy')) return (label, 'Finishing another trip');
+  if (left == null) return (label, null);
+  final about = left.b('approx') ? '~' : '';
+  final km = '$about${kmText(left['km'])} km';
+  final min = '$about${left.n('minutes').round()} min';
+  if (status == 'STARTED') return (label, '$min to drop-off');
+  return (label, onTheWay ? '$min · $km' : '$km away');
+}
+
+class TripStatusBadge extends StatelessWidget {
+  const TripStatusBadge({super.key, required this.status, required this.label, this.detail, this.faded = false, required this.maxWidth});
+  final String status, label;
+  final String? detail;
+
+  /// The position is old: the dot turns grey.
+  final bool faded;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        child: Material(
+          color: Colors.white,
+          elevation: 6,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: faded
+                        ? C.stone400
+                        : switch (status) {
+                            'OPEN' || 'ASSIGNED' => C.amber500,
+                            _ => C.emerald500,
+                          },
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, height: 1.25, fontWeight: FontWeight.w600, color: C.ink))),
+              ]),
+              if (detail != null) Text(detail!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, height: 1.35, color: C.muted, fontFeatures: [FontFeature.tabularFigures()])),
+            ]),
           ),
         ),
-      ]),
-    ]);
-  }
-
-  Widget _stat(String label, String value, String unit) => Expanded(
-        child: Column(children: [
-          Text(label, style: const TextStyle(fontSize: 12, color: C.muted)),
-          const SizedBox(height: 2),
-          Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()])),
-          Text(unit, style: const TextStyle(fontSize: 12, color: C.muted)),
-        ]),
       );
 }

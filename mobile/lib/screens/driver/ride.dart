@@ -158,6 +158,7 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
       final mins = s0 != null && s1 != null ? (s1.difference(s0).inSeconds / 60).round().clamp(1, 1 << 30) : r.n('minutes').round();
       final w = r.mOrNull('waiting');
       final ot = r.mOrNull('overtime');
+      final extra = r.mOrNull('extra');
       return page([
         Center(
           child: TweenAnimationBuilder<double>(
@@ -166,15 +167,15 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
             curve: Curves.elasticOut,
             builder: (context, v, child) => Transform.scale(scale: v, child: child),
             child: Container(
-              width: 80,
-              height: 80,
-              decoration: BoxDecoration(color: C.emerald500, shape: BoxShape.circle, boxShadow: [BoxShadow(color: C.emerald500.withValues(alpha: 0.3), blurRadius: 16, offset: const Offset(0, 6))]),
-              child: const Icon(Icons.check_rounded, size: 44, color: Colors.white),
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(color: C.emerald700, shape: BoxShape.circle, boxShadow: [BoxShadow(color: C.emerald500.withValues(alpha: 0.3), blurRadius: 16, offset: const Offset(0, 6))]),
+              child: const Icon(Icons.check_rounded, size: 40, color: Colors.white),
             ),
           ),
         ),
         const SizedBox(height: 16),
-        const Text('Trip completed!', textAlign: TextAlign.center, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w600, letterSpacing: -0.5)),
+        const Text('Trip completed!', textAlign: TextAlign.center, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w600, letterSpacing: -0.5)),
         const SizedBox(height: 24),
         _box(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Padding(padding: EdgeInsets.only(bottom: 4), child: Text('Trip summary', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600))),
@@ -188,6 +189,8 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
           ),
           if (ot != null && ot.n('charge') > 0)
             _SummaryRow(Icons.schedule_rounded, 'Overtime · ${ot.n('overMin').round()} min past booked time (${ot.n('chargedMin').round()} charged × ${sar(ot.n('perMin'))})', '+ ${sar(ot.n('charge'))}'),
+          if (extra != null)
+            _SummaryRow(Icons.route_outlined, 'Past the drop-off · ${metresText(extra['meters'])} × ${sar(extra.n('perKm'))}/km', '+ ${sar(extra.n('charge'))}'),
           if (extTotal > 0)
             _SummaryRow(Icons.add_rounded, 'Extensions · ${r.l('extensions').where((e) => e.s('status') == 'ACCEPTED').map((e) => e.s('label')).join(', ')}', '+ ${sar(extTotal)}'),
           _SummaryRow(Icons.payments_outlined, 'Final fare (cash)', sar(earning), big: true, last: true),
@@ -195,22 +198,15 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
         if (r.s('receiptUrl') != null) ...[
           const SizedBox(height: 16),
           Row(children: [
-            Expanded(child: _whiteBtn(Icons.receipt_long_outlined, 'View receipt', () => openReceipt(r.s('receiptUrl')!))),
+            Expanded(child: Btn('View receipt', variant: BtnVariant.secondary, expand: true, onPressed: () => openReceipt(r.s('receiptUrl')!))),
             const SizedBox(width: 12),
-            Expanded(child: _whiteBtn(Icons.download_rounded, 'Download PDF', () => openReceipt(r.s('receiptUrl')!, download: true))),
+            Expanded(child: Btn('PDF', icon: Icons.download_rounded, variant: BtnVariant.secondary, expand: true, onPressed: () => openReceipt(r.s('receiptUrl')!, download: true))),
           ]),
         ],
         const SizedBox(height: 16),
         _box(RateAndReport(rideId: r.s('id')!, who: firstName(passenger.s('name')), rated: r.mOrNull('myRating')?.n('stars').toInt(), onDone: refreshRide)),
         const SizedBox(height: 32),
-        SizedBox(
-          height: 56,
-          child: FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: C.emerald500, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
-            onPressed: () => context.go('/driver'),
-            child: const Text('Ready for next ride', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-          ),
-        ),
+        _bigBtn('Ready for next ride', BtnVariant.emerald, () => context.go('/driver')),
       ]);
     }
 
@@ -236,7 +232,7 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
           },
         ),
         const SizedBox(height: 16),
-        Center(child: TextButton(onPressed: () => context.go('/driver'), child: Text('← Back to offers', style: TextStyle(fontSize: 14, color: Colors.black.withValues(alpha: 0.55))))),
+        Center(child: LinkBtn('Back to offers', icon: Icons.arrow_back_rounded, color: C.muted, onTap: () => context.go('/driver'))),
       ]);
     }
 
@@ -251,10 +247,9 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
     final phone = passenger.s('phone');
 
     return page([
-      Row(children: [
-        Expanded(child: Text(title, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600, letterSpacing: -0.4))),
-        StatusPill(status: status, label: r.s('statusLabel')),
-      ]),
+      Align(alignment: Alignment.centerLeft, child: StatusPill(status: status, label: r.s('statusLabel'))),
+      const SizedBox(height: 10),
+      Text(title, style: const TextStyle(fontSize: 24, height: 1.2, fontWeight: FontWeight.w600, letterSpacing: -0.4)),
       if (_err != null) ...[const SizedBox(height: 16), AlertBox(_err!)],
       if (loadError != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(loadError!, style: const TextStyle(fontSize: 12, color: C.muted))),
       if (onTrip) ...[
@@ -266,10 +261,10 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
             ride: cardRide,
             fareNote: fareNote,
             navHref: navUrl(rawStops, status),
-            navLabel: rawStops.length > 2 ? 'Directions · ${rawStops.length - 2} stop(s), then drop-off' : 'Directions to drop-off',
+            navLabel: rawStops.length > 2 ? 'Directions · ${rawStops.length - 2} stop${rawStops.length > 3 ? 's' : ''}, then drop-off' : 'Directions to drop-off',
             pending: _pending,
             onEnd: () async {
-              if (await confirmSheet(title: 'End this trip?', body: "Make sure you've reached the drop-off. The final fare, including any waiting, extensions and overtime, is shown next.", confirmLabel: 'End trip', iconName: 'check')) {
+              if (await confirmSheet(title: 'End this trip?', body: "Make sure you've reached the drop-off. The final fare, including any waiting, extensions, overtime and extra distance, is shown next.", confirmLabel: 'End trip', iconName: 'check')) {
                 _act('completeRide', [r.s('id')], sound: 'complete');
               }
             },
@@ -289,38 +284,44 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(passenger.s('name') ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
                     Row(children: [
-                      Icon(Icons.schedule_rounded, size: 14, color: Colors.black.withValues(alpha: 0.55)),
+                      Icon(Icons.schedule_rounded, size: 14, color: C.muted),
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
-                          '${r['scheduledAt'] != null ? '${dayLabel(r['scheduledAt'])} · ${fmtTime(r['scheduledAt'])}' : 'Now'}${passenger.n('ratingCount') > 0 ? ' · ★ ${passenger.n('rating').toStringAsFixed(1)}' : ''}',
-                          style: TextStyle(fontSize: 14, color: Colors.black.withValues(alpha: 0.55)),
+                          r['scheduledAt'] != null ? '${dayLabel(r['scheduledAt'])} · ${fmtTime(r['scheduledAt'])}' : 'Now',
+                          style: const TextStyle(fontSize: 14, color: C.muted),
                         ),
                       ),
+                      if (passenger.n('ratingCount') > 0) ...[
+                        const SizedBox(width: 8),
+                        const Icon(Icons.star_rounded, size: 16, color: C.amber500),
+                        const SizedBox(width: 2),
+                        Text(passenger.n('rating').toStringAsFixed(1), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: C.ink)),
+                      ],
                     ]),
                   ]),
                 ),
               ]),
-              Divider(height: 32, color: Colors.black.withValues(alpha: 0.1)),
+              const Divider(height: 24, color: C.line),
               InkWell(
                 onTap: () => setState(() => _showMap = !_showMap),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                child: Row( children: [
                   Expanded(
                     child: r.mOrNull('arrival') != null && arrivalMode(r.m('arrival').s('mode')) != null
-                        ? ArrivalLine(arrival: r.mOrNull('arrival'))
-                        : Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(tripLabel(r.s('tripType'), r['minutes']) ?? 'Route', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Colors.black.withValues(alpha: 0.55)))),
+                        ? ArrivalLine(arrival: r.mOrNull('arrival'), gap: 0)
+                        : Text(tripLabel(r.s('tripType'), r['minutes']) ?? 'Route', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: C.muted)),
                   ),
-                  Text(_showMap ? 'Hide map' : 'Map', style: TextStyle(fontSize: 12, color: Colors.black.withValues(alpha: 0.5))),
-                  AnimatedRotation(turns: _showMap ? 0.5 : 0, duration: const Duration(milliseconds: 200), child: Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: Colors.black.withValues(alpha: 0.5))),
+                  Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(_showMap ? 'Hide map' : 'Show map', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: C.brand700))),
+                  AnimatedRotation(turns: _showMap ? 0.5 : 0, duration: const Duration(milliseconds: 200), child: Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: C.muted)),
                 ]),
               ),
               StopList(stops: stops),
               const SizedBox(height: 16),
               Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Expanded(child: Text(tripSize({...r, 'breakMinutes': 0}, 'min est.'), style: TextStyle(fontSize: 14, color: Colors.black.withValues(alpha: 0.55)))),
+                Expanded(child: Text(tripSize({...r, 'breakMinutes': 0}, 'min est.'), style: TextStyle(fontSize: 14, color: C.muted))),
                 Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   Text(sar(cardRide['fare'] as num), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
-                  Text(fareNote, style: TextStyle(fontSize: 12, color: Colors.black.withValues(alpha: 0.5))),
+                  Text(fareNote, style: TextStyle(fontSize: 12, color: C.muted)),
                 ]),
               ]),
               if (_showMap) ...[const SizedBox(height: 16), RideMap(points: RideMap.stopsToPoints(rawStops), route: true, stats: true, live: true, height: 256, radius: 16)],
@@ -340,8 +341,8 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
           Container(
             margin: const EdgeInsets.only(top: 16),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(color: C.stone100, borderRadius: BorderRadius.circular(16)),
-            child: Text('“${r.s('note')}”', style: TextStyle(fontSize: 14, color: Colors.black.withValues(alpha: 0.7))),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: C.line)),
+            child: Text.rich(TextSpan(style: const TextStyle(fontSize: 14, color: C.ink), children: [const TextSpan(text: 'Note: ', style: TextStyle(fontWeight: FontWeight.w700)), TextSpan(text: r.s('note'))])),
           ),
         if (!readyToStart && status != 'STARTED') ...[
           const SizedBox(height: 16),
@@ -352,17 +353,18 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
               borderRadius: BorderRadius.circular(16),
               onTap: () => openExternal(navUrl(rawStops, status)),
               child: SizedBox(
-                height: 64,
+                height: 68,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Row(children: [
-                    Container(width: 36, height: 36, decoration: const BoxDecoration(color: C.emerald500, shape: BoxShape.circle), child: const Icon(Icons.navigation_rounded, size: 18, color: Colors.white)),
+                    const IconDisc(Icons.navigation_rounded, color: Colors.white, background: C.emerald700),
                     const SizedBox(width: 12),
-                    const Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Row(children: [Icon(Icons.location_on, size: 16, color: Color(0xFF34A853)), SizedBox(width: 6), Text('Google Maps', style: TextStyle(fontWeight: FontWeight.w600, color: C.emerald900))]),
-                      Text('To the pickup point', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: C.emerald800)),
-                    ]),
-                    const Spacer(),
+                    const Expanded(
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('Directions to pickup', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: C.emerald900)),
+                        Text('Opens Google Maps', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: C.emerald800)),
+                      ]),
+                    ),
                     const Icon(Icons.chevron_right_rounded, color: C.emerald700),
                   ]),
                 ),
@@ -375,7 +377,7 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
               padding: const EdgeInsets.all(12),
               radius: 16,
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text('Customer', style: TextStyle(fontSize: 12, color: Colors.black.withValues(alpha: 0.5)))),
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text('Customer', style: TextStyle(fontSize: 12, color: C.muted))),
                 GestureDetector(
                   onTap: () => openExternal('tel:$phone'),
                   child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text(phone, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, letterSpacing: 0.5, fontFeatures: [FontFeature.tabularFigures()]))),
@@ -399,9 +401,9 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
             decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24), border: Border.all(color: C.emerald400, width: 2)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               const Text("You've arrived", style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-              Text("The passenger was told. Start the trip once they're in the car.", style: TextStyle(fontSize: 14, color: Colors.black.withValues(alpha: 0.55))),
+              Text("The passenger was told. Start the trip once they're in the car.", style: TextStyle(fontSize: 14, color: C.muted)),
               const SizedBox(height: 16),
-              _bigBtn('Start Trip', C.emerald500, _pending ? null : () => _act('startRide', [r.s('id')]), loading: _pending),
+              _bigBtn('Start Trip', BtnVariant.emerald, _pending ? null : () => _act('startRide', [r.s('id')]), loading: _pending),
             ]),
           ),
         ],
@@ -410,7 +412,7 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
         if (readyToStart)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: Text('Tap “On the way” when you set off: the passenger is told and you get directions to the pickup.', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Colors.black.withValues(alpha: 0.5))),
+            child: Text('Tap “On the way” when you set off: the passenger is told and you get directions to the pickup.', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: C.muted)),
           ),
         if (status == 'STARTED')
           TextButton(
@@ -419,7 +421,7 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
             child: const Text('Cancel trip', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
           )
         else
-          _bigBtn('Cancel ride', C.rose500, _pending ? null : () => _cancel(r, false)),
+          _bigBtn('Cancel ride', BtnVariant.danger, _pending ? null : () => _cancel(r, false)),
       ],
       if (status == 'CANCELLED') ...[
         const SizedBox(height: 16),
@@ -444,7 +446,7 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
         const SizedBox(height: 16),
         AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const Eyebrow('Timeline'), TimelineList(t: r.m('timeline'), status: status)])),
         const SizedBox(height: 8),
-        Center(child: TextButton(onPressed: () => context.go('/driver'), child: const Text('← Dashboard', style: TextStyle(fontSize: 14, color: C.muted)))),
+        Center(child: LinkBtn('Back to offers', icon: Icons.arrow_back_rounded, color: C.muted, onTap: () => context.go('/driver'))),
       ],
     ]);
   }
@@ -463,19 +465,11 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
         const SizedBox(height: 12),
         Row(children: [
           Expanded(
-            child: OutlinedButton(
-              style: OutlinedButton.styleFrom(foregroundColor: C.rose700, backgroundColor: Colors.white, side: const BorderSide(color: C.rose200), minimumSize: const Size.fromHeight(48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-              onPressed: _pending ? null : () => _act('respondExtension', [req.s('id'), false], sound: 'tap'),
-              child: const Text('Decline', style: TextStyle(fontWeight: FontWeight.w600)),
-            ),
+            child: Btn('Decline', variant: BtnVariant.secondary, expand: true, onPressed: _pending ? null : () => _act('respondExtension', [req.s('id'), false], sound: 'tap')),
           ),
           const SizedBox(width: 8),
           Expanded(
-            child: FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: C.emerald500, minimumSize: const Size.fromHeight(48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-              onPressed: _pending ? null : () => _act('respondExtension', [req.s('id'), true]),
-              child: const Text('Accept', style: TextStyle(fontWeight: FontWeight.w600)),
-            ),
+            child: Btn('Accept', variant: BtnVariant.emerald, expand: true, onPressed: _pending ? null : () => _act('respondExtension', [req.s('id'), true])),
           ),
         ]),
       ]),
@@ -496,9 +490,9 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
                 ? "You're at the pickup. Tap Arrived to tell the passenger."
                 : '${m >= 1000 ? '${(m / 1000).toStringAsFixed(1)} km' : '$m m'} from the pickup · Arrived unlocks within ${radius >= 1000 ? '${radius / 1000} km' : '$radius m'}');
     return [
-      _bigBtn('Arrived', C.emerald500, _pending || !near ? null : () => _act('driverPickup', [r.s('id'), {'lat': pos!.lat, 'lng': pos.lng, 'accuracy': pos.accuracy}]), loading: _pending),
+      _bigBtn('Arrived', BtnVariant.emerald, _pending || !near ? null : () => _act('driverPickup', [r.s('id'), {'lat': pos!.lat, 'lng': pos.lng, 'accuracy': pos.accuracy}]), loading: _pending),
       const SizedBox(height: 8),
-      Text(text, textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: near ? C.emerald700 : Colors.black.withValues(alpha: 0.5))),
+      Text(text, textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: near ? C.emerald700 : C.muted)),
       const SizedBox(height: 12),
     ];
   }
@@ -528,32 +522,7 @@ Widget _bold(String label, String text) => Text.rich(TextSpan(style: const TextS
       TextSpan(text: text),
     ]));
 
-Widget _bigBtn(String label, Color color, VoidCallback? onTap, {bool loading = false}) => SizedBox(
-      height: 56,
-      child: FilledButton(
-        style: FilledButton.styleFrom(
-          backgroundColor: color,
-          disabledBackgroundColor: C.stone200,
-          disabledForegroundColor: Colors.black.withValues(alpha: 0.4),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        ),
-        onPressed: onTap,
-        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          if (loading) const Padding(padding: EdgeInsets.only(right: 8), child: Spinner(color: Colors.white)),
-          Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-        ]),
-      ),
-    );
-
-Widget _whiteBtn(IconData icon, String label, VoidCallback onTap) => Material(
-      color: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: Colors.black.withValues(alpha: 0.1))),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: SizedBox(height: 48, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(icon, size: 18), const SizedBox(width: 8), Text(label, style: const TextStyle(fontWeight: FontWeight.w600))])),
-      ),
-    );
+Widget _bigBtn(String label, BtnVariant variant, VoidCallback? onTap, {bool loading = false}) => Btn(label, variant: variant, size: BtnSize.lg, expand: true, loading: loading, onPressed: onTap);
 
 Widget _contactTile(IconData icon, String label, VoidCallback onTap) => Material(
       color: C.stone100,
@@ -561,7 +530,7 @@ Widget _contactTile(IconData icon, String label, VoidCallback onTap) => Material
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: onTap,
-        child: SizedBox(height: 48, child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(icon, size: 18), Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))])),
+        child: SizedBox(height: 60, child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(icon, size: 20), const SizedBox(height: 4), FittedBox(fit: BoxFit.scaleDown, child: Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)))])),
       ),
     );
 
@@ -575,11 +544,11 @@ class _SummaryRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 12),
         decoration: BoxDecoration(border: last ? null : Border(bottom: BorderSide(color: Colors.black.withValues(alpha: 0.1)))),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(padding: const EdgeInsets.only(top: 2), child: Icon(icon, size: 20, color: Colors.black.withValues(alpha: 0.6))),
+          Padding(padding: const EdgeInsets.only(top: 2), child: Icon(icon, size: 20, color: C.muted)),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(label, style: TextStyle(fontSize: 14, color: Colors.black.withValues(alpha: 0.55))),
+              Text(label, style: TextStyle(fontSize: 14, color: C.muted)),
               Text(value, style: TextStyle(fontSize: big ? 24 : 16, fontWeight: big ? FontWeight.w600 : FontWeight.w500)),
             ]),
           ),

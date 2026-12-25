@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/api.dart';
 import '../../core/format.dart';
 import '../../core/nav.dart';
+import '../../core/session.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../../widgets/app_shell.dart';
@@ -30,7 +31,7 @@ class DriverRoutesScreen extends StatelessWidget {
   Widget build(BuildContext context) => Loaded(
         path: '/api/v1/driver/routes',
         builder: (context, d, _) => PageBody(children: [
-          const PageTitle('My routes', sub: 'Trips you accept on these routes.'),
+          const Padding(padding: EdgeInsets.only(bottom: 16), child: Text('Our team assigns you rides on these routes.', style: TextStyle(fontSize: 15, color: C.muted))),
           if (d.b('acceptAnywhere'))
             const AppCard(child: Text('Anywhere in your city', style: TextStyle(fontSize: 15, color: C.ink)))
           else if (d.l('routes').isEmpty)
@@ -40,32 +41,88 @@ class DriverRoutesScreen extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 10),
               child: AppCard(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                child: Text(r.ls('points').join(' → '), style: const TextStyle(fontSize: 15, color: C.ink)),
+                child: Row(children: [
+                  const IconDisc(Icons.route_outlined, size: 36),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, runSpacing: 4, children: [
+                      for (final (i, x) in r.ls('points').indexed) ...[
+                        if (i > 0) const Icon(Icons.arrow_forward_rounded, size: 16, color: C.muted),
+                        Text(x, style: const TextStyle(fontSize: 15, height: 1.4, fontWeight: FontWeight.w500, color: C.ink)),
+                      ],
+                    ]),
+                  ),
+                ]),
               ),
             ),
         ]),
       );
 }
 
-/// /driver/profile — the "You" tab.
+/// /driver/profile — the "You" tab: who you are, two numbers, then everything else as a list.
 class DriverProfileScreen extends StatelessWidget {
   const DriverProfileScreen({super.key});
   @override
   Widget build(BuildContext context) => Loaded(
         path: '/api/v1/driver/profile',
-        builder: (context, d, _) => PageBody(children: [
-          const PageTitle('You', sub: 'Your car, rating and trips.'),
-          AppCard(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(d.s('name') ?? '', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: C.ink)),
-            const SizedBox(height: 12),
-            InfoRow('Car', d.s('car') ?? '—'),
-            InfoRow('Plate', d.s('plate') ?? '—'),
-            InfoRow('Rating', d.nOrNull('recentAvg') != null ? '★ ${d.n('recentAvg').toStringAsFixed(1)} (${d.n('recentCount').round()})' : 'No ratings yet'),
-            InfoRow('Trips', '${d.n('trips').round()}'),
+        builder: (context, d, _) {
+          final ratings = d.n('recentCount').round();
+          final avg = d.nOrNull('recentAvg');
+          return PageBody(children: [
+            Row(children: [
+              Avatar(name: d.s('name') ?? '', src: Session.I.user?.s('photo'), size: 60),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(d.s('name') ?? '', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 22, height: 1.2, fontWeight: FontWeight.w600, letterSpacing: -0.3, color: C.ink)),
+                  const SizedBox(height: 6),
+                  Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    Text((d.s('car') ?? '').isEmpty ? 'Add your car' : d.s('car')!, style: const TextStyle(fontSize: 14, color: C.muted)),
+                    if ((d.s('plate') ?? '').isNotEmpty) PlateTag(d.s('plate')!),
+                  ]),
+                ]),
+              ),
+            ]),
+            const SizedBox(height: 20),
+            IntrinsicHeight(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                _YouStat(Icons.star_outline_rounded, 'Rating', avg != null ? avg.toStringAsFixed(1) : '–', avg != null ? '$ratings rating${ratings == 1 ? '' : 's'}, 90 days' : 'No ratings yet'),
+                const SizedBox(width: 12),
+                _YouStat(Icons.directions_car_outlined, 'Trips', '${d.n('trips').round()}', 'completed'),
+              ]),
+            ),
+            const SizedBox(height: 20),
+            MenuCard(items: [
+              MenuRow(Icons.person_outline_rounded, 'Profile & car', onTap: () => openWeb('/driver/profile/edit')),
+              MenuRow(Icons.assignment_outlined, 'Your documents', onTap: () => openWeb('/driver/profile/edit#documents')),
+              MenuRow(Icons.route_outlined, 'Your routes', onTap: () => context.push('/driver/routes')),
+              MenuRow(Icons.account_balance_wallet_outlined, 'Earnings', onTap: () => context.push('/driver/earnings')),
+              MenuRow(Icons.help_outline_rounded, 'Help center', onTap: () => openWeb('/support')),
+              MenuRow(Icons.shield_outlined, 'Legal', onTap: () => openWeb('/terms')),
+            ]),
+            const SizedBox(height: 16),
+            MenuCard(items: [MenuRow(Icons.logout_rounded, 'Log out', danger: true, onTap: () => Session.I.logout())]),
+          ]);
+        },
+      );
+}
+
+class _YouStat extends StatelessWidget {
+  const _YouStat(this.icon, this.label, this.value, this.hint);
+  final IconData icon;
+  final String label, value, hint;
+  @override
+  Widget build(BuildContext context) => Expanded(
+        child: AppCard(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [Icon(icon, size: 20, color: C.muted), const SizedBox(width: 8), Flexible(child: Text(label, style: const TextStyle(fontSize: 14, color: C.muted)))]),
             const SizedBox(height: 8),
-            Btn('Edit profile', variant: BtnVariant.secondary, expand: true, onPressed: () => context.push('/driver/profile/edit')),
-          ])),
-        ]),
+            Text(value, style: const TextStyle(fontSize: 28, height: 1.15, fontWeight: FontWeight.w600, color: C.ink)),
+            const SizedBox(height: 2),
+            Text(hint, style: const TextStyle(fontSize: 13, color: C.muted)),
+          ]),
+        ),
       );
 }
 
@@ -76,23 +133,25 @@ class DriverEarningsScreen extends StatelessWidget {
   Widget build(BuildContext context) => Loaded(
         path: '/api/v1/driver/earnings',
         builder: (context, d, _) => PageBody(children: [
-          const PageTitle('Earnings', sub: 'After VAT and commission.'),
+          const Padding(padding: EdgeInsets.only(bottom: 16), child: Text('After VAT and commission.', style: TextStyle(fontSize: 15, color: C.muted))),
           Row(children: [
-            for (final t in d.l('totals'))
+            for (final (i, t) in d.l('totals').indexed) ...[
+              if (i > 0) const SizedBox(width: 8),
               Expanded(
                 child: AppCard(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                  padding: const EdgeInsets.all(12),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(t.s('label') ?? '', style: const TextStyle(fontSize: 11, color: C.muted)),
+                    FitLine(height: 18, child: Text(t.s('label') ?? '', style: const TextStyle(fontSize: 13, color: C.muted))),
                     const SizedBox(height: 4),
-                    FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(sar(t.n('value')), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.ink))),
+                    FitLine(height: 24, child: Text(sar(t.n('value')), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: C.ink))),
                   ]),
                 ),
               ),
+            ],
           ]),
           const SizedBox(height: 20),
           AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('Last 14 days', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.ink)),
+            const Text('Last 14 days', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: C.ink)),
             const SizedBox(height: 8),
             for (final day in d.l('days')) InfoRow(day.s('label') ?? '', sar(day.n('value'))),
           ])),

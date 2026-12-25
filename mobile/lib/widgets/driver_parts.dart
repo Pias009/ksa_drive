@@ -25,12 +25,12 @@ class StopList extends StatelessWidget {
   final List<Json> stops;
   @override
   Widget build(BuildContext context) {
-    return Stack(children: [
-      if (stops.length > 1) Positioned(left: 5, top: 8, bottom: 16, child: Container(width: 2, color: Colors.black.withValues(alpha: 0.15))),
-      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        for (var i = 0; i < stops.length; i++)
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (var i = 0; i < stops.length; i++)
+        Stack(children: [
+          if (i < stops.length - 1) Positioned(left: 5, top: 12, bottom: 0, child: Container(width: 2, color: C.stone300)),
           Padding(
-            padding: EdgeInsets.only(top: i == 0 ? 0 : 16),
+            padding: EdgeInsets.only(bottom: i == stops.length - 1 ? 0 : 16),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Container(
                 margin: const EdgeInsets.only(top: 6),
@@ -48,20 +48,21 @@ class StopList extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(stops[i].s('name') ?? '', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15, height: 1.3)),
                   if ((stops[i].s('sub') ?? stops[i].s('nameAr') ?? '').isNotEmpty)
-                    Text(stops[i].s('sub') ?? stops[i].s('nameAr')!, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: Colors.black.withValues(alpha: 0.5))),
+                    Text(stops[i].s('sub') ?? stops[i].s('nameAr')!, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: C.muted)),
                   if (stops[i].n('breakMinutes') > 0) Text('${stops[i].n('breakMinutes').round()} min break', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: C.amber700)),
                 ]),
               ),
             ]),
           ),
-      ]),
+        ]),
     ]);
   }
 }
 
 /// "✈ SV 597 · Lands 6:00 PM" line when the passenger is coming off a flight/train/bus/boat.
 class ArrivalLine extends StatelessWidget {
-  const ArrivalLine({super.key, required this.arrival});
+  const ArrivalLine({super.key, required this.arrival, this.gap = 12});
+  final double gap;
   final Json? arrival;
   @override
   Widget build(BuildContext context) {
@@ -69,7 +70,7 @@ class ArrivalLine extends StatelessWidget {
     final m = arrivalMode(a?.s('mode'));
     if (a == null || m == null) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: EdgeInsets.only(bottom: gap),
       child: Row(children: [
         Icon(m.icon, size: 18),
         const SizedBox(width: 8),
@@ -77,6 +78,8 @@ class ArrivalLine extends StatelessWidget {
         const SizedBox(width: 8),
         Flexible(
           child: Text(a.s('at') != null ? '${m.key == 'FLIGHT' ? 'Lands' : 'Arrives'} ${fmtTime(a.s('at'))}' : m.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: C.emerald600)),
         ),
       ]),
@@ -138,7 +141,10 @@ class _SlideToAcceptState extends State<SlideToAccept> {
                 child: Center(
                   child: Opacity(
                     opacity: 1 - progress * 0.8,
-                    child: Text(widget.label, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()])),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text(widget.label, style: const TextStyle(fontSize: 18, height: 1.2, fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()])),
+                      const Text('Slide to accept', style: TextStyle(fontSize: 12, height: 1.2, color: C.muted)),
+                    ]),
                   ),
                 ),
               ),
@@ -169,7 +175,7 @@ class _SlideToAcceptState extends State<SlideToAccept> {
                 child: Container(
                   width: handle,
                   height: handle,
-                  decoration: const BoxDecoration(color: C.emerald500, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x33000000), blurRadius: 6, offset: Offset(0, 2))]),
+                  decoration: const BoxDecoration(color: C.emerald700, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x33000000), blurRadius: 6, offset: Offset(0, 2))]),
                   child: widget.pending ? const Center(child: Spinner(color: Colors.white)) : const Icon(Icons.chevron_right_rounded, size: 30, color: Colors.white),
                 ),
               ),
@@ -182,15 +188,20 @@ class _SlideToAcceptState extends State<SlideToAccept> {
 }
 
 class _Detail extends StatelessWidget {
-  const _Detail(this.label, this.value);
+  const _Detail(this.label, this.value, {this.rating});
+  final String? rating;
   final String label, value;
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(color: C.stone100, borderRadius: BorderRadius.circular(12)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(label, style: TextStyle(fontSize: 12, color: Colors.black.withValues(alpha: 0.5))),
-          Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
+          Text(label, style: TextStyle(fontSize: 12, color: C.muted)),
+          const SizedBox(height: 2),
+          Row(children: [
+            Flexible(child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14))),
+            if (rating != null) ...[const SizedBox(width: 6), const Icon(Icons.star_rounded, size: 16, color: C.amber500), Text(rating!, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14))],
+          ]),
         ]),
       );
 }
@@ -246,7 +257,7 @@ class _OfferCardState extends State<OfferCard> {
     final left = end != null && startT != null ? (end.difference(_now).inMilliseconds / end.difference(startT).inMilliseconds).clamp(0.0, 1.0) : null;
     final secs = end != null ? (end.difference(_now).inMilliseconds / 1000).round().clamp(0, 1 << 30) : null;
     final p = it.m('passenger');
-    final muted = Colors.black.withValues(alpha: 0.55);
+    final muted = C.muted;
 
     return Container(
       decoration: _cardDeco,
@@ -257,10 +268,10 @@ class _OfferCardState extends State<OfferCard> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             InkWell(
               onTap: () => setState(() => _open = !_open),
-              child: SizedBox(
-                height: 44,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
                 child: Row(children: [
-                  Icon(Icons.schedule_rounded, size: 18, color: Colors.black.withValues(alpha: 0.6)),
+                  Icon(Icons.schedule_rounded, size: 18, color: C.muted),
                   const SizedBox(width: 10),
                   Expanded(child: Text(whenLabel(it['scheduledAt'], _now), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15))),
                   if (it.b('womenOnly'))
@@ -270,7 +281,7 @@ class _OfferCardState extends State<OfferCard> {
                       decoration: BoxDecoration(color: C.pink100, borderRadius: BorderRadius.circular(999)),
                       child: const Text('Women-only', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: C.pink800)),
                     ),
-                  AnimatedRotation(turns: _open ? 0.5 : 0, duration: const Duration(milliseconds: 200), child: Icon(Icons.keyboard_arrow_down_rounded, color: Colors.black.withValues(alpha: 0.5))),
+                  AnimatedRotation(turns: _open ? 0.5 : 0, duration: const Duration(milliseconds: 200), child: Icon(Icons.keyboard_arrow_down_rounded, color: C.muted)),
                 ]),
               ),
             ),
@@ -294,19 +305,16 @@ class _OfferCardState extends State<OfferCard> {
               const SizedBox(height: 16),
               RideMap(points: RideMap.stopsToPoints(all), route: true, stats: true, height: 208, radius: 16),
               const SizedBox(height: 12),
-              GridView.count(
-                crossAxisCount: 2,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 8,
-                crossAxisSpacing: 8,
-                childAspectRatio: 3,
-                children: [
-                  _Detail('Passenger', '${p.s('name') ?? ''}${p.n('ratingCount') > 0 ? ' · ★ ${p.n('rating').toStringAsFixed(1)}' : ' · new'}'),
-                  _Detail('Car type', it.s('category') ?? 'Any'),
-                  const _Detail('Payment', 'Cash'),
-                  if (it.ls('services').isNotEmpty) _Detail('Extras', it.ls('services').join(', ')),
-                ],
+              LayoutBuilder(
+                builder: (context, box) => Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final x in [
+                    p.n('ratingCount') > 0 ? _Detail('Passenger', p.s('name') ?? '', rating: p.n('rating').toStringAsFixed(1)) : _Detail('Passenger', '${p.s('name') ?? ''} · new'),
+                    _Detail('Car type', it.s('category') ?? 'Any'),
+                    const _Detail('Payment', 'Cash'),
+                    if (it.ls('services').isNotEmpty) _Detail('Extras', it.ls('services').join(', ')),
+                  ])
+                    SizedBox(width: (box.maxWidth - 8) / 2, child: x),
+                ]),
               ),
               if ((it.mOrNull('arrival')?.s('info') ?? '').isNotEmpty)
                 Container(
@@ -328,9 +336,9 @@ class _OfferCardState extends State<OfferCard> {
               TextField(controller: _reason, decoration: inputDeco(hint: 'Reason (e.g. too far, car issue)', fill: C.stone100)),
               const SizedBox(height: 8),
               Row(children: [
-                Expanded(child: _flatBtn('Decline ride', C.rose600, Colors.white, widget.pending ? null : () => widget.onDecline(_reason.text))),
+                Expanded(child: Btn('Decline ride', variant: BtnVariant.danger, expand: true, onPressed: widget.pending ? null : () => widget.onDecline(_reason.text))),
                 const SizedBox(width: 8),
-                Expanded(child: _flatBtn('Back', C.stone100, Colors.black, () => setState(() => _declining = false))),
+                Expanded(child: Btn('Back', variant: BtnVariant.secondary, expand: true, onPressed: () => setState(() => _declining = false))),
               ]),
             ] else
               SlideToAccept(label: sar(it.n('fare')), pending: widget.pending, onAccept: widget.onAccept),
@@ -344,10 +352,7 @@ class _OfferCardState extends State<OfferCard> {
                       style: TextStyle(fontSize: 14, fontFeatures: const [FontFeature.tabularFigures()], fontWeight: secs != null && secs < 120 ? FontWeight.w500 : FontWeight.w400, color: secs != null && secs < 120 ? C.rose600 : muted),
                     ),
                   ),
-                  TextButton(
-                    onPressed: () => widget.quickDecline != null ? widget.onDecline('') : setState(() => _declining = true),
-                    child: Text(widget.quickDecline ?? 'Decline', style: TextStyle(fontWeight: FontWeight.w500, color: Colors.black.withValues(alpha: 0.6))),
-                  ),
+                  LinkBtn(widget.quickDecline ?? 'Decline', color: C.ink, onTap: () => widget.quickDecline != null ? widget.onDecline('') : setState(() => _declining = true)),
                 ]),
               ),
           ]),
@@ -367,27 +372,6 @@ class _OfferCardState extends State<OfferCard> {
     );
   }
 }
-
-Widget _flatBtn(String label, Color bg, Color fg, VoidCallback? onTap) => Opacity(
-      opacity: onTap == null ? 0.6 : 1,
-      child: Material(
-        color: bg,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(borderRadius: BorderRadius.circular(12), onTap: onTap, child: SizedBox(height: 48, child: Center(child: Text(label, style: TextStyle(fontWeight: FontWeight.w600, color: fg))))),
-      ),
-    );
-
-Widget _contact(IconData icon, String label, VoidCallback onTap) => InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 44),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(icon, size: 22), const SizedBox(width: 10), Text(label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500))]),
-        ),
-      ),
-    );
 
 /// Shared look of StartTripCard / EndTripCard: when, route, call, size, fare and the map.
 class _TripCardShell extends StatefulWidget {
@@ -413,27 +397,24 @@ class _TripCardShellState extends State<_TripCardShell> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         InkWell(
           onTap: () => setState(() => _open = !_open),
-          child: SizedBox(
-            height: 44,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
             child: Row(children: [
-              Icon(Icons.schedule_rounded, size: 22, color: Colors.black.withValues(alpha: 0.55)),
+              Icon(Icons.schedule_rounded, size: 22, color: C.muted),
               const SizedBox(width: 12),
               Expanded(child: Text(when, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600))),
-              AnimatedRotation(turns: _open ? 0.5 : 0, duration: const Duration(milliseconds: 200), child: Icon(Icons.keyboard_arrow_down_rounded, size: 24, color: Colors.black.withValues(alpha: 0.45))),
+              AnimatedRotation(turns: _open ? 0.5 : 0, duration: const Duration(milliseconds: 200), child: Icon(Icons.keyboard_arrow_down_rounded, size: 24, color: C.muted)),
             ]),
           ),
         ),
-        Divider(height: 32, color: Colors.black.withValues(alpha: 0.1)),
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: StopList(stops: r.l('stops'))),
-          if (phone != null && phone.isNotEmpty) _contact(Icons.phone_outlined, 'Call Passenger', () => openExternal('tel:$phone')),
-        ]),
+        Divider(height: 24, color: Colors.black.withValues(alpha: 0.1)),
+        StopList(stops: r.l('stops')),
         const SizedBox(height: 16),
         Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Expanded(child: Text(tripSize({...r, 'breakMinutes': 0}, 'min est.'), style: TextStyle(fontSize: 14, color: Colors.black.withValues(alpha: 0.55)))),
+          Expanded(child: Text(tripSize({...r, 'breakMinutes': 0}, 'min est.'), style: TextStyle(fontSize: 14, color: C.muted))),
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Text(sar(r.n('fare')), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
-            if (widget.fareNote != null) Text(widget.fareNote!, style: TextStyle(fontSize: 12, color: Colors.black.withValues(alpha: 0.5))),
+            if (widget.fareNote != null) Text(widget.fareNote!, style: TextStyle(fontSize: 12, color: C.muted)),
           ]),
         ]),
         if (_open) ...[const SizedBox(height: 16), RideMap(points: RideMap.stopsToPoints(r.l('stops')), route: true, stats: true, live: widget.live, height: 224, radius: 16)],
@@ -441,9 +422,10 @@ class _TripCardShellState extends State<_TripCardShell> {
         if (phone != null && phone.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: Wrap(alignment: WrapAlignment.spaceBetween, spacing: 8, runSpacing: 8, children: [
-              _contact(Icons.chat_bubble_outline_rounded, 'Message Passenger', () => openExternal(whatsappLink(phone))),
-              _contact(Icons.phone_outlined, 'Call Passenger', () => openExternal('tel:$phone')),
+            child: Row(children: [
+              Expanded(child: Btn('Message', icon: Icons.chat_bubble_outline_rounded, variant: BtnVariant.secondary, expand: true, onPressed: () => openExternal(whatsappLink(phone)))),
+              const SizedBox(width: 8),
+              Expanded(child: Btn('Call', icon: Icons.phone_outlined, variant: BtnVariant.secondary, expand: true, onPressed: () => openExternal('tel:$phone'))),
             ]),
           ),
       ]),
@@ -471,12 +453,12 @@ class StartTripCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(16),
               onTap: pending ? null : onStart,
               child: SizedBox(
-                height: 96,
+                height: 72,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 24),
                   child: Row(children: [
-                    Expanded(child: Center(child: pending ? const Spinner(size: 28, color: Colors.white) : Text(label, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: Colors.white)))),
-                    const Icon(Icons.arrow_forward_rounded, size: 30, color: Colors.white),
+                    Expanded(child: Center(child: pending ? const Spinner(size: 28, color: Colors.white) : Text(label, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: Colors.white)))),
+                    const Icon(Icons.arrow_forward_rounded, size: 26, color: Colors.white),
                   ]),
                 ),
               ),
@@ -503,16 +485,16 @@ class EndTripCard extends StatelessWidget {
           opacity: pending ? 0.7 : 1,
           child: Material(
             color: teal,
-            shape: const StadiumBorder(),
+            borderRadius: BorderRadius.circular(16),
             elevation: 2,
             child: InkWell(
-              customBorder: const StadiumBorder(),
+              borderRadius: BorderRadius.circular(16),
               onTap: pending ? null : onEnd,
               child: SizedBox(
                 height: 64,
                 child: Stack(alignment: Alignment.center, children: [
-                  pending ? const Spinner(size: 28, color: Colors.white) : const Text('End Trip', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: Colors.white)),
-                  Positioned(right: 24, child: Icon(Icons.check_rounded, size: 28, color: Colors.white.withValues(alpha: 0.45))),
+                  pending ? const Spinner(size: 28, color: Colors.white) : const Text('End Trip', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: Colors.white)),
+                  Positioned(right: 24, child: Icon(Icons.check_rounded, size: 28, color: Colors.white.withValues(alpha: 0.8))),
                 ]),
               ),
             ),
@@ -526,9 +508,9 @@ class EndTripCard extends StatelessWidget {
             borderRadius: BorderRadius.circular(16),
             onTap: () => openExternal(navHref),
             child: SizedBox(
-              height: 64,
+              height: 56,
               child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                const Icon(Icons.location_on_outlined, size: 28, color: Colors.white),
+                const Icon(Icons.navigation_outlined, size: 22, color: Colors.white),
                 const SizedBox(width: 10),
                 Flexible(child: Text(navLabel, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Colors.white))),
               ]),

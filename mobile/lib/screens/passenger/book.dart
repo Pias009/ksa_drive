@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart' show DateFormat;
 
 import '../../core/api.dart';
 import '../../core/format.dart';
@@ -13,6 +14,7 @@ import '../../ui/feedback.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../../widgets/map_base.dart';
+import '../../widgets/map_sheet.dart';
 import '../../widgets/pin_picker.dart';
 import '../../widgets/place_input.dart';
 import '../../widgets/ride_map.dart';
@@ -165,7 +167,7 @@ class _BookingFlowState extends State<BookingFlow> {
     // empty pickup + location already allowed → fill it from where the passenger is, once
     if (_pickup == null && _pin == null && !isHourly) {
       locationAllowed().then((ok) {
-        if (ok && mounted) _fillFromMyLocation(true);
+        if (ok && mounted) _fillFromMyLocation();
       });
     }
     _lookupSpots();
@@ -232,7 +234,8 @@ class _BookingFlowState extends State<BookingFlow> {
       });
 
   /// Pickup = where the passenger is now: read the device location once, label it with the nearest saved place.
-  Future<void> _fillFromMyLocation(bool quiet) async {
+  /// Only when the screen opens, and silent: if it doesn't work the box just stays empty.
+  Future<void> _fillFromMyLocation() async {
     setState(() => _locating = true);
     try {
       final spot = await getCurrentSpot();
@@ -245,12 +248,8 @@ class _BookingFlowState extends State<BookingFlow> {
         if (isDistrict) 'city': riyadhCityId,
       });
       final place = d.mOrNull('place');
-      if (place == null) throw LocationError('No saved place near you. Search a place or drop a pin.');
-      if (d['served'] == false) {
-        final c = place.s('cityName');
-        throw LocationError("You're outside our service area${c != null && c.isNotEmpty ? ' in $c' : ''}. Search your pickup place instead.");
-      }
-      if (!mounted) return;
+      // chosen by hand in the meantime: keep that
+      if (!mounted || place == null || d['served'] == false || _pickup != null || _pin != null) return;
       setState(() {
         _pickup = place;
         _pin = (lat: spot.lat, lng: spot.lng);
@@ -258,22 +257,21 @@ class _BookingFlowState extends State<BookingFlow> {
         _gpsAcc = spot.accuracy;
       });
       _lookupSpots();
-      if (!quiet) {
-        Sound.play('tap');
-        // only approximate (Wi-Fi / indoors): let the passenger put the pin on their exact spot
-        if (spot.accuracy > roughM) {
-          toast('Your location is approximate (about ${spot.accuracy} m). Move the map to your exact spot.');
-          _openPickupPin();
-        }
-      }
-    } catch (e) {
-      if (!quiet) toastError(e is LocationError ? e.message : (e is ApiException ? e.message : "Couldn't find your location."));
+    } catch (_) {
     } finally {
       if (mounted) setState(() => _locating = false);
     }
   }
 
+  /// The map icon in the pickup box: the map opens on the chosen spot, or where the passenger is now.
   Future<void> _openPickupPin() async {
+    Sound.play('tap');
+    if (_pin == null && _pickup?.nOrNull('lat') == null) {
+      try {
+        await ensureLocation(); // asks the first time; the map then goes to the passenger by itself
+      } catch (_) {/* not allowed or GPS off: the map still opens */}
+      if (!mounted) return;
+    }
     final start = _pin != null ? Spot(_pin!.lat, _pin!.lng, 0) : (_pickup?.nOrNull('lat') != null ? Spot(_pickup!.n('lat').toDouble(), _pickup!.n('lng').toDouble(), 0) : null);
     final r = await openPinPicker(context, start: start, exclude: isDistrict ? 'district' : null, area: isDistrict ? 'Riyadh' : null, cityId: isDistrict ? riyadhCityId : null);
     if (r == null || !mounted) return;
@@ -286,6 +284,7 @@ class _BookingFlowState extends State<BookingFlow> {
   }
 
   Future<void> _openDropPin() async {
+    Sound.play('tap');
     final last = _lastDest;
     final lp = last.place;
     final start = _drop != null
@@ -483,9 +482,9 @@ class _BookingFlowState extends State<BookingFlow> {
         body: Column(children: [
           SizedBox(height: pad.top),
           Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+            padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
             child: Row(children: [
-              IconButton(icon: const Icon(Icons.arrow_back_rounded, size: 22), onPressed: () => review ? _goWhere() : _close(context)),
+              IconButton(tooltip: 'Back', icon: const Icon(Icons.arrow_back_rounded, size: 24), onPressed: () => review ? _goWhere() : _close(context)),
               Expanded(
                 child: Column(children: [
                   Text(review ? 'Review & book' : (isDistrict ? 'Ride in Riyadh' : (isHourly ? 'Hourly chauffeur' : 'City to city')), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, height: 1.2)),
@@ -504,63 +503,69 @@ class _BookingFlowState extends State<BookingFlow> {
             ]),
           ),
           Expanded(
-            child: Stack(children: [
-              Positioned.fill(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 250),
-                  child: review ? _reviewStep(context) : _whereStep(context),
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              removeBottom: true,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: AnimatedSwitcher(duration: const Duration(milliseconds: 250), child: review ? _reviewStep(context) : _whereStep(context)),
                 ),
               ),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: Container(
-                  padding: EdgeInsets.fromLTRB(16, 32, 16, pad.bottom > 16 ? pad.bottom : 16),
-                  decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, stops: const [0, 0.6, 1], colors: [Colors.white, Colors.white.withValues(alpha: 0.95), Colors.white.withValues(alpha: 0)])),
-                  child: SizedBox(
-                    height: 56,
-                    width: double.infinity,
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Colors.black,
-                        disabledBackgroundColor: C.stone200,
-                        disabledForegroundColor: Colors.black.withValues(alpha: 0.4),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                      ),
-                      onPressed: review ? (_quote == null || _pending || _selectedBusy ? null : _book) : (_allSet ? _next : null),
-                      child: review
-                          ? Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                              if (_pending) ...[const Spinner(size: 16, color: Colors.white), const SizedBox(width: 8)],
-                              Text(_selectedBusy ? 'Busy / Unavailable' : 'Confirm Ride${_fare != null && _quote != null ? ' · ${sar(_fare)}' : ''}'),
-                            ])
-                          : const Text('Next'),
-                    ),
-                  ),
-                ),
-              ),
-            ]),
+            ),
+          ),
+          ActionBar(
+            child: review
+                ? Btn(
+                    _selectedBusy ? 'Busy / Unavailable' : 'Confirm Ride${_fare != null && _quote != null ? ' · ${sar(_fare)}' : ''}',
+                    variant: BtnVariant.black,
+                    size: BtnSize.lg,
+                    expand: true,
+                    loading: _pending,
+                    onPressed: _quote == null || _pending || _selectedBusy ? null : _book,
+                  )
+                : Btn('Next', variant: BtnVariant.black, size: BtnSize.lg, expand: true, onPressed: _allSet ? _next : null),
           ),
         ]),
       ),
     );
   }
 
-  Widget _link(IconData ic, String text, VoidCallback? onTap, {Color color = C.brand600, bool bold = true, bool pulse = false}) => InkWell(
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Row(children: [
-              Opacity(opacity: pulse ? 0.5 : 1, child: Icon(ic, size: 16, color: color)),
-              const SizedBox(width: 8),
-              Expanded(child: Text(text, style: TextStyle(fontSize: 14, fontWeight: bold ? FontWeight.w600 : FontWeight.w500, color: color))),
-            ]),
+  /// Map icon at the right end of a place box.
+  Widget _mapIcon(String label, VoidCallback onTap, {bool busy = false}) => IconButton(
+        tooltip: label,
+        onPressed: onTap,
+        icon: busy ? const Spinner(size: 18, color: C.brand600) : const Icon(Icons.location_on_outlined, size: 22, color: C.brand600),
+      );
+
+  /// Pin with a + between the pickup and the destination, in line with their dots: opens a stop box there.
+  Widget _addStop() => Align(
+        alignment: Alignment.centerLeft,
+        child: Transform.translate(
+          offset: const Offset(-3.5, 0), // the button is 48 wide, the dots sit 20.5 from the edge
+          child: IconButton(
+            tooltip: 'Add stop',
+            onPressed: () {
+              Sound.play('tap');
+              setState(() => _dests.insert(_dests.length - 1, _Dest(_keySeq++, null)));
+            },
+            icon: Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, border: Border.all(color: C.line)),
+              child: const Icon(Icons.add_location_alt_outlined, size: 19, color: C.brand700),
+            ),
           ),
         ),
       );
+
+  /// The stops between pickup and destination; the space opens and closes smoothly.
+  Widget _stops(BuildContext context, Spot? near) {
+    final rows = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (var i = 0; i < _dests.length - 1; i++) _destRow(i, near)]);
+    if (MediaQuery.disableAnimationsOf(context)) return rows;
+    return AnimatedSize(duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic, alignment: Alignment.topCenter, child: rows);
+  }
 
   Widget _pinBox({required bool drop, required IconData ic, required String title, String? ar, required String? acc, bool accWarn = false, required String sub, required VoidCallback onChange, required VoidCallback onRemove}) {
     final bg = drop ? C.teal50 : C.emerald50;
@@ -598,24 +603,25 @@ class _BookingFlowState extends State<BookingFlow> {
 
   Widget _whereStep(BuildContext context) {
     final h = cfg.m('hourly');
-    final maxDest = cfg.n('maxDestinations').toInt();
     final recent = cfg.l('recent').where((p) => isDistrict ? p.s('cityId') == riyadhCityId && p.s('kind') != 'district' : true).take(6).toList();
     final minH = h.n('minHours').toInt(), maxH = h.n('maxHours').toInt();
     final hourChoices = {minH, 2, 3, 4, 5, 6, 8, 10, 12, maxH}.where((x) => x >= minH && x <= maxH).toList()..sort();
     final near = _pin != null ? Spot(_pin!.lat, _pin!.lng, 0) : _here;
 
-    return ListView(key: const ValueKey('where'), padding: const EdgeInsets.fromLTRB(16, 0, 16, 128), children: [
+    final pickupIcon = _mapIcon('Choose pickup on the map', _openPickupPin, busy: _locating);
+
+    return ListView(key: const ValueKey('where'), padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
       _ModeTabs(active: tripType, hourly: h.b('enabled'), leads: {
         'RIYADH_DISTRICT': cfg.n('riyadhMinLeadMin').toInt(),
         'HOURLY': cfg.n('hourlyMinLeadMin').toInt(),
         'STANDARD': cfg.n('intercityMinLeadMin').toInt(),
       }),
+      const SectionTitle('Route'),
       isDistrict
-          ? PlaceInput(value: _pickupShown, onChanged: _setPickup, cityId: riyadhCityId, exclude: 'district', near: near, allowCreate: false, dot: 'pickup', placeholder: 'Pickup: mall, centre, place…', emptyHint: "Can't find it? Drop a pin on the map below.")
-          : PlaceInput(value: _pickupShown, onChanged: _setPickup, cityId: cfg.s('cityId'), near: near, dot: 'pickup', placeholder: 'Pickup'),
-      const SizedBox(height: 10),
-      if (!_pinIsGps) _link(Icons.my_location_rounded, _locating ? 'Finding your location…' : 'Use my current location', _locating ? null : () => _fillFromMyLocation(false), pulse: _locating),
-      if (_pin != null)
+          ? PlaceInput(value: _pickupShown, onChanged: _setPickup, cityId: riyadhCityId, exclude: 'district', near: near, allowCreate: false, dot: 'pickup', placeholder: 'Pickup: mall, centre, place…', emptyHint: "Can't find it? Tap the pin icon to choose it on the map.", trailing: pickupIcon)
+          : PlaceInput(value: _pickupShown, onChanged: _setPickup, cityId: cfg.s('cityId'), near: near, dot: 'pickup', placeholder: 'Pickup', trailing: pickupIcon),
+      if (_pin != null) ...[
+        const SizedBox(height: 8),
         _pinBox(
           drop: false,
           ic: _pinIsGps ? Icons.my_location_rounded : Icons.location_on_outlined,
@@ -629,23 +635,17 @@ class _BookingFlowState extends State<BookingFlow> {
             _pin = null;
             _pinIsGps = false;
           }),
-        )
-      else
-        _link(Icons.location_on_outlined, _pickup != null ? 'Set exact pickup spot on map' : 'Or drop a pin on the map', _openPickupPin, bold: false),
+        ),
+      ],
       if (isHourly) ...[
-        const SizedBox(height: 12),
-        Row(children: [Icon(Icons.schedule_rounded, size: 16, color: Colors.black.withValues(alpha: 0.6)), const SizedBox(width: 8), Text('How long?', style: TextStyle(fontSize: 14, color: Colors.black.withValues(alpha: 0.6)))]),
-        const SizedBox(height: 8),
-        GridView.count(
-          crossAxisCount: 4,
-          mainAxisSpacing: 8,
-          crossAxisSpacing: 8,
-          childAspectRatio: 1.35,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          children: [
+        const SizedBox(height: 28),
+        const SectionTitle('How long?'),
+        LayoutBuilder(
+          builder: (context, box) => Wrap(spacing: 8, runSpacing: 8, children: [
             for (final hc in hourChoices)
-              Material(
+              SizedBox(
+                width: (box.maxWidth - 24) / 4,
+                child: Material(
                 color: _hours == hc ? Colors.black : C.stone100,
                 borderRadius: BorderRadius.circular(16),
                 child: InkWell(
@@ -654,40 +654,32 @@ class _BookingFlowState extends State<BookingFlow> {
                     Sound.play('tap');
                     setState(() => _hours = hc);
                   },
-                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  child: Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Column(children: [
                     Text('$hc', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: _hours == hc ? Colors.white : Colors.black)),
-                    Text('hours', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: _hours == hc ? Colors.white70 : Colors.black54)),
-                  ]),
+                    Text('hours', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: _hours == hc ? Colors.white : C.muted)),
+                  ])),
                 ),
               ),
-          ],
+              ),
+          ]),
         ),
       ],
-      if (!isHourly)
-        for (var i = 0; i < _dests.length; i++) _destRow(i, near),
-      if (!isHourly && _dests.length < maxDest)
-        _link(Icons.add_rounded, 'Add stop', () {
-          Sound.play('tap');
-          setState(() => _dests.add(_Dest(_keySeq++, null)));
-        }, color: Colors.black.withValues(alpha: 0.8), bold: false),
-      const SizedBox(height: 20),
-      Row(children: [Icon(Icons.schedule_rounded, size: 16, color: Colors.black.withValues(alpha: 0.6)), const SizedBox(width: 8), Text('Pickup date & time', style: TextStyle(fontSize: 14, color: Colors.black.withValues(alpha: 0.6)))]),
-      const SizedBox(height: 8),
+      if (!isHourly) ...[
+        _stops(context, near),
+        if (_dests.length < cfg.n('maxDestinations').toInt()) _addStop() else const SizedBox(height: 16),
+        _destRow(_dests.length - 1, near),
+      ],
+      const SizedBox(height: 28),
+      const SectionTitle('Pickup date & time'),
       Row(children: [
-        Expanded(child: _pickerBox('Date', fmtDateLocal(_when), _pickDate)),
-        const SizedBox(width: 10),
-        Expanded(child: _pickerBox('Time', fmtTimeLocal(_when), _pickTime)),
+        Expanded(child: _pickerBox(Icons.calendar_today_outlined, 'Date', DateFormat('EEE, d MMM').format(_when), _pickDate)),
+        const SizedBox(width: 12),
+        Expanded(child: _pickerBox(Icons.schedule_rounded, 'Time', DateFormat('h:mm a').format(_when), _pickTime)),
       ]),
       const SizedBox(height: 8),
-      Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text('Earliest pickup: ${leadLabel(_minLead)} from now.', style: TextStyle(fontSize: 12, color: Colors.black.withValues(alpha: 0.45)))),
-      const SizedBox(height: 10),
-      Padding(
-        padding: const EdgeInsets.only(left: 4, bottom: 4),
-        child: Text.rich(TextSpan(style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: Colors.black.withValues(alpha: 0.55)), children: [
-          const TextSpan(text: 'Flight number '),
-          TextSpan(text: '(optional)', style: TextStyle(fontWeight: FontWeight.w400, color: Colors.black.withValues(alpha: 0.4))),
-        ])),
-      ),
+      Text('Earliest pickup: ${leadLabel(_minLead)} from now.', style: const TextStyle(fontSize: 13, color: C.muted)),
+      const SizedBox(height: 28),
+      const SectionTitle('Flight number', hint: 'optional'),
       TextField(
         controller: _flight,
         maxLength: 12,
@@ -696,6 +688,7 @@ class _BookingFlowState extends State<BookingFlow> {
         onChanged: (_) => setState(() {}),
         decoration: InputDecoration(
           hintText: 'e.g. SV 1022',
+          prefixIcon: const Icon(Icons.flight_rounded, size: 20, color: C.muted),
           counterText: '',
           filled: true,
           fillColor: C.stone100,
@@ -705,23 +698,22 @@ class _BookingFlowState extends State<BookingFlow> {
         ),
       ),
       if (recent.isNotEmpty) ...[
-        const SizedBox(height: 24),
-        Text('Recent locations', style: TextStyle(fontSize: 14, color: Colors.black.withValues(alpha: 0.5))),
-        const SizedBox(height: 4),
+        const SizedBox(height: 28),
+        const SectionTitle('Recent locations', gap: 4),
         for (final p in recent)
           InkWell(
             borderRadius: BorderRadius.circular(12),
             onTap: () => _chooseRecent(p),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
+              padding: const EdgeInsets.symmetric(vertical: 8),
               child: Row(children: [
-                Icon(Icons.history_rounded, size: 20, color: Colors.black.withValues(alpha: 0.6)),
-                const SizedBox(width: 16),
+                const IconDisc(Icons.history_rounded, color: C.ink, background: C.stone100),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Text.rich(
                     TextSpan(style: const TextStyle(fontSize: 15), children: [
                       TextSpan(text: p.s('nameEn') ?? ''),
-                      if ((p.s('cityName') ?? '').isNotEmpty) TextSpan(text: ', ${p.s('cityName')}', style: TextStyle(color: Colors.black.withValues(alpha: 0.45))),
+                      if ((p.s('cityName') ?? '').isNotEmpty) TextSpan(text: ', ${p.s('cityName')}', style: TextStyle(color: C.muted)),
                     ]),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -733,7 +725,7 @@ class _BookingFlowState extends State<BookingFlow> {
       ],
       if (tripType == 'STANDARD') ...[
         const SizedBox(height: 24),
-        Text('Book ahead: at least ${leadLabel(cfg.n('minLeadMin').toInt())} before pickup inside a city, ${leadLabel(cfg.n('intercityMinLeadMin').toInt())} for city to city trips.', style: TextStyle(fontSize: 12, color: Colors.black.withValues(alpha: 0.4))),
+        Text('Book ahead: at least ${leadLabel(cfg.n('minLeadMin').toInt())} before pickup inside a city, ${leadLabel(cfg.n('intercityMinLeadMin').toInt())} for city to city trips.', style: TextStyle(fontSize: 12, color: C.muted)),
       ],
       if (_error.isNotEmpty) ...[const SizedBox(height: 12), _errorBox(_error)],
     ]);
@@ -748,38 +740,37 @@ class _BookingFlowState extends State<BookingFlow> {
           if (last) _dropPin = null;
         });
     final near = _nearPt ?? here;
+    final mapIcon = last ? _mapIcon('Choose destination on the map', _openDropPin) : null;
     return Padding(
       key: ValueKey(d.key),
-      padding: const EdgeInsets.only(top: 10),
+      padding: EdgeInsets.only(top: last ? 0 : 16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(
             child: isDistrict
-                ? PlaceInput(value: value, onChanged: onChanged, cityId: riyadhCityId, exclude: 'district', near: near, allowCreate: false, dot: last ? 'drop' : 'stop', placeholder: last ? 'Where to? Mall, centre, place…' : 'Stop ${i + 1}')
-                : PlaceInput(value: value, onChanged: onChanged, near: near, dot: last ? 'drop' : 'stop', placeholder: last ? 'Where to?' : 'Stop ${i + 1}', autoFocus: i == 0 && init.mOrNull('pin') != null && d.place == null),
+                ? PlaceInput(value: value, onChanged: onChanged, cityId: riyadhCityId, exclude: 'district', near: near, allowCreate: false, dot: last ? 'drop' : 'stop', placeholder: last ? 'Where to? Mall, centre, place…' : 'Stop ${i + 1}', trailing: mapIcon)
+                : PlaceInput(value: value, onChanged: onChanged, near: near, dot: last ? 'drop' : 'stop', placeholder: last ? 'Where to?' : 'Stop ${i + 1}', autoFocus: i == 0 && init.mOrNull('pin') != null && d.place == null, trailing: mapIcon),
           ),
-          if (_dests.length > 1)
+          if (!last)
             IconButton(
-              tooltip: 'Remove ${last ? 'Destination' : 'Stop ${i + 1}'}',
+              tooltip: 'Remove Stop ${i + 1}',
               onPressed: () => setState(() => _dests.removeAt(i)),
-              icon: Icon(Icons.close_rounded, size: 18, color: Colors.black.withValues(alpha: 0.6)),
+              icon: Icon(Icons.close_rounded, size: 18, color: C.muted),
             ),
         ]),
-        if (last)
+        if (last && _drop != null)
           Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: _drop != null
-                ? _pinBox(
-                    drop: true,
-                    ic: Icons.location_on_outlined,
-                    title: 'Exact drop-off spot',
-                    acc: null,
-                    ar: _dropSpot?.ar,
-                    sub: _dropKey != null && !_spots.containsKey(_dropKey) ? 'Finding the road and landmarks…' : (_dropSpot?.sub ?? (d.place != null ? 'near ${d.place!.s('nameEn')}' : '')),
-                    onChange: _openDropPin,
-                    onRemove: () => setState(() => _dropPin = null),
-                  )
-                : _link(Icons.location_on_outlined, d.place != null ? 'Set exact drop-off spot on map' : 'Or drop a pin for your destination', _openDropPin, bold: false),
+            padding: const EdgeInsets.only(top: 8),
+            child: _pinBox(
+              drop: true,
+              ic: Icons.location_on_outlined,
+              title: 'Exact drop-off spot',
+              acc: null,
+              ar: _dropSpot?.ar,
+              sub: _dropKey != null && !_spots.containsKey(_dropKey) ? 'Finding the road and landmarks…' : (_dropSpot?.sub ?? (d.place != null ? 'near ${d.place!.s('nameEn')}' : '')),
+              onChange: _openDropPin,
+              onRemove: () => setState(() => _dropPin = null),
+            ),
           ),
         if (!last)
           Padding(
@@ -798,7 +789,7 @@ class _BookingFlowState extends State<BookingFlow> {
                         borderRadius: BorderRadius.circular(99),
                         onTap: () => setState(() => d.breakMin = b),
                         child: Container(
-                          height: 36,
+                          height: 44,
                           padding: const EdgeInsets.symmetric(horizontal: 14),
                           alignment: Alignment.center,
                           child: b == 0
@@ -819,18 +810,27 @@ class _BookingFlowState extends State<BookingFlow> {
     );
   }
 
-  Widget _pickerBox(String label, String value, VoidCallback onTap) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Padding(padding: const EdgeInsets.only(left: 4, bottom: 4), child: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: Colors.black.withValues(alpha: 0.55)))),
-        Material(
-          color: C.stone100,
+  Widget _pickerBox(IconData ic, String label, String value, VoidCallback onTap) => Material(
+        color: C.stone100,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
           borderRadius: BorderRadius.circular(16),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: onTap,
-            child: Container(height: 48, alignment: Alignment.centerLeft, padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(value, style: const TextStyle(fontSize: 15, color: Colors.black))),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(children: [
+              Icon(ic, size: 20, color: C.muted),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(label, style: const TextStyle(fontSize: 12, color: C.muted)),
+                  FittedBox(fit: BoxFit.scaleDown, child: Text(value, maxLines: 1, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Colors.black))),
+                ]),
+              ),
+            ]),
           ),
         ),
-      ]);
+      );
 
   Future<void> _pickDate() async {
     final now = DateTime.now();
@@ -859,158 +859,157 @@ class _BookingFlowState extends State<BookingFlow> {
     final flight = _flight.text.trim();
     final mapH = (MediaQuery.sizeOf(context).height * 0.3).clamp(224.0, 400.0);
     final optsLabel = [_svc.isNotEmpty ? '${_svc.length} extra${_svc.length > 1 ? 's' : ''}' : 'Extras & note', _womenOnly ? 'Women-only' : ''].where((x) => x.isNotEmpty).join(' · ');
-    return ListView(key: const ValueKey('review'), padding: const EdgeInsets.only(bottom: 128), children: [
-      RideMap(points: _mapPoints, route: true, stats: true, height: mapH, radius: 0),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    return MapSheet(
+      key: const ValueKey('review'),
+      mapHeight: mapH,
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      map: (height, cover) => RideMap(points: _mapPoints, route: true, stats: true, height: height, cover: cover, radius: 0, expandable: false),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 16, 8, 4),
+          decoration: BoxDecoration(color: C.stone100, borderRadius: BorderRadius.circular(16)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _reviewRow(
+              dot: C.emerald500,
+              title: Text.rich(TextSpan(children: [TextSpan(text: _pickupName ?? ''), if (_pin != null) const TextSpan(text: ' · exact pin', style: TextStyle(fontSize: 12, color: C.emerald700))]), maxLines: 1, overflow: TextOverflow.ellipsis),
+              sub: _pickupSpot?.sub,
+            ),
+            if (isHourly)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(children: [Icon(Icons.schedule_rounded, size: 14, color: C.muted), const SizedBox(width: 12), Text('$_hours hours with your chauffeur', style: const TextStyle(fontSize: 15))]),
+              ),
+            if (!isHourly)
+              for (var i = 0; i < _dests.length; i++)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: _reviewRow(
+                    dot: i == _dests.length - 1 ? C.brand500 : C.amber500,
+                    title: Text.rich(
+                      TextSpan(children: [
+                        TextSpan(text: i == _dests.length - 1 ? (_dropName ?? '') : (_dests[i].place?.s('nameEn') ?? '')),
+                        if (_drop != null && i == _dests.length - 1) const TextSpan(text: ' · exact pin', style: TextStyle(fontSize: 12, color: C.teal700)),
+                      ]),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    sub: i == _dests.length - 1 ? _dropSpot?.sub : null,
+                    trailing: _dests[i].breakMin > 0 && i < _dests.length - 1
+                        ? Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.coffee_outlined, size: 12, color: C.amber700), const SizedBox(width: 4), Text('${_dests[i].breakMin}m', style: const TextStyle(fontSize: 12, color: C.amber700))])
+                        : null,
+                  ),
+                ),
+            const SizedBox(height: 12),
+            const Divider(height: 1, color: C.line),
+            const SizedBox(height: 4),
+            Row(children: [
+              Icon(Icons.schedule_rounded, size: 14, color: C.muted),
+              const SizedBox(width: 12),
+              Expanded(child: Text('${fmtLocalLong(_when)}${flight.isNotEmpty ? ' · Flight ${flight.toUpperCase()}' : ''}', style: TextStyle(fontSize: 15, color: Colors.black.withValues(alpha: 0.7)))),
+              LinkBtn('Change', onTap: _goWhere),
+            ]),
+          ]),
+        ),
+        if (cats.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          const SectionTitle('Choose your car'),
+          CarPicker(
+            options: cats,
+            value: _categoryId,
+            fixed: isHourly,
+            onChanged: (id) {
+              setState(() => _busyNote = '');
+              if (id == _categoryId) return;
+              setState(() {
+                _categoryId = id;
+                _fare = null;
+              });
+              _loadQuote();
+            },
+            onBusy: (c) => setState(() => _busyNote = 'All ${c.s('name')} cars are busy now. Try booking another car.'),
+            price: (c) => _quote == null
+                ? null
+                : (c.s('id') == _categoryId ? _quote!.nOrNull('recommended') : _quote!.l('options').where((o) => o.s('categoryId') == c.s('id')).firstOrNull?.nOrNull('recommended')),
+            free: (c) => _avail == null ? null : (_avail![c.s('id')]?.n('free') ?? 0).toInt(),
+          ),
+          if (_quoteErr.isNotEmpty) ...[const SizedBox(height: 12), _errorBox(_quoteErr)],
+          if (_busyNote.isNotEmpty && !_noneFree) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(color: C.amber500.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(12)),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Padding(padding: EdgeInsets.only(top: 2), child: Icon(Icons.directions_car_outlined, size: 16, color: C.amber900)),
+                const SizedBox(width: 8),
+                Expanded(child: Text(_busyNote, style: const TextStyle(fontSize: 14, color: C.amber900))),
+                GestureDetector(onTap: () => setState(() => _busyNote = ''), child: const Text('OK', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.amber900, decoration: TextDecoration.underline))),
+              ]),
+            ),
+          ],
+          if (_noneFree) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(color: C.rose500.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
+              child: Wrap(children: [
+                const Text('All cars are busy at this time. ', style: TextStyle(fontSize: 14, color: C.rose700)),
+                GestureDetector(onTap: _goWhere, child: const Text('Pick another time', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.rose700, decoration: TextDecoration.underline))),
+              ]),
+            ),
+          ],
+        ],
+        const SizedBox(height: 12),
+        Material(
+          color: C.stone100,
+          borderRadius: BorderRadius.circular(16),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () => setState(() => _showOptions = !_showOptions),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 56),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(children: [
+                const Icon(Icons.tune_rounded, size: 20),
+                const SizedBox(width: 12),
+                Expanded(child: Text(optsLabel, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500))),
+                Icon(_showOptions ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded, size: 22, color: C.muted),
+              ]),
+            ),
+          ),
+        ),
+        if (_showOptions)
           Container(
+            margin: const EdgeInsets.only(top: 8),
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(color: C.stone100, borderRadius: BorderRadius.circular(16)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              _reviewRow(
-                dot: C.emerald500,
-                title: Text.rich(TextSpan(children: [TextSpan(text: _pickupName ?? ''), if (_pin != null) const TextSpan(text: ' · exact pin', style: TextStyle(fontSize: 12, color: C.emerald700))]), maxLines: 1, overflow: TextOverflow.ellipsis),
-                sub: _pickupSpot?.sub,
-              ),
-              if (isHourly)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Row(children: [Icon(Icons.schedule_rounded, size: 14, color: Colors.black.withValues(alpha: 0.6)), const SizedBox(width: 12), Text('$_hours hours with your chauffeur', style: const TextStyle(fontSize: 15))]),
-                ),
-              if (!isHourly)
-                for (var i = 0; i < _dests.length; i++)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: _reviewRow(
-                      dot: i == _dests.length - 1 ? C.brand500 : C.amber500,
-                      title: Text.rich(
-                        TextSpan(children: [
-                          TextSpan(text: i == _dests.length - 1 ? (_dropName ?? '') : (_dests[i].place?.s('nameEn') ?? '')),
-                          if (_drop != null && i == _dests.length - 1) const TextSpan(text: ' · exact pin', style: TextStyle(fontSize: 12, color: C.teal700)),
-                        ]),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      sub: i == _dests.length - 1 ? _dropSpot?.sub : null,
-                      trailing: _dests[i].breakMin > 0 && i < _dests.length - 1
-                          ? Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.coffee_outlined, size: 12, color: C.amber700), const SizedBox(width: 4), Text('${_dests[i].breakMin}m', style: const TextStyle(fontSize: 12, color: C.amber700))])
-                          : null,
-                    ),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                if (cfg.b('isFemale')) ChipButton(label: 'Women-only', on: _womenOnly, onTap: () => setState(() => _womenOnly = !_womenOnly)),
+                for (final s in services)
+                  ChipButton(
+                    label: s.s('label') ?? '',
+                    on: _svc.contains(s.s('key')),
+                    onTap: () => setState(() => _svc.contains(s.s('key')) ? _svc.remove(s.s('key')) : _svc.add(s.s('key')!)),
                   ),
-              const SizedBox(height: 10),
-              Divider(height: 1, color: Colors.black.withValues(alpha: 0.05)),
-              const SizedBox(height: 10),
-              Row(children: [
-                Icon(Icons.schedule_rounded, size: 14, color: Colors.black.withValues(alpha: 0.6)),
-                const SizedBox(width: 12),
-                Expanded(child: Text('${fmtLocalLong(_when)}${flight.isNotEmpty ? ' · Flight ${flight.toUpperCase()}' : ''}', style: TextStyle(fontSize: 15, color: Colors.black.withValues(alpha: 0.7)))),
-                GestureDetector(onTap: _goWhere, child: const Text('Change', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: C.brand600))),
               ]),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _note,
+                maxLength: 300,
+                decoration: InputDecoration(
+                  hintText: 'Note for chauffeur',
+                  counterText: '',
+                  filled: true,
+                  fillColor: C.stone200,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                ),
+              ),
             ]),
           ),
-          if (cats.isNotEmpty) ...[
-            const SizedBox(height: 24),
-            Row(children: [Icon(Icons.directions_car_outlined, size: 18, color: Colors.black.withValues(alpha: 0.8)), const SizedBox(width: 8), Text('Choose your car', style: TextStyle(fontSize: 16, color: Colors.black.withValues(alpha: 0.8)))]),
-            const SizedBox(height: 12),
-            CarPicker(
-              options: cats,
-              value: _categoryId,
-              fixed: isHourly,
-              onChanged: (id) {
-                setState(() => _busyNote = '');
-                if (id == _categoryId) return;
-                setState(() {
-                  _categoryId = id;
-                  _fare = null;
-                });
-                _loadQuote();
-              },
-              onBusy: (c) => setState(() => _busyNote = 'All ${c.s('name')} cars are busy now. Try booking another car.'),
-              price: (c) => _quote == null
-                  ? null
-                  : (c.s('id') == _categoryId ? _quote!.nOrNull('recommended') : _quote!.l('options').where((o) => o.s('categoryId') == c.s('id')).firstOrNull?.nOrNull('recommended')),
-              free: (c) => _avail == null ? null : (_avail![c.s('id')]?.n('free') ?? 0).toInt(),
-            ),
-            if (_quoteErr.isNotEmpty) ...[const SizedBox(height: 12), _errorBox(_quoteErr)],
-            if (_busyNote.isNotEmpty && !_noneFree) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                decoration: BoxDecoration(color: C.amber500.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(12)),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Padding(padding: EdgeInsets.only(top: 2), child: Icon(Icons.directions_car_outlined, size: 16, color: C.amber900)),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(_busyNote, style: const TextStyle(fontSize: 14, color: C.amber900))),
-                  GestureDetector(onTap: () => setState(() => _busyNote = ''), child: const Text('OK', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.amber900, decoration: TextDecoration.underline))),
-                ]),
-              ),
-            ],
-            if (_noneFree) ...[
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                decoration: BoxDecoration(color: C.rose500.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
-                child: Wrap(children: [
-                  const Text('All cars are busy at this time. ', style: TextStyle(fontSize: 14, color: C.rose700)),
-                  GestureDetector(onTap: _goWhere, child: const Text('Pick another time', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.rose700, decoration: TextDecoration.underline))),
-                ]),
-              ),
-            ],
-          ],
-          const SizedBox(height: 20),
-          Material(
-            color: C.stone100,
-            borderRadius: BorderRadius.circular(16),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () => setState(() => _showOptions = !_showOptions),
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 48),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                child: Row(children: [
-                  const Icon(Icons.tune_rounded, size: 16),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(optsLabel, style: const TextStyle(fontSize: 14))),
-                  Icon(_showOptions ? Icons.keyboard_arrow_down_rounded : Icons.chevron_right_rounded, size: 16, color: Colors.black.withValues(alpha: 0.5)),
-                ]),
-              ),
-            ),
-          ),
-          if (_showOptions)
-            Container(
-              margin: const EdgeInsets.only(top: 8),
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(color: C.stone100, borderRadius: BorderRadius.circular(16)),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Wrap(spacing: 8, runSpacing: 8, children: [
-                  if (cfg.b('isFemale')) ChipButton(label: 'Women-only', on: _womenOnly, onTap: () => setState(() => _womenOnly = !_womenOnly)),
-                  for (final s in services)
-                    ChipButton(
-                      label: s.s('label') ?? '',
-                      on: _svc.contains(s.s('key')),
-                      onTap: () => setState(() => _svc.contains(s.s('key')) ? _svc.remove(s.s('key')) : _svc.add(s.s('key')!)),
-                    ),
-                ]),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _note,
-                  maxLength: 300,
-                  decoration: InputDecoration(
-                    hintText: 'Note for chauffeur',
-                    counterText: '',
-                    filled: true,
-                    fillColor: C.stone200,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-                  ),
-                ),
-              ]),
-            ),
-          if (_error.isNotEmpty) ...[const SizedBox(height: 12), _errorBox(_error)],
-        ]),
-      ),
-    ]);
+        if (_error.isNotEmpty) ...[const SizedBox(height: 12), _errorBox(_error)],
+      ]),
+    );
   }
 
   Widget _reviewRow({required Color dot, required Widget title, String? sub, Widget? trailing}) => Row(children: [
@@ -1019,15 +1018,13 @@ class _BookingFlowState extends State<BookingFlow> {
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             DefaultTextStyle.merge(style: const TextStyle(fontSize: 15, color: Colors.black), child: title),
-            if (sub != null && sub.isNotEmpty) Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Colors.black.withValues(alpha: 0.55))),
+            if (sub != null && sub.isNotEmpty) Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: C.muted)),
           ]),
         ),
         ?trailing,
       ]);
 }
 
-String fmtDateLocal(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-String fmtTimeLocal(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
 /// Riyadh / Hourly / City to city tabs with the lead-time badge.
 class _ModeTabs extends StatelessWidget {
@@ -1061,9 +1058,9 @@ class _ModeTabs extends StatelessWidget {
                     child: Stack(children: [
                       Center(
                         child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          Icon(m.$3, size: 19, color: m.$1 == active ? Colors.white : Colors.black.withValues(alpha: 0.6)),
+                          Icon(m.$3, size: 19, color: m.$1 == active ? Colors.white : C.muted),
                           const SizedBox(height: 2),
-                          Text(m.$2, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: m.$1 == active ? Colors.white : Colors.black.withValues(alpha: 0.6))),
+                          Text(m.$2, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: m.$1 == active ? Colors.white : C.muted)),
                         ]),
                       ),
                       Positioned(
@@ -1072,7 +1069,7 @@ class _ModeTabs extends StatelessWidget {
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 6),
                           decoration: BoxDecoration(color: m.$1 == active ? C.emerald400 : C.emerald100, borderRadius: BorderRadius.circular(99)),
-                          child: Text(shortLead(leads[m.$1] ?? 0), style: TextStyle(fontSize: 10, height: 1.6, fontWeight: FontWeight.w700, color: m.$1 == active ? Colors.black : C.emerald800)),
+                          child: Text(shortLead(leads[m.$1] ?? 0), textScaler: TextScaler.noScaling, style: TextStyle(fontSize: 11, height: 1.5, fontWeight: FontWeight.w700, color: m.$1 == active ? Colors.black : C.emerald800)),
                         ),
                       ),
                     ]),
@@ -1136,8 +1133,8 @@ class CarPicker extends StatelessWidget {
                       padding: const EdgeInsets.all(12),
                       child: Row(children: [
                         SizedBox(
-                          width: 96,
-                          height: 56,
+                          width: MediaQuery.sizeOf(context).width < 360 ? 60 : 84,
+                          height: 52,
                           child: ColorFiltered(
                             colorFilter: busy ? const ColorFilter.matrix([0.33, 0.33, 0.33, 0, 0, 0.33, 0.33, 0.33, 0, 0, 0.33, 0.33, 0.33, 0, 0, 0, 0, 0, 1, 0]) : const ColorFilter.mode(Colors.transparent, BlendMode.dst),
                             child: photo != null && photo.isNotEmpty
@@ -1148,11 +1145,13 @@ class CarPicker extends StatelessWidget {
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(c.s('name') ?? '', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, height: 1.2)),
-                            Text(busy ? 'All busy now · try another' : (fixed ? 'Fixed price' : (_blurb[key] ?? 'Comfortable ride')), style: TextStyle(fontSize: 14, color: Colors.black.withValues(alpha: 0.6))),
+                            FittedBox(fit: BoxFit.scaleDown, child: Text(c.s('name') ?? '', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, height: 1.2))),
+                            const SizedBox(height: 2),
+                            Text(busy ? 'All busy now · try another' : (fixed ? 'Fixed price' : (_blurb[key] ?? 'Comfortable ride')), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, height: 1.3, color: C.muted)),
                           ]),
                         ),
-                        Text(busy ? 'Busy' : (p == null ? '…' : sar(p)), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()])),
+                        const SizedBox(width: 12),
+                        Text(busy ? 'Busy' : (p == null ? '…' : sar(p)), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()])),
                       ]),
                     ),
                   ),

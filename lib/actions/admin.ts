@@ -612,6 +612,7 @@ export async function saveDispatch(_: ActionState, fd: FormData): Promise<Action
     if (values.maxDestinations < 1 || values.maxDestinations > 10) throw new Error("Max destinations must be 1–10.");
     if (Math.max(values.riyadhMinLeadMin, values.hourlyMinLeadMin, values.minLeadMin) > values.intercityMinLeadMin) throw new Error("Inside-city and hourly minimums should not be longer than the city to city minimum.");
     if (values.arriveRadiusM != null && (values.arriveRadiusM < 50 || values.arriveRadiusM > 5000)) throw new Error("Arrival radius must be 50–5000 m.");
+    if (values.extraFreeM != null && values.extraFreeM < 100) throw new Error("Free distance around the drop-off must be at least 100 m (GPS is not more exact than that).");
     if (values.hourlyRate <= 0) throw new Error("Hourly rate must be more than 0.");
     if (values.hourlyMinHours < 1 || values.hourlyMaxHours > 24 || values.hourlyMinHours > values.hourlyMaxHours) throw new Error("Hourly bookings: shortest 1+ hours, longest up to 24, shortest ≤ longest.");
     await saveSettings(values);

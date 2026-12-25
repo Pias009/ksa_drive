@@ -16,7 +16,7 @@ export async function POST(req: Request) {
   const now = new Date();
   const gpsSource = body?.src === "web" ? "web" : "app"; // app versions before the dev panel send no src
   let data;
-  let here: { lat: number; lng: number } | null = null;
+  let here: { lat: number; lng: number; accuracy: number | null } | null = null;
   if (body?.problem !== undefined) {
     if (!GPS_PROBLEMS.includes(body.problem as GpsProblem)) return NextResponse.json({ error: "Invalid problem" }, { status: 400 });
     data = { gpsProblem: body.problem as string, gpsProblemAt: now, gpsSource, lastSeenAt: now };
@@ -28,7 +28,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Invalid position" }, { status: 400 });
     }
     const gpsAccuracy = typeof acc === "number" && acc >= 0 && acc < 1e6 ? acc : null;
-    here = { lat, lng };
+    here = { lat, lng, accuracy: gpsAccuracy };
     const before = await db.driverProfile.findUnique({ where: { userId: user.id }, select: { lat: true, lng: true, locAt: true, heading: true } });
     const motion = carMotion(before, { lat, lng, accuracy: gpsAccuracy, speedMps: body?.speed, heading: body?.heading }, now.getTime());
     data = { lat, lng, ...motion, locAt: now, gpsProblem: null, gpsProblemAt: null, gpsAccuracy, gpsSource, lastSeenAt: now };
