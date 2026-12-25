@@ -595,7 +595,7 @@ class _BookingFlowState extends State<BookingFlow> {
             ]),
           ),
         ),
-        TextButton(onPressed: onChange, style: TextButton.styleFrom(foregroundColor: fg, minimumSize: const Size(0, 36)), child: const Text('Change', style: TextStyle(fontWeight: FontWeight.w500))),
+        TextButton(onPressed: onChange, style: TextButton.styleFrom(foregroundColor: fg, minimumSize: const Size(48, 48)), child: const Text('Change', style: TextStyle(fontWeight: FontWeight.w500))),
         IconButton(onPressed: onRemove, icon: Icon(Icons.close_rounded, size: 16, color: fg), tooltip: drop ? 'Remove drop-off pin' : 'Remove pin'),
       ]),
     );
@@ -938,11 +938,11 @@ class _BookingFlowState extends State<BookingFlow> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(color: C.amber500.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(12)),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Padding(padding: EdgeInsets.only(top: 2), child: Icon(Icons.directions_car_outlined, size: 16, color: C.amber900)),
+              child: Row(children: [
+                const Icon(Icons.directions_car_outlined, size: 16, color: C.amber900),
                 const SizedBox(width: 8),
                 Expanded(child: Text(_busyNote, style: const TextStyle(fontSize: 14, color: C.amber900))),
-                GestureDetector(onTap: () => setState(() => _busyNote = ''), child: const Text('OK', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.amber900, decoration: TextDecoration.underline))),
+                LinkBtn('OK', color: C.amber900, onTap: () => setState(() => _busyNote = '')),
               ]),
             ),
           ],
@@ -951,9 +951,9 @@ class _BookingFlowState extends State<BookingFlow> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(color: C.rose500.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
-              child: Wrap(children: [
+              child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
                 const Text('All cars are busy at this time. ', style: TextStyle(fontSize: 14, color: C.rose700)),
-                GestureDetector(onTap: _goWhere, child: const Text('Pick another time', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.rose700, decoration: TextDecoration.underline))),
+                LinkBtn('Pick another time', color: C.rose700, onTap: _goWhere),
               ]),
             ),
           ],

@@ -9,9 +9,12 @@ import 'package:maplibre_gl/maplibre_gl.dart';
 import '../core/api.dart';
 import '../core/car_track.dart';
 import '../core/config.dart';
+import '../core/live.dart';
 import '../core/location.dart';
+import '../ui/theme.dart';
 import 'car_on_map.dart';
 import 'map_base.dart';
+import 'map_motion.dart';
 
 class RouteInfo {
   final num km;
@@ -34,11 +37,15 @@ class LiveCar {
   bool same(LiveCar? o) => o != null && o.lat == lat && o.lng == lng && o.heading == heading && o.stale == stale && o.at == at && o.speedKmh == speedKmh;
 }
 
-/// Ride map (components/map/MapLibreMap.tsx, light theme): pins, the road route with a dotted link to pins
-/// off the road, a "⇅ 37 km · 37 min" chip and the car with a locate button. The car is the assigned one ([car]) or,
+/// What the camera does by itself: shows the trip (and the road still ahead of the car), stays on the car, or nothing
+/// because the map was moved by hand.
+enum _Camera { trip, car, free }
+
+/// Ride map: pins, the road route drawing itself (MapMotion) with a dotted link to pins off the road, a
+/// "37 km · 37 min" chip and the car with a locate button. The car is the assigned one ([car]) or,
 /// on the chauffeur's own screens ([live]), this phone's position. No blue GPS dot: passengers only see the car.
 class RideMap extends StatefulWidget {
-  const RideMap({super.key, required this.points, this.route = false, this.live = false, this.stats = false, this.onRouteInfo, this.onLocate, this.car, this.carLine, this.carAlongKm = 0, this.height = 256, this.radius = 24, this.cover, this.topInset = 0, this.expandable = true, this.corner});
+  const RideMap({super.key, required this.points, this.route = false, this.live = false, this.stats = false, this.onRouteInfo, this.onLocate, this.car, this.carLine, this.carAlongKm = 0, this.carNote, this.height = 256, this.radius = 24, this.cover, this.topInset = 0, this.expandable = true, this.corner});
   final List<MapPoint> points;
   final bool route;
 
@@ -52,6 +59,9 @@ class RideMap extends StatefulWidget {
   /// Road route the car is driving, [lng, lat], and how much of it is behind the car. Only the part ahead is drawn.
   final List<List<double>>? carLine;
   final double carAlongKm;
+
+  /// Shown in a bubble over the car, e.g. "8 min".
+  final String? carNote;
   final double height;
   final double radius;
 
@@ -97,7 +107,20 @@ class _RideMapState extends State<RideMap> {
   CarOnMap? _carOnMap;
   Timer? _coverT;
   double _fitCover = 0;
-  bool _touched = false; // moved by hand: the sheet no longer moves the camera
+  _Camera _camera = _Camera.trip;
+  MapMotion? _motion;
+  final _sinceFit = Stopwatch()..start();
+  List<double> _fitted = const [];
+  List<List<double>> _roadLine = const []; // the route shown, [lng, lat]
+  String _note = '';
+
+  /// The camera catches up with the car this often, so the map doesn't move all the time.
+  static const _catchUp = Duration(seconds: 7);
+
+  bool get _still => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+  /// Whether anyone can see this map: the app is open and no other page covers it.
+  bool get _seen => mounted && Live.I.visible.value && TickerMode.getValuesNotifier(context).value.enabled;
 
   /// The same map while it is open full screen; it gets every update of this one.
   ValueNotifier<RideMap>? _full;
@@ -119,7 +142,7 @@ class _RideMapState extends State<RideMap> {
   void _onCover() {
     _coverT?.cancel();
     _coverT = Timer(const Duration(milliseconds: 180), () {
-      if (!mounted || !_ready || _touched) return;
+      if (!mounted || !_ready || _camera != _Camera.trip) return;
       // sheet (almost) fully up: nothing of the map to arrange
       if ((widget.cover?.value ?? 0) > widget.height * 0.75) return;
       if ((_coverNow - _fitCover).abs() > 24) _fit(animate: true);
@@ -145,11 +168,13 @@ class _RideMapState extends State<RideMap> {
     }
     if (_ready && _key != _shownKey) {
       _drawPins();
-      _touched = false;
-      _fit();
+      _camera = _Camera.trip;
+      _roadLine = const [];
+      _fit(animate: true);
     }
     if (_ready && ('$_key${widget.route}' != _routeKey)) _loadRoute();
     if (_ready && (widget.car == null ? old.car != null : !widget.car!.same(old.car))) _drawCar();
+    if (_ready && widget.carNote != old.carNote) _drawNote();
     if (_ready && (!identical(widget.carLine, old.carLine) || widget.carAlongKm != old.carAlongKm)) _drawCarLine();
   }
 
@@ -158,6 +183,7 @@ class _RideMapState extends State<RideMap> {
     widget.cover?.removeListener(_onCover);
     _coverT?.cancel();
     _carOnMap?.dispose();
+    _motion?.dispose();
     _live?.cancel();
     super.dispose();
   }
@@ -165,15 +191,15 @@ class _RideMapState extends State<RideMap> {
   Future<void> _onStyle() async {
     final c = _c;
     if (c == null) return;
+    final still = _still;
     await restyleMap(c);
+    _motion?.dispose();
+    final motion = _motion = MapMotion(c, visible: () => _seen, still: still);
+    _images.clear();
     try {
       await c.addGeoJsonSource('route-walk', emptyCollection);
       await c.addLineLayer('route-walk', 'route-walk', const LineLayerProperties(lineColor: '#52525b', lineWidth: 3, lineDasharray: [0.1, 2], lineCap: 'round'));
-      await c.addGeoJsonSource('route', emptyCollection);
-      await c.addLineLayer('route', 'route-casing', const LineLayerProperties(lineColor: '#ffffff', lineWidth: 9, lineCap: 'round', lineJoin: 'round'));
-      await c.addLineLayer('route', 'route-line', const LineLayerProperties(lineColor: '#000000', lineWidth: 4.5, lineCap: 'round', lineJoin: 'round'));
-      await c.addGeoJsonSource('car-line', emptyCollection);
-      await c.addLineLayer('car-line', 'car-line', const LineLayerProperties(lineColor: '#12807f', lineWidth: 5.5, lineCap: 'round', lineJoin: 'round'));
+      await motion.addLayers();
       await c.addGeoJsonSource('pins', emptyCollection);
       await c.addSymbolLayer(
         'pins',
@@ -190,22 +216,36 @@ class _RideMapState extends State<RideMap> {
       await addPinImage(c, 'car-live', await carImage(stale: false));
       await addPinImage(c, 'car-stale', await carImage(stale: true));
       await c.addGeoJsonSource('car', emptyCollection);
+      await c.addCircleLayer(
+        'car',
+        'car-glow',
+        const CircleLayerProperties(circleRadius: 40, circleColor: '#19b5ae', circleBlur: 0.9, circleOpacity: ['*', 0.45, ['get', 'glow']], circlePitchAlignment: 'map'),
+        enableInteraction: false,
+      );
       await c.addSymbolLayer(
         'car',
         'car',
         const SymbolLayerProperties(iconImage: ['get', 'icon'], iconRotate: ['get', 'heading'], iconRotationAlignment: 'map', iconAllowOverlap: true, iconIgnorePlacement: true),
         enableInteraction: false,
       );
+      await c.addSymbolLayer(
+        'car',
+        'car-note',
+        const SymbolLayerProperties(iconImage: ['get', 'note'], iconAnchor: 'bottom', iconOffset: [0, -30], iconAllowOverlap: true, iconIgnorePlacement: true),
+        filter: const ['!=', ['get', 'note'], ''],
+        enableInteraction: false,
+      );
     } catch (_) {}
     if (!mounted) return;
     _carOnMap?.dispose();
-    _carOnMap = CarOnMap(c);
+    _carOnMap = CarOnMap(c, onAhead: motion.ahead);
     setState(() => _ready = true);
     await _drawPins();
     await _fit();
     _loadRoute();
     _drawCarLine();
     _drawCar();
+    _drawNote();
     if (widget.live) _startLive();
   }
 
@@ -221,7 +261,38 @@ class _RideMapState extends State<RideMap> {
         ? null
         : CarReport(Pt(car.lat, car.lng),
             kmh: car.speedKmh, heading: car.heading, at: car.at, seconds: car.ageMs == null ? null : car.ageMs! / 1000, stale: car.stale, accuracy: car.accuracy));
-    if (car != null && first) _fit(); // the car joins the view
+    if (car == null) return;
+    if (first) {
+      _fit(animate: true); // the car joins the view
+    } else if (_camera == _Camera.car) {
+      _toCar();
+    } else if (_camera == _Camera.trip && _sinceFit.elapsed > _catchUp) {
+      _fit(animate: true, follow: true);
+    }
+  }
+
+  Future<void> _toCar() async {
+    final car = _car, c = _c;
+    if (car == null || c == null) return;
+    try {
+      await c.animateCamera(CameraUpdate.newLatLngZoom(aimAbove(car.lat, car.lng, 16.5, _coverNow), 16.5), duration: const Duration(milliseconds: 1000));
+    } catch (_) {}
+  }
+
+  Future<void> _drawNote() async {
+    final c = _c, text = widget.carNote ?? '';
+    if (c == null) return;
+    _note = text;
+    final name = text.isEmpty ? '' : 'note-$text';
+    if (name.isNotEmpty && !_images.contains(name)) {
+      try {
+        await addPinImage(c, name, await noteImage(text));
+        _images.add(name);
+      } catch (_) {
+        return;
+      }
+    }
+    if (_note == text) _carOnMap?.note = name;
   }
 
   Future<void> _drawPins() async {
@@ -249,13 +320,22 @@ class _RideMapState extends State<RideMap> {
       });
       order++;
     }
-    if (_shownKey != key) return;
+    if (_shownKey != key || !mounted) return;
+    final drop = !_still;
     try {
+      // new pins fall into place: the map itself animates the way back from here
+      if (drop) await c.setLayerProperties('pins', const Only({'icon-translate': [0, -40], 'icon-opacity': 0}));
       await c.setGeoJsonSource('pins', {'type': 'FeatureCollection', 'features': features});
+      if (drop) await Future<void>.delayed(const Duration(milliseconds: 320));
+    } catch (_) {}
+    try {
+      if (drop) await c.setLayerProperties('pins', const Only({'icon-translate': [0, 0], 'icon-opacity': 1}));
     } catch (_) {}
   }
 
-  Future<void> _fit({bool animate = false}) async {
+  /// Shows the trip with the car on it; [follow]: the car and the road still ahead of it, so the map comes closer as
+  /// the car gets there.
+  Future<void> _fit({bool animate = false, bool follow = false}) async {
     final c = _c;
     if (c == null) return;
     final cover = _fitCover = _coverNow;
@@ -268,7 +348,19 @@ class _RideMapState extends State<RideMap> {
       return;
     }
     final car = _car;
-    await fitPoints(c, [...widget.points, if (car != null) MapPoint(car.lat, car.lng, 'car')], height: widget.height, stats: widget.stats, cover: cover, animate: animate);
+    final ahead = _carOnMap?.ahead ?? const [];
+    final show = [
+      if (car != null) MapPoint(car.lat, car.lng, 'car'),
+      if (car != null && ahead.length > 1) for (final p in ahead) MapPoint(p[1], p[0], 'road') else ...[...widget.points, for (final p in _roadLine) MapPoint(p[1], p[0], 'road')],
+    ];
+    final lats = show.map((p) => p.lat), lngs = show.map((p) => p.lng);
+    final box = [lats.reduce(math.min), lats.reduce(math.max), lngs.reduce(math.min), lngs.reduce(math.max)];
+    _sinceFit.reset();
+    // following: a difference nobody would see isn't worth a camera move
+    final span = math.max(box[1] - box[0], box[3] - box[2]);
+    if (follow && _fitted.isNotEmpty && [for (var i = 0; i < 4; i++) (box[i] - _fitted[i]).abs()].reduce(math.max) < span * 0.04) return;
+    _fitted = box;
+    await fitPoints(c, show, height: widget.height, stats: widget.stats, cover: cover, animate: animate && !_still, duration: Duration(milliseconds: follow ? 1500 : 800));
   }
 
   Future<void> _loadRoute() async {
@@ -321,8 +413,8 @@ class _RideMapState extends State<RideMap> {
           [last.lng, last.lat],
         ]);
       }
-      await _setRoute(
-        {'type': 'Feature', 'properties': {}, 'geometry': {'type': 'LineString', 'coordinates': coords}},
+      _setRoute(
+        coords,
         links.isEmpty ? null : {'type': 'Feature', 'properties': {}, 'geometry': {'type': 'MultiLineString', 'coordinates': links}},
       );
       _setInfo(RouteInfo(d.n('km'), d.n('minutes'), false));
@@ -338,13 +430,14 @@ class _RideMapState extends State<RideMap> {
     }
   }
 
-  Future<void> _setRoute(Map<String, dynamic>? line, Map<String, dynamic>? walk) async {
-    final c = _c;
-    if (c == null) return;
+  Future<void> _setRoute(List<List<double>>? line, Map<String, dynamic>? walk) async {
+    _roadLine = line ?? const [];
+    // a road can swing out further than its two ends: bring all of it into view
+    if (line != null && _camera == _Camera.trip) _fit(animate: true, follow: true);
     try {
-      await c.setGeoJsonSource('route', line ?? emptyCollection);
-      await c.setGeoJsonSource('route-walk', walk ?? emptyCollection);
+      await _c?.setGeoJsonSource('route-walk', walk ?? emptyCollection);
     } catch (_) {}
+    await _motion?.trip(line);
   }
 
   void _setInfo(RouteInfo? r) {
@@ -397,7 +490,7 @@ class _RideMapState extends State<RideMap> {
       child: SizedBox(
         height: widget.height,
         child: Stack(children: [
-          const Positioned.fill(child: ColoredBox(color: Color(0xFFF2F3F0))),
+          const Positioned.fill(child: ColoredBox(color: Color(0xFFF4F1E8))),
           Positioned.fill(
             child: MapLibreMap(
               styleString: mapStyleLight,
@@ -405,7 +498,7 @@ class _RideMapState extends State<RideMap> {
               onMapCreated: (c) => _c = c,
               onStyleLoadedCallback: _onStyle,
               onCameraMoveStarted: (reason) {
-                if (reason == CameraMoveReason.gesture) _touched = true;
+                if (reason == CameraMoveReason.gesture && _camera != _Camera.free) setState(() => _camera = _Camera.free);
               },
               rotateGesturesEnabled: false,
               tiltGesturesEnabled: false,
@@ -432,25 +525,29 @@ class _RideMapState extends State<RideMap> {
           ),
           // a small map has no room for it under the corner
           if (widget.expandable && widget.corner != null) Positioned(left: 12, top: widget.topInset + 12, child: _fullButton()),
+          if (_camera != _Camera.trip && widget.points.isNotEmpty)
+            ValueListenableBuilder<double>(
+              valueListenable: widget.cover ?? const AlwaysStoppedAnimation(0),
+              builder: (_, cover, pill) => Positioned(right: 12, bottom: cover + (widget.stats && _info != null ? 64 : 16), child: pill!),
+              child: PopIn(child: _tripButton()),
+            ),
           if (widget.stats && _info != null)
             ValueListenableBuilder<double>(
               valueListenable: widget.cover ?? const AlwaysStoppedAnimation(0),
               builder: (_, cover, chip) => Positioned(left: 0, right: 0, bottom: cover + 16, child: chip!),
               child: IgnorePointer(
                 child: Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.95),
-                      borderRadius: BorderRadius.circular(99),
-                      border: Border.all(color: Colors.black.withValues(alpha: 0.1)),
-                      boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 12, offset: Offset(0, 4))],
+                  child: PopIn(
+                    key: ValueKey('${_info!.km} ${_info!.minutes}'),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                      decoration: BoxDecoration(color: C.ink, borderRadius: BorderRadius.circular(99), boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 12, offset: Offset(0, 4))]),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        const Icon(Icons.route_outlined, size: 18, color: Color(0xFF5FD3CF)),
+                        const SizedBox(width: 8),
+                        Text('${_info!.approx ? '~' : ''}${_info!.km} km · ${_info!.minutes} min', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white, fontFeatures: [FontFeature.tabularFigures()])),
+                      ]),
                     ),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      const Icon(Icons.route_outlined, size: 18, color: Colors.black),
-                      const SizedBox(width: 8),
-                      Text('${_info!.approx ? '~' : ''}${_info!.km} km · ${_info!.minutes} min', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.black)),
-                    ]),
                   ),
                 ),
               ),
@@ -471,7 +568,29 @@ class _RideMapState extends State<RideMap> {
         ),
       );
 
-  /// Moves the map to the car.
+  /// After the map was moved, or while it stays on the car: back to the whole trip.
+  Widget _tripButton() => Material(
+        color: C.brand600,
+        borderRadius: BorderRadius.circular(99),
+        elevation: 6,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(99),
+          onTap: () {
+            setState(() => _camera = _Camera.trip);
+            _fit(animate: true);
+          },
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.zoom_out_map_rounded, size: 18, color: Colors.white),
+              SizedBox(width: 8),
+              Text('Show trip', style: TextStyle(fontSize: 14, height: 1.3, fontWeight: FontWeight.w600, color: Colors.white)),
+            ]),
+          ),
+        ),
+      );
+
+  /// Moves the map to the car and keeps it there.
   Widget _locateButton() => Material(
         color: Colors.white,
         shape: const CircleBorder(),
@@ -479,9 +598,9 @@ class _RideMapState extends State<RideMap> {
         child: InkWell(
           customBorder: const CircleBorder(),
           onTap: () {
-            final car = _car;
-            if (car != null) {
-              _c?.animateCamera(CameraUpdate.newLatLngZoom(LatLng(car.lat, car.lng), 16), duration: const Duration(milliseconds: 700));
+            if (_car != null) {
+              setState(() => _camera = _Camera.car);
+              _toCar();
             } else if (_geoError) {
               _startLive();
             }
@@ -520,7 +639,7 @@ class _FullMap extends StatelessWidget {
             child: Stack(children: [
               Positioned.fill(
                 child: LayoutBuilder(
-                  builder: (_, box) => RideMap(points: m.points, route: m.route, live: m.live, stats: m.stats, car: m.car, carLine: m.carLine, carAlongKm: m.carAlongKm, height: box.maxHeight, radius: 0, topInset: pad.top, expandable: false, corner: m.corner),
+                  builder: (_, box) => RideMap(points: m.points, route: m.route, live: m.live, stats: m.stats, car: m.car, carLine: m.carLine, carAlongKm: m.carAlongKm, carNote: m.carNote, height: box.maxHeight, radius: 0, topInset: pad.top, expandable: false, corner: m.corner),
                 ),
               ),
               Positioned(
@@ -541,6 +660,24 @@ class _FullMap extends StatelessWidget {
           ),
         ]),
       ),
+    );
+  }
+}
+
+/// Grows in with a little bounce when it first shows.
+class PopIn extends StatelessWidget {
+  const PopIn({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 420),
+      curve: Curves.easeOutBack,
+      builder: (_, v, child) => Opacity(opacity: v.clamp(0, 1), child: Transform.scale(scale: 0.7 + 0.3 * v, child: child)),
+      child: child,
     );
   }
 }

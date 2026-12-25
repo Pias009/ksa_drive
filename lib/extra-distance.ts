@@ -1,3 +1,4 @@
+import { VAT_RATE } from "@/lib/fare";
 import { haversineKm, type LatLng } from "@/lib/geo";
 
 // Driving on after the drop-off. The chauffeur's phone reports its position during the trip; once the car has been at
@@ -49,12 +50,15 @@ export function extraCharge(extraM: number | null, fee: number, km: number): Ext
 
 /** The charge of a ride, priced with its real road distance (or the estimate when that isn't known): added stops made the trip longer, so their amount belongs to its price per metre. */
 export function extraOfRide(
-  ride: { tripType: string; extraM: number | null; km: number; roadKm: number | null; finalFare: number | null; offeredFare: number },
+  ride: { tripType: string; extraM: number | null; km: number; roadKm: number | null; finalFare: number | null; offeredFare: number; fareBreakdown?: string },
   extensions: { kind: string; status: string; amount: number }[],
 ) {
   if (ride.tripType === "HOURLY") return null; // paid by time, there is no drop-off
   const added = extensions.filter((e) => e.kind === "STOP" && e.status === "ACCEPTED").reduce((a, e) => a + e.amount, 0);
-  return extraCharge(ride.extraM, (ride.finalFare ?? ride.offeredFare) + added, ride.roadKm ?? ride.km);
+  // the flat booking fee doesn't buy distance, so it is left out of the price per metre
+  const q = JSON.parse(ride.fareBreakdown || "{}") as { bookingFee?: number; vat?: number };
+  const bookingFee = (q.bookingFee ?? 0) * (q.vat ? 1 + VAT_RATE : 1);
+  return extraCharge(ride.extraM, (ride.finalFare ?? ride.offeredFare) - bookingFee + added, ride.roadKm ?? ride.km);
 }
 
 /** "640 m" / "2.35 km" */

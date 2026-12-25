@@ -6,6 +6,7 @@ import { Avatar, Card, PageTitle, Stars } from "@/components/ui";
 import { deleteDriverAccount, resetPassword, setUserStatus } from "@/lib/actions/admin";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { countryName } from "@/lib/phone";
 import { cn, fmtDate, fmtDateTime, sar } from "@/lib/utils";
 
 export const metadata = { title: "User" };
@@ -77,8 +78,9 @@ export default async function AdminUser({ params }: PageProps<"/admin/users/[id]
               <div><p className="font-semibold">{u.name}</p><Stars value={u.avgRating} count={u.ratingCount} /></div>
             </div>
             <dl className="space-y-1 text-sm">
-              <div className="flex justify-between"><dt className="text-muted">Email</dt><dd>{u.email}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted">Email</dt><dd>{u.email ?? "—"}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">Phone</dt><dd>{u.phone ?? "—"}</dd></div>
+              {u.role === "PASSENGER" && <div className="flex justify-between"><dt className="text-muted">Nationality</dt><dd>{u.nationality ? countryName(u.nationality) : "—"}</dd></div>}
               <div className="flex justify-between"><dt className="text-muted">Gender</dt><dd>{u.gender?.toLowerCase() ?? "—"}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">Login</dt><dd>{u.googleId ? "Google" : ""}{u.googleId && u.passwordHash ? " + " : ""}{u.passwordHash ? "Password" : ""}</dd></div>
             </dl>

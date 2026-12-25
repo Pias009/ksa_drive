@@ -21,7 +21,7 @@ export function SavedPlaces({ cityId, saved, recent }: { cityId: string | null; 
     });
 
   return (
-    <div className="space-y-5">
+    <div className="grid items-start gap-4 lg:grid-cols-2">
       {saved.length === 0 ? (
         <EmptyState title="No saved places yet" icon={<Icon name="pin" size={30} />}>Save Home and Work for one-tap booking.</EmptyState>
       ) : (
@@ -41,28 +41,30 @@ export function SavedPlaces({ cityId, saved, recent }: { cityId: string | null; 
         </ul>
       )}
 
-      <Card className="space-y-3 p-4">
-        <p className="font-semibold">Add a place</p>
-        <div className="flex flex-wrap gap-1.5">
-          {["Home", "Work", "Gym", "School", "Family"].map((l) => (
-            <button key={l} onClick={() => setLabel(l)} className={`rounded-full px-3 py-1 text-xs ring-1 ${label === l ? "bg-brand-600 text-white ring-brand-600" : "bg-white ring-line"}`}>{l}</button>
-          ))}
-        </div>
-        <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={30} className={inputCls} aria-label="Label" />
-        <PlaceInput value={place} onChange={setPlace} cityId={cityId} placeholder="Search the place" />
-        <button disabled={!place || pending} onClick={() => place && save(place, label)} className={btn("primary")}>Save place</button>
-      </Card>
-
-      {recent.length > 0 && (
-        <div>
-          <p className="mb-2 text-sm font-semibold text-muted">Recently used</p>
-          <div className="flex flex-wrap gap-2">
-            {recent.map((p) => (
-              <button key={p.id} onClick={() => setPlace(p)} className="rounded-full bg-white px-3 py-1.5 text-sm ring-1 ring-line hover:ring-brand-300">{p.nameEn}</button>
+      <div className="space-y-4">
+        <Card className="space-y-3 p-4">
+          <p className="font-semibold">Add a place</p>
+          <div className="flex flex-wrap gap-1.5">
+            {["Home", "Work", "Gym", "School", "Family"].map((l) => (
+              <button key={l} onClick={() => setLabel(l)} className={`rounded-full px-3 py-1 text-xs ring-1 ${label === l ? "bg-brand-600 text-white ring-brand-600" : "bg-white ring-line"}`}>{l}</button>
             ))}
           </div>
-        </div>
-      )}
+          <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={30} className={inputCls} aria-label="Label" />
+          <PlaceInput value={place} onChange={setPlace} cityId={cityId} placeholder="Search the place" />
+          <button disabled={!place || pending} onClick={() => place && save(place, label)} className={btn("primary")}>Save place</button>
+        </Card>
+
+        {recent.length > 0 && (
+          <div>
+            <p className="mb-2 text-sm font-semibold text-muted">Recently used</p>
+            <div className="flex flex-wrap gap-2">
+              {recent.map((p) => (
+                <button key={p.id} onClick={() => setPlace(p)} className="rounded-full bg-white px-3 py-1.5 text-sm ring-1 ring-line hover:ring-brand-300">{p.nameEn}</button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

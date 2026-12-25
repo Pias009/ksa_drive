@@ -6,6 +6,9 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Push messages (Firebase): only when the file from the Firebase console is there. See mobile/README.md.
+if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
+
 // The Play Store key: android/key.properties (never committed) with storeFile, storePassword, keyAlias, keyPassword.
 val playKey = Properties().apply {
     val f = rootProject.file("key.properties")
@@ -18,6 +21,7 @@ android {
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true // needed by flutter_local_notifications
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -59,4 +63,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

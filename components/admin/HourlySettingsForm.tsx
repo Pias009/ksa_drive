@@ -22,6 +22,12 @@ export function HourlySettingsForm({ s }: { s: Settings }) {
         <Field label="Rate per hour (SAR)" hint="Before VAT, Economy price">
           <input name="hourlyRate" type="number" min={1} step="any" required defaultValue={s.hourlyRate} className={inputCls} />
         </Field>
+        <Field label="Minimum charge (SAR)" hint="Before VAT. No hourly booking costs less">
+          <input name="hourlyMinCharge" type="number" min={0} step="any" required defaultValue={s.hourlyMinCharge} className={inputCls} />
+        </Field>
+        <Field label="Extra time charged per (minutes)" hint="60 = every started hour · 30 = half hours · 1 = by the minute">
+          <input name="hourlyOvertimeStepMin" type="number" min={1} max={240} required defaultValue={s.hourlyOvertimeStepMin} className={inputCls} />
+        </Field>
         <Field label="Book ahead (minutes)" hint={`Now: ${leadLabel(s.hourlyMinLeadMin)}`}>
           <input name="hourlyMinLeadMin" type="number" min={0} required defaultValue={s.hourlyMinLeadMin} className={inputCls} />
         </Field>

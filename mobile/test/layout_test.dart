@@ -40,8 +40,28 @@ void main() {
     const _Screen('01-welcome', null, '/welcome', {}),
     const _Screen('02-login', null, '/login?as=customer', {}),
     const _Screen('03-join-passenger', null, '/join/passenger', {}),
+    _Screen('03a-join-dial-code', null, '/join/passenger', const {}, then: (t) async {
+      await _tap(t, find.text('+966'));
+      await _tap(t, find.textContaining('+880'));
+      expect(find.text('+880'), findsOneWidget);
+      expect(find.text('Choose'), findsOneWidget); // the nationality is not touched
+      expect(find.text('Email'), findsNothing);
+    }),
     const _Screen('04-join-driver', null, '/join/driver', {}),
     const _Screen('05-forgot', null, '/forgot-password', {}),
+    // sent empty: every box says what is missing
+    _Screen('06-login-errors', null, '/login', {}, then: (t) async {
+      await _tapFar(t, find.text('Log in').last);
+      expect(find.text('Enter your password.'), findsOneWidget);
+    }),
+    _Screen('07-join-passenger-errors', null, '/join/passenger', {}, then: (t) async {
+      await _tapFar(t, find.text('Create account').last);
+      expect(find.text('Enter your full name.'), findsOneWidget);
+    }),
+    _Screen('08-join-driver-errors', null, '/join/driver', {}, then: (t) async {
+      await _tapFar(t, find.text('Continue to car details'));
+      expect(find.text('Choose your date of birth.'), findsOneWidget);
+    }),
     _Screen('10-home', p, '/ride', {'/api/v1/passenger/home': fx.passengerHome}),
     _Screen('11-home-busy', p, '/ride', {'/api/v1/passenger/home': fx.passengerHomeBusy}),
     _Screen('12-home-rate', p, '/ride', {'/api/v1/passenger/home': fx.passengerHomeRate}),
@@ -62,6 +82,9 @@ void main() {
     _Screen('43-driver-history', d, '/driver/history', {'/api/v1/driver/history': fx.history('Sara')}),
     const _Screen('44-driver-routes', d, '/driver/routes', {'/api/v1/driver/routes': fx.driverRoutes}),
     const _Screen('45-driver-profile', d, '/driver/profile', {'/api/v1/driver/profile': fx.driverProfile}),
+    const _Screen('45a-driver-details', d, '/driver/profile/details', {'/api/v1/driver/details': fx.driverDetails}),
+    const _Screen('45b-driver-details-empty', d, '/driver/profile/details', {'/api/v1/driver/details': fx.driverDetailsEmpty}),
+    _Screen('45c-driver-details-end', d, '/driver/profile/details', const {'/api/v1/driver/details': fx.driverDetails}, then: (t) => _tapFar(t, find.textContaining('Khalid'))),
     _Screen('46-driver-earnings', d, '/driver/earnings', {'/api/v1/driver/earnings': fx.earnings}),
     const _Screen('47-driver-web', d, '/driver/onboarding', {}),
     for (final (i, s) in const ['ASSIGNED', 'ACCEPTED', 'DRIVER_ARRIVED', 'STARTED', 'COMPLETED', 'CANCELLED'].indexed)

@@ -12,9 +12,14 @@ export const DEFAULT_SETTINGS = {
   hourlyRate: 80, // hourly chauffeur: SAR per hour before VAT and car type (admin sets the real rate)
   hourlyMinHours: 2, // hourly chauffeur: shortest booking
   hourlyMaxHours: 12, // hourly chauffeur: longest booking
+  hourlyMinCharge: 100, // hourly chauffeur: smallest charge in SAR before VAT, however short or cheap the booking
+  hourlyOvertimeStepMin: 60, // hourly chauffeur: overtime is charged per started block of this many minutes (60 = by the hour)
+  bookingFeeInCity: 0, // flat fee per booking in SAR before VAT, added on top of the price (one per booking type)
+  bookingFeeIntercity: 30,
+  bookingFeeHourly: 0,
   adminDispatch: 1, // 1 = every new booking waits in the admin panel; 0 = offered straight to chauffeurs of its car type
   waitFreeMin: 5, // free waiting at pickup (from the later of pickup time and arrival); after it the car type's waiting rate (Fares & traffic) applies
-  overtimeGraceMin: 10, // free minutes after the booked time ends (hourly hours / trip estimate + extensions); then overtime is charged per minute
+  overtimeGraceMin: 10, // free minutes after the booked time ends (hourly hours / trip estimate + extensions); then overtime is charged (hourly: by hourlyOvertimeStepMin, other trips: per minute)
   extraFreeM: 200, // around the drop-off nothing is charged; further on, every metre from the drop-off costs trip fee ÷ trip distance
   arriveRadiusM: 500, // "Arrived" unlocks when the chauffeur's phone is this close to an exact pickup pin
   driverAcceptMin: 10, // driver must accept an assignment within this time, else it returns to the admin queue

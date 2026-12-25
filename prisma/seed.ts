@@ -170,12 +170,12 @@ async function main() {
   }
 
   console.log("Past rides & ratings…");
-  const khalid = await db.user.findUniqueOrThrow({ where: { email: "khalid@goti.site" } });
-  const sara = await db.user.findUniqueOrThrow({ where: { email: "passenger@goti.site" } });
+  const khalid = await db.user.findFirstOrThrow({ where: { email: "khalid@goti.site" } });
+  const sara = await db.user.findFirstOrThrow({ where: { email: "passenger@goti.site" } });
   const comments = ["Very polite and on time", "Clean car, smooth drive", "Great driver", "Helped with my bags", null, "Knew the way well", null, "Excellent service"];
   for (const d of drivers) {
     if (!d.stars.length) continue;
-    const driver = await db.user.findUniqueOrThrow({ where: { email: d.email } });
+    const driver = await db.user.findFirstOrThrow({ where: { email: d.email } });
     const from = d.routes[0].points[0];
     const to = d.routes[0].points[d.routes[0].points.length - 1];
     for (const [i, stars] of d.stars.entries()) {

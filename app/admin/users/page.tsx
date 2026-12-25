@@ -69,7 +69,7 @@ export default async function AdminUsers({ searchParams }: PageProps<"/admin/use
                 <td data-label="" className="px-4 py-2.5">
                   <Link href={`/admin/users/${u.id}`} className="flex items-center gap-2 hover:underline">
                     <Avatar name={u.name} src={u.photo} size={30} />
-                    <span><span className="block font-medium">{u.name}</span><span className="text-xs text-muted">{u.email} · {u.phone ?? "no phone"}</span></span>
+                    <span><span className="block font-medium">{u.name}</span><span className="text-xs text-muted">{[u.email, u.phone ?? "no phone"].filter(Boolean).join(" · ")}</span></span>
                   </Link>
                 </td>
                 <td data-label="Role" className="px-4 text-xs">

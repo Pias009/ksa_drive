@@ -50,6 +50,9 @@ dependencies:
   flutter_svg: ^2.6.0
   webview_flutter: ^4.14.1
   webview_flutter_android: ^4.14.1
+  firebase_core: ^5.3.0
+  firebase_messaging: ^17.2.0
+  flutter_local_notifications: ^23.2.0
 
 dev_dependencies:
   webview_flutter_platform_interface: any
@@ -78,6 +81,7 @@ flutter:
   assets:
     - assets/svg/
     - assets/sounds/
+    - assets/sounds/voice/
 
   # Outfit (SIL Open Font License, assets/fonts/OFL.txt), shipped with the app so it also works offline.
   fonts:

@@ -9,6 +9,7 @@ import '../../core/format.dart';
 import '../../core/live.dart';
 import '../../core/location.dart';
 import '../../core/nav.dart';
+import '../../core/sound.dart';
 import '../../ui/feedback.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
@@ -26,6 +27,8 @@ mixin RidePolling<T extends StatefulWidget> on State<T> {
 
   String get rideId;
   Duration get every => const Duration(seconds: 3);
+
+  /// Status → title, text, colour, notification type whose voice is played (null = the colour's chime), milliseconds shown.
   Map<String, (String, String?, ToastTone, String?, int?)> get statusAlerts;
 
   void startPolling() => _poller = Poller(loadRide, every);
@@ -37,7 +40,8 @@ mixin RidePolling<T extends StatefulWidget> on State<T> {
       final st = d.s('status');
       if (_prevStatus != null && st != null && st != _prevStatus) {
         final m = statusAlerts[st];
-        if (m != null) toast(m.$1, body: m.$2, tone: m.$3, sound: m.$4, id: 'status-$st-${DateTime.now().millisecondsSinceEpoch}', duration: m.$5 != null ? Duration(milliseconds: m.$5!) : null);
+        if (m?.$4 != null) Sound.voice(m!.$4);
+        if (m != null) toast(m.$1, body: m.$2, tone: m.$3, sound: m.$4 == null ? null : '', id: 'status-$st-${DateTime.now().millisecondsSinceEpoch}', duration: m.$5 != null ? Duration(milliseconds: m.$5!) : null);
       }
       _prevStatus = st;
       setState(() {
@@ -73,13 +77,13 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
   String get rideId => widget.id;
   @override
   Map<String, (String, String?, ToastTone, String?, int?)> get statusAlerts => const {
-        'ASSIGNED': ('Chauffeur assigned', 'Waiting for the chauffeur to confirm.', ToastTone.info, null, null),
-        'ACCEPTED': ('Your chauffeur confirmed!', 'Contact details are now visible.', ToastTone.success, null, null),
-        'DRIVER_ARRIVED': ('Your chauffeur has arrived', 'Meet them at your pickup spot. Check the plate before you get in.', ToastTone.warn, 'arrived', 10000),
-        'STARTED': ('Trip started', 'Have a safe ride.', ToastTone.success, null, null),
-        'COMPLETED': ("You've arrived!", 'Please rate your chauffeur.', ToastTone.success, 'complete', null),
+        'ASSIGNED': ('Chauffeur assigned', 'Waiting for the chauffeur to confirm.', ToastTone.info, 'DRIVER_ASSIGNED', null),
+        'ACCEPTED': ('Your chauffeur confirmed!', 'Contact details are now visible.', ToastTone.success, 'RIDE_CONFIRMED', null),
+        'DRIVER_ARRIVED': ('Your chauffeur has arrived', 'Meet them at your pickup spot. Check the plate before you get in.', ToastTone.warn, 'DRIVER_ARRIVED', 10000),
+        'STARTED': ('Trip started', 'Have a safe ride.', ToastTone.success, 'RIDE_STARTED', null),
+        'COMPLETED': ("You've arrived!", 'Please rate your chauffeur.', ToastTone.success, 'RIDE_COMPLETED', null),
         'CANCELLED': ('Ride cancelled', null, ToastTone.error, null, null),
-        'EXPIRED': ('No chauffeur confirmed in time', 'You can post the trip again.', ToastTone.error, null, null),
+        'EXPIRED': ('No chauffeur confirmed in time', 'You can post the trip again.', ToastTone.error, 'RIDE_EXPIRED', null),
       };
 
   bool _pending = false;
@@ -338,7 +342,7 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
       const Divider(height: 1, color: C.line),
       const SizedBox(height: 12),
       Row(children: [
-        _stat(sar(fare.nOrNull('final') ?? fare.nOrNull('offered')), r.s('tripType') == 'HOURLY' ? 'fixed price' : (fare.nOrNull('final') != null ? 'final' : 'your offer')),
+        _stat(sar(fare.nOrNull('final') ?? fare.nOrNull('offered')), r.s('tripType') == 'HOURLY' ? 'fixed price' : (fare.nOrNull('final') == null ? 'your offer' : (r.s('status') == 'COMPLETED' ? 'final' : 'fare'))),
         _stat(r.s('category') ?? 'Any car', 'car type'),
         _stat('Cash', 'payment'),
       ]),

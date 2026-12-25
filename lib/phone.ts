@@ -16,6 +16,9 @@ export function countryList(): Country[] {
   return (cache = list);
 }
 
+/** "BD" → "Bangladesh". */
+export const countryName = (code: string) => countryList().find((c) => c.code === code)?.name ?? code;
+
 export const isCountry = (c: string): c is CountryCode => (getCountries() as string[]).includes(c);
 
 /**
@@ -40,4 +43,10 @@ export function phoneFromIdentifier(id: string): string | null {
   if (!t.startsWith("+")) return null;
   const p = parsePhoneNumberFromString(t);
   return p?.isValid() ? p.number : null;
+}
+
+/** A number typed without its country code (and not Saudi): it can't be looked up, so say what to type instead. */
+export function missingDialCode(id: string): string | null {
+  if (!/^[\d\s()-]+$/.test(id) || phoneFromIdentifier(id)) return null;
+  return "Enter a Saudi mobile number like 05X XXX XXXX, or start with + and your country code.";
 }

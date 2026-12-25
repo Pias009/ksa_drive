@@ -61,3 +61,6 @@ uploads/
 
 # database exports (personal data)
 /backups/
+
+# Firebase server key (secret)
+*firebase-adminsdk*.json

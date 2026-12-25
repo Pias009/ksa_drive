@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import 'alerts.dart';
 import 'api.dart';
 
 /// Who is logged in and which part of the app they belong on (/ride, /driver, /driver/onboarding…).
@@ -84,6 +85,7 @@ class Session extends ChangeNotifier {
 
   Future<void> logout() async {
     DriverLocation.I.stop();
+    await Alerts.logout();
     try {
       await Api.I.rpc('logout');
     } catch (_) {}

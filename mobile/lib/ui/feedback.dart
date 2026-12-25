@@ -61,11 +61,17 @@ class ToastHost extends StatelessWidget {
           left: 12,
           right: 12,
           top: MediaQuery.paddingOf(context).top + 8,
-          child: ListenableBuilder(
-            listenable: _toasts,
-            builder: (context, _) => Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [for (final t in _toasts.items) _ToastCard(key: ValueKey(t.id), t: t)],
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: ListenableBuilder(
+                listenable: _toasts,
+                builder: (context, _) => Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [for (final t in _toasts.items) _ToastCard(key: ValueKey(t.id), t: t)],
+                ),
+              ),
             ),
           ),
         ),

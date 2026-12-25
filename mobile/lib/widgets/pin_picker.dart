@@ -313,7 +313,7 @@ class _PinPickerState extends State<PinPicker> {
                       width: 60,
                       height: 60,
                       decoration: BoxDecoration(
-                        color: Colors.black,
+                        color: drop ? C.ink : C.brand600,
                         shape: BoxShape.circle,
                         border: Border.all(color: Colors.white, width: 4),
                         boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 20, offset: Offset(0, 8))],
@@ -323,7 +323,7 @@ class _PinPickerState extends State<PinPicker> {
                     Container(
                       width: 4,
                       height: 52,
-                      decoration: const BoxDecoration(color: Colors.black, borderRadius: BorderRadius.vertical(bottom: Radius.circular(4)), boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 2)]),
+                      decoration: const BoxDecoration(color: C.ink, borderRadius: BorderRadius.vertical(bottom: Radius.circular(4)), boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 2)]),
                     ),
                   ]),
                 ),

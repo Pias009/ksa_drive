@@ -44,6 +44,9 @@ class DriverLocation {
   /// The phone has given a speed at least once (geolocator gives 0 when it doesn't know).
   bool _knowsSpeed = false;
 
+  /// Reading the position now: Android keeps the app running, also in the background.
+  bool get running => _sub != null;
+
   /// Call with each availability the server reports.
   void sync(String availability) => availability == 'ONLINE' || availability == 'ON_TRIP' ? _start() : stop();
 

@@ -365,12 +365,12 @@ class PassengerHistoryScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Loaded(
         path: '/api/v1/passenger/history',
-        builder: (context, d, _) => PageBody(children: [
+        builder: (context, d, _) => PageBody(children: [ // each card is its own item: only those on screen are built
           const PageTitle('My trips', sub: 'Open a trip to see details, rate your chauffeur or book it again.'),
           if (d.l('rides').isEmpty)
             EmptyState(icon: Icons.receipt_long_outlined, title: 'No trips yet', body: 'Your booked and finished trips are listed here.', action: Btn('Book a ride', onPressed: () => context.push('/ride/book/district')))
           else
-            RideTable(rides: d.l('rides'), hrefBase: '/ride', otherLabel: 'Chauffeur'),
+            for (final r in d.l('rides')) RideCard(ride: r, hrefBase: '/ride', otherLabel: 'Chauffeur'),
         ]),
       );
 }
@@ -405,6 +405,11 @@ class _SavedPlacesState extends State<_SavedPlaces> {
   void dispose() {
     _label.dispose();
     super.dispose();
+  }
+
+  Future<void> _remove(Json s) async {
+    final ok = await confirmSheet(title: 'Remove ${s.s('label') ?? 'this place'}?', body: '${s.s('name') ?? 'It'} will no longer be in your saved places.', confirmLabel: 'Remove', cancelLabel: 'Keep', danger: true);
+    if (ok && mounted) await _run(() => Api.I.act('removeSavedPlace', args: [s.s('id')]));
   }
 
   Future<void> _run(Future<void> Function() f) async {
@@ -443,7 +448,7 @@ class _SavedPlacesState extends State<_SavedPlaces> {
                   ]),
                 ),
                 IconButton(
-                  onPressed: _pending ? null : () => _run(() => Api.I.act('removeSavedPlace', args: [s.s('id')])),
+                  onPressed: _pending ? null : () => _remove(s),
                   tooltip: 'Remove ${s.s('label') ?? 'place'}',
                   icon: const Icon(Icons.delete_outline_rounded, size: 22, color: C.rose600),
                 ),
@@ -610,8 +615,10 @@ class _ProfileFormsState extends State<ProfileForms> {
           const SectionTitle('Account', gap: 16),
           if (_err1 != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: AlertBox(_err1!)),
           if (_ok1 != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: AlertBox(_ok1!, tone: Tone.success)),
-          Field(label: 'Email', child: TextField(controller: TextEditingController(text: widget.user.s('email') ?? ''), enabled: false, style: const TextStyle(color: C.muted), decoration: inputDeco(fill: C.stone100))),
-          const SizedBox(height: 16),
+          if (widget.user.s('email') case final email?) ...[
+            Field(label: 'Email', child: TextFormField(initialValue: email, enabled: false, style: const TextStyle(color: C.muted), decoration: inputDeco(fill: C.stone100))),
+            const SizedBox(height: 16),
+          ],
           Field(label: 'Full name', child: TextField(controller: _name, decoration: inputDeco())),
           const SizedBox(height: 16),
           Field(label: 'Mobile', child: TextField(controller: _phone, keyboardType: TextInputType.phone, decoration: inputDeco())),
@@ -639,8 +646,8 @@ class _ProfileFormsState extends State<ProfileForms> {
           SectionTitle(hasPw ? 'Change password' : 'Set a password', gap: 16),
           if (_err2 != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: AlertBox(_err2!)),
           if (_ok2 != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: AlertBox(_ok2!, tone: Tone.success)),
-          if (hasPw) ...[Field(label: 'Current password', child: TextField(controller: _current, obscureText: true, decoration: inputDeco())), const SizedBox(height: 16)],
-          Field(label: 'New password', hint: 'At least 8 characters', child: TextField(controller: _next, obscureText: true, decoration: inputDeco())),
+          if (hasPw) ...[Field(label: 'Current password', child: SecretField(controller: _current)), const SizedBox(height: 16)],
+          Field(label: 'New password', hint: 'At least 8 characters', child: SecretField(controller: _next, autofill: AutofillHints.newPassword)),
           const SizedBox(height: 20),
           Btn(_p2 ? 'Please wait…' : 'Update password', variant: BtnVariant.secondary, expand: true, loading: _p2, onPressed: _password),
         ]),

@@ -188,6 +188,7 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
               )}
                 </>
               )}
+              {fb.bookingFee ? <Row k="Booking fee (before VAT)" v={sar(fb.bookingFee)} /> : null}
               {(fb.categoryMult ?? 1) !== 1 && <Row k="Car type ×" v={String(fb.categoryMult)} />}
               {fb.kind && <Row k="Priced as" v={fb.kind === "intercity" ? "City to city" : fb.kind === "hourly" ? "Hourly" : "In city"} />}
               {fb.extensions?.map((e, i) => <Row key={i} k={`Extension: ${e.label}`} v={`+ ${sar(e.amount)}`} />)}

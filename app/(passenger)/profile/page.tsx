@@ -12,7 +12,7 @@ export default async function PassengerProfile() {
     db.ride.count({ where: { passengerId: user.id, status: "COMPLETED" } }),
   ]);
   return (
-    <div className="max-w-2xl space-y-4">
+    <div className="space-y-4">
       <PageTitle title="Profile" />
       <Card className="flex items-center justify-between p-5">
         <div>

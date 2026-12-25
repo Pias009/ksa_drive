@@ -230,17 +230,19 @@ class _OfferCardState extends State<OfferCard> {
   bool _open = false, _declining = false;
   final _reason = TextEditingController();
   late Timer _t;
-  DateTime _now = DateTime.now();
+  /// Only the countdown is drawn again each second, not the card and its map.
+  final _now = ValueNotifier(DateTime.now());
 
   @override
   void initState() {
     super.initState();
-    _t = Timer.periodic(const Duration(seconds: 1), (_) => setState(() => _now = DateTime.now()));
+    _t = Timer.periodic(const Duration(seconds: 1), (_) => _now.value = DateTime.now());
   }
 
   @override
   void dispose() {
     _t.cancel();
+    _now.dispose();
     _reason.dispose();
     super.dispose();
   }
@@ -254,8 +256,8 @@ class _OfferCardState extends State<OfferCard> {
     final hours = (it.n('minutes') / 60).round().clamp(1, 1000);
     final end = parseDate(it['acceptBy']);
     final startT = parseDate(it['assignedAt']) ?? end?.subtract(const Duration(minutes: 10));
-    final left = end != null && startT != null ? (end.difference(_now).inMilliseconds / end.difference(startT).inMilliseconds).clamp(0.0, 1.0) : null;
-    final secs = end != null ? (end.difference(_now).inMilliseconds / 1000).round().clamp(0, 1 << 30) : null;
+    double leftAt(DateTime now) => (end!.difference(now).inMilliseconds / end.difference(startT!).inMilliseconds).clamp(0.0, 1.0);
+    int secsAt(DateTime now) => (end!.difference(now).inMilliseconds / 1000).round().clamp(0, 1 << 30);
     final p = it.m('passenger');
     final muted = C.muted;
 
@@ -273,7 +275,7 @@ class _OfferCardState extends State<OfferCard> {
                 child: Row(children: [
                   Icon(Icons.schedule_rounded, size: 18, color: C.muted),
                   const SizedBox(width: 10),
-                  Expanded(child: Text(whenLabel(it['scheduledAt'], _now), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15))),
+                  Expanded(child: Text(whenLabel(it['scheduledAt'], DateTime.now()), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15))),
                   if (it.b('womenOnly'))
                     Container(
                       margin: const EdgeInsets.only(right: 8),
@@ -347,9 +349,15 @@ class _OfferCardState extends State<OfferCard> {
                 padding: const EdgeInsets.only(top: 8),
                 child: Row(children: [
                   Expanded(
-                    child: Text(
-                      secs != null ? 'Respond in ${secs ~/ 60}:${(secs % 60).toString().padLeft(2, '0')}' : 'Cash fare',
-                      style: TextStyle(fontSize: 14, fontFeatures: const [FontFeature.tabularFigures()], fontWeight: secs != null && secs < 120 ? FontWeight.w500 : FontWeight.w400, color: secs != null && secs < 120 ? C.rose600 : muted),
+                    child: ValueListenableBuilder(
+                      valueListenable: _now,
+                      builder: (context, now, _) {
+                        final secs = end != null ? secsAt(now) : null;
+                        return Text(
+                          secs != null ? 'Respond in ${secs ~/ 60}:${(secs % 60).toString().padLeft(2, '0')}' : 'Cash fare',
+                          style: TextStyle(fontSize: 14, fontFeatures: const [FontFeature.tabularFigures()], fontWeight: secs != null && secs < 120 ? FontWeight.w500 : FontWeight.w400, color: secs != null && secs < 120 ? C.rose600 : muted),
+                        );
+                      },
                     ),
                   ),
                   LinkBtn(widget.quickDecline ?? 'Decline', color: C.ink, onTap: () => widget.quickDecline != null ? widget.onDecline('') : setState(() => _declining = true)),
@@ -357,15 +365,17 @@ class _OfferCardState extends State<OfferCard> {
               ),
           ]),
         ),
-        if (left != null)
+        if (end != null && startT != null)
           Container(
             height: 6,
             color: C.stone100,
             alignment: Alignment.centerLeft,
-            child: AnimatedFractionallySizedBox(
-              duration: const Duration(seconds: 1),
-              widthFactor: left,
-              child: Container(color: left < 0.2 ? C.rose500 : C.emerald500),
+            child: ValueListenableBuilder(
+              valueListenable: _now,
+              builder: (context, now, _) {
+                final left = leftAt(now);
+                return AnimatedFractionallySizedBox(duration: const Duration(seconds: 1), widthFactor: left, child: Container(color: left < 0.2 ? C.rose500 : C.emerald500));
+              },
             ),
           ),
       ]),

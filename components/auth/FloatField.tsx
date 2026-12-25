@@ -9,24 +9,28 @@ const floated = "top-3.5 text-xs font-medium";
 /**
  * Input with its label inside the box: the label sits in the middle until the field is focused or filled, then floats
  * up. The label stays a real <label> (screen readers, autofill), it just takes no extra room.
+ * `leadSelect`: a <select> laid invisibly over the `lead` chip, so tapping the chip opens the list.
  */
 export function FloatField({
   name,
   label,
   icon,
   lead,
+  leadSelect,
   trailing,
   className,
   ...input
-}: { name: string; label: string; icon?: IconName; lead?: ReactNode; trailing?: ReactNode } & Omit<ComponentProps<"input">, "name" | "placeholder">) {
+}: { name: string; label: string; icon?: IconName; lead?: ReactNode; leadSelect?: ReactNode; trailing?: ReactNode } & Omit<ComponentProps<"input">, "name" | "placeholder">) {
   const id = `f-${name}`;
-  const pad = lead ? "pl-[4.75rem]" : icon ? "pl-11" : "pl-4";
+  const pad = leadSelect ? "pl-[5.5rem]" : lead ? "pl-[4.75rem]" : icon ? "pl-11" : "pl-4";
   return (
     <div className={cn("relative", className)}>
       <input id={id} name={name} placeholder=" " className={cn(box, pad, trailing ? "pr-12" : "pr-4")} {...input} />
       {lead ? (
-        <span className="pointer-events-none absolute inset-y-2 left-2 flex items-center rounded-xl bg-brand-50 px-2.5 text-sm font-semibold text-brand-700 transition-colors peer-focus:bg-brand-100">
+        <span className="pointer-events-none absolute inset-y-2 left-2 flex items-center rounded-xl bg-brand-50 px-2.5 text-sm font-semibold text-brand-700 transition-colors peer-focus:bg-brand-100 has-[select:focus-visible]:ring-2 has-[select:focus-visible]:ring-brand-400">
           {lead}
+          {leadSelect && <Icon name="chevronDown" size={14} className="ml-0.5" />}
+          {leadSelect}
         </span>
       ) : (
         icon && (
@@ -37,7 +41,7 @@ export function FloatField({
         htmlFor={id}
         className={cn(
           "pointer-events-none absolute top-1/2 -translate-y-1/2 text-[15px] text-muted transition-all duration-200",
-          lead ? "left-[4.75rem]" : icon ? "left-11" : "left-4",
+          leadSelect ? "left-[5.5rem]" : lead ? "left-[4.75rem]" : icon ? "left-11" : "left-4",
           "peer-focus:top-3.5 peer-focus:text-xs peer-focus:font-medium peer-focus:text-brand-700",
           "peer-[:not(:placeholder-shown)]:top-3.5 peer-[:not(:placeholder-shown)]:text-xs peer-[:not(:placeholder-shown)]:font-medium",
         )}

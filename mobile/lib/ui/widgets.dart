@@ -356,7 +356,7 @@ class Loader extends StatelessWidget {
   final WidgetBuilder builder;
   @override
   Widget build(BuildContext context) {
-    if (loading) return const Center(child: Padding(padding: EdgeInsets.all(48), child: Spinner(size: 32)));
+    if (loading) return const PageSkeleton();
     if (error != null) {
       return Center(
         child: Padding(
@@ -371,6 +371,79 @@ class Loader extends StatelessWidget {
     }
     return builder(context);
   }
+}
+
+/// Grey shapes where a page's title and cards will be, while it loads.
+class PageSkeleton extends StatefulWidget {
+  const PageSkeleton({super.key});
+  @override
+  State<PageSkeleton> createState() => _PageSkeletonState();
+}
+
+class _PageSkeletonState extends State<PageSkeleton> with SingleTickerProviderStateMixin {
+  late final _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
+  late final _fade = Tween(begin: 1.0, end: 0.5).animate(CurvedAnimation(parent: _a, curve: Curves.easeInOut));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    MediaQuery.disableAnimationsOf(context) ? _a.stop() : _a.repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  Widget _bar(double w, double h) => Align(alignment: Alignment.centerLeft, child: Container(width: w, height: h, decoration: BoxDecoration(color: C.stone200, borderRadius: BorderRadius.circular(8))));
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: 'Loading',
+        child: FadeTransition(
+          opacity: _fade,
+          child: SingleChildScrollView(
+            physics: const NeverScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              _bar(140, 24),
+              const SizedBox(height: 20),
+              for (var i = 0; i < 3; i++)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_bar(96, 14), const SizedBox(height: 16), _bar(220, 14), const SizedBox(height: 12), _bar(180, 14)])),
+                ),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// Password box with a show/hide button, for forms with the label above the box.
+class SecretField extends StatefulWidget {
+  const SecretField({super.key, required this.controller, this.autofill = AutofillHints.password});
+  final TextEditingController controller;
+  final String autofill;
+  @override
+  State<SecretField> createState() => _SecretFieldState();
+}
+
+class _SecretFieldState extends State<SecretField> {
+  bool _show = false;
+  @override
+  Widget build(BuildContext context) => TextField(
+        controller: widget.controller,
+        obscureText: !_show,
+        autofillHints: [widget.autofill],
+        decoration: inputDeco(
+          suffix: IconButton(
+            tooltip: _show ? 'Hide password' : 'Show password',
+            onPressed: () => setState(() => _show = !_show),
+            icon: Icon(_show ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 20, color: C.muted),
+          ),
+        ),
+      );
 }
 
 /// Text field styled like the website's inputs.
@@ -430,7 +503,8 @@ class ActionBar extends StatelessWidget {
     return Container(
       decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: C.line))),
       padding: EdgeInsets.fromLTRB(16, 12, 16, bottom + 12),
-      child: child,
+      // as wide as the page above it on tablets
+      child: Center(heightFactor: 1, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 608), child: child)),
     );
   }
 }

@@ -14,7 +14,7 @@ export default async function DriverHistory() {
     take: 100,
   });
   return (
-    <div className="max-w-3xl">
+    <div>
       <PageTitle title="My trips" sub={`${rides.length} trips · rating ${user.ratingCount ? `★ ${user.avgRating.toFixed(1)} (${user.ratingCount})` : "no ratings yet"}`} />
       <RideTable rides={rides.map((r) => ({ ...r, other: r.passenger.name }))} hrefBase="/driver/ride" otherLabel="Passenger" />
     </div>

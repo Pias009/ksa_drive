@@ -4,7 +4,7 @@ import { DOC_LABEL, DOC_TYPES } from "@/lib/constants";
 import { db } from "@/lib/db";
 import { detailsForClient, docsForClient, getDriverFull, routesForClient } from "@/lib/driver-data";
 import { json, rideRow, run } from "@/lib/mobile-api";
-import { ksaStartOfDay, nowMs } from "@/lib/utils";
+import { ksaStartOfDay, nowMs, parseJSON } from "@/lib/utils";
 
 // GET /api/v1/driver/<screen> — the data each chauffeur page of the website loads, as JSON for the app.
 
@@ -30,6 +30,22 @@ async function setupDriver() {
 const dayKey = (d: Date) => new Date(d.getTime() + 3 * 3600_000).toISOString().slice(0, 10);
 const categoriesList = () => db.carCategory.findMany({ where: { enabled: true }, orderBy: { sort: "asc" }, select: { id: true, name: true, minSeats: true } });
 const docTypes = () => DOC_TYPES.map((d) => ({ type: d.type, label: d.label, hint: d.hint, required: d.required }));
+
+const soon = (d: Date | null) => Boolean(d && d.getTime() - nowMs() < 30 * 86400_000);
+
+/** Average, star breakdown and the latest reviews (first names only). */
+async function ratingOf(user: { id: string; avgRating: number; ratingCount: number }) {
+  const [groups, recent] = await Promise.all([
+    db.rating.groupBy({ by: ["stars"], where: { toUserId: user.id }, _count: true }),
+    db.rating.findMany({ where: { toUserId: user.id }, include: { fromUser: { select: { name: true } } }, orderBy: { createdAt: "desc" }, take: 6 }),
+  ]);
+  return {
+    avg: user.avgRating,
+    count: user.ratingCount,
+    stars: [5, 4, 3, 2, 1].map((n) => ({ stars: n, count: groups.find((g) => g.stars === n)?._count ?? 0 })),
+    recent: recent.map((r) => ({ id: r.id, stars: r.stars, comment: r.comment, from: r.fromUser.name.split(" ")[0], at: r.createdAt })),
+  };
+}
 
 const SCREENS: Record<string, () => Promise<unknown>> = {
   /** /driver — today's numbers, the active / offline card, offers and assignments (live list: /api/driver/feed). */
@@ -129,29 +145,68 @@ const SCREENS: Record<string, () => Promise<unknown>> = {
     };
   },
 
+  /** App only: "My profile", everything goti has on file about this chauffeur, to read. Changes are made on /driver/profile/edit. */
+  async details() {
+    const user = await approvedDriver();
+    const p = await getDriverFull(user.id);
+    const monthAgo = new Date(nowMs() - 30 * 86400_000);
+    const [city, services, rating, trips, month] = await Promise.all([
+      user.cityId ? db.city.findUnique({ where: { id: user.cityId }, select: { nameEn: true } }) : null,
+      db.service.findMany({ select: { key: true, label: true } }),
+      ratingOf(user),
+      db.ride.count({ where: { driverId: user.id, status: "COMPLETED" } }),
+      db.ride.findMany({ where: { driverId: user.id, status: "COMPLETED", completedAt: { gte: monthAgo } }, select: { finalFare: true, vat: true, commission: true } }),
+    ]);
+    const expiry = (d: Date | null) => ({ date: d, expired: Boolean(d && d.getTime() < nowMs()), soon: soon(d) });
+    return {
+      name: user.name,
+      photo: user.photo,
+      joinedAt: user.createdAt,
+      verifiedAt: p.verifiedAt,
+      trips,
+      rating,
+      personal: {
+        phone: user.phone,
+        email: user.email,
+        city: city?.nameEn ?? null,
+        gender: user.gender,
+        idType: p.idType,
+        nationalId: p.nationalId,
+        birthDate: p.birthDate,
+        experienceYears: p.experienceYears,
+        languages: parseJSON<string[]>(p.languages, []),
+      },
+      car: {
+        ...carFields(p),
+        category: p.category?.name ?? null,
+        services: parseJSON<string[]>(p.services, []).map((k) => services.find((s) => s.key === k)?.label ?? k),
+      },
+      papers: { licenseNo: p.licenseNo, license: expiry(p.licenseExpiry), registrationNo: p.registrationNo, insurance: expiry(p.insuranceExpiry) },
+      docs: DOC_TYPES.map((t) => {
+        const doc = docsForClient(p).find((d) => d.type === t.type);
+        return { type: t.type, label: t.label, required: t.required, url: doc?.url ?? null, status: doc?.status ?? null, note: doc?.note ?? null };
+      }),
+      acceptAnywhere: p.acceptAnywhere,
+      routes: routesForClient(p),
+      earnings: {
+        month: Math.round(month.reduce((a, r) => a + (r.finalFare ?? 0) - r.vat - r.commission, 0)),
+        total: Math.round(p.earningsTotal),
+      },
+    };
+  },
+
   /** /driver/profile/edit — profile, car, documents and rating. */
   async edit() {
     const user = await approvedDriver();
     const p = await getDriverFull(user.id);
-    const [categories, groups, recent] = await Promise.all([
-      categoriesList(),
-      db.rating.groupBy({ by: ["stars"], where: { toUserId: user.id }, _count: true }),
-      db.rating.findMany({ where: { toUserId: user.id }, include: { fromUser: { select: { name: true } } }, orderBy: { createdAt: "desc" }, take: 6 }),
-    ]);
-    const now = nowMs();
-    const soon = (d: Date | null) => Boolean(d && d.getTime() - now < 30 * 86400_000);
+    const [categories, rating] = await Promise.all([categoriesList(), ratingOf(user)]);
     return {
       verifiedAt: p.verifiedAt,
       licenseExpiry: p.licenseExpiry,
       licenseSoon: soon(p.licenseExpiry),
       insuranceExpiry: p.insuranceExpiry,
       insuranceSoon: soon(p.insuranceExpiry),
-      rating: {
-        avg: user.avgRating,
-        count: user.ratingCount,
-        stars: [5, 4, 3, 2, 1].map((n) => ({ stars: n, count: groups.find((g) => g.stars === n)?._count ?? 0 })),
-        recent: recent.map((r) => ({ id: r.id, stars: r.stars, comment: r.comment, from: r.fromUser.name.split(" ")[0], at: r.createdAt })),
-      },
+      rating,
       user: { name: user.name, phone: user.phone ?? "", email: user.email, hasPassword: Boolean(user.passwordHash) },
       car: carFields(p),
       categories,

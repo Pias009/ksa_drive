@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'alerts.dart';
+
 /// The website's sound kit (components/feedback/sound.ts) with the same notes, plus a vibration.
 /// The mute switch is kept on the phone, like the website keeps it per browser.
 class Sound {
@@ -10,6 +12,12 @@ class Sound {
   static final ValueNotifier<bool> enabled = ValueNotifier(true);
   static const _key = 'otg:sound';
   static final Map<String, AudioPlayer> _players = {};
+  static String _said = '';
+
+  /// The line said last, e.g. driver_arrived.
+  @visibleForTesting
+  static String get lastSaid => _said;
+  static DateTime _saidAt = DateTime(0);
 
   static Future<void> init() async {
     final p = await SharedPreferences.getInstance();
@@ -29,9 +37,22 @@ class Sound {
     _vibrate(name);
     if (!enabled.value) return;
     try {
-      final player = _players.putIfAbsent(name, () => AudioPlayer()..setReleaseMode(ReleaseMode.stop));
-      player.stop().then((_) => player.play(AssetSource('sounds/$name.wav'), volume: 1));
+      final spoken = name.startsWith('voice/');
+      // one player for all spoken lines: a newer line replaces the one being said
+      final player = _players.putIfAbsent(spoken ? 'voice' : name, () => AudioPlayer()..setReleaseMode(ReleaseMode.stop));
+      player.stop().then((_) => player.play(AssetSource('sounds/$name.${spoken ? 'mp3' : 'wav'}'), volume: 1));
     } catch (_) {}
+  }
+
+  /// Says the update out loud, after its chime. Two parts of the app may notice the same update (a trip page and the
+  /// notifications), so the same line isn't said again within a few seconds.
+  static void voice(String? type) {
+    final name = voiceOf(type);
+    final now = DateTime.now();
+    if (name == _said && now.difference(_saidAt) < const Duration(seconds: 12)) return;
+    _said = name;
+    _saidAt = now;
+    play('voice/$name');
   }
 
   static void _vibrate(String name) {
@@ -41,6 +62,9 @@ class Sound {
       case 'pop':
         HapticFeedback.lightImpact();
       case 'ride':
+      case 'voice/new_offer':
+      case 'voice/new_assignment':
+      case 'voice/driver_arrived':
       case 'arrived':
       case 'error':
         HapticFeedback.heavyImpact();

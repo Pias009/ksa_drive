@@ -14,9 +14,9 @@ export default async function BroadcastPage() {
     db.auditLog.findMany({ where: { action: "BROADCAST" }, include: { admin: true }, orderBy: { createdAt: "desc" }, take: 15 }),
   ]);
   return (
-    <div className="grid max-w-5xl gap-5 lg:grid-cols-2">
-      <div>
-        <PageTitle title="Broadcast" sub="Send an in-app notification to passengers and/or chauffeurs." />
+    <div>
+      <PageTitle title="Broadcast" sub="Send an in-app notification to passengers and/or chauffeurs." />
+      <div className="grid items-start gap-4 lg:grid-cols-2">
         <Card className="p-5">
           <ActionForm action={broadcast} className="space-y-3" resetOnSuccess>
             <div className="grid grid-cols-2 gap-3">
@@ -39,14 +39,14 @@ export default async function BroadcastPage() {
             <SubmitButton>Send notification</SubmitButton>
           </ActionForm>
         </Card>
+        <Card className="p-5">
+          <p className="mb-3 font-semibold">Recent broadcasts</p>
+          {history.length === 0 && <p className="text-sm text-muted">None yet.</p>}
+          <ul className="space-y-2 text-sm">
+            {history.map((h) => <li key={h.id}><p>{h.details}</p><p className="text-xs text-muted">{h.admin.name} · {fmtDateTime(h.createdAt)}</p></li>)}
+          </ul>
+        </Card>
       </div>
-      <Card className="p-5 lg:mt-16 lg:self-start">
-        <p className="mb-3 font-semibold">Recent broadcasts</p>
-        {history.length === 0 && <p className="text-sm text-muted">None yet.</p>}
-        <ul className="space-y-2 text-sm">
-          {history.map((h) => <li key={h.id}><p>{h.details}</p><p className="text-xs text-muted">{h.admin.name} · {fmtDateTime(h.createdAt)}</p></li>)}
-        </ul>
-      </Card>
     </div>
   );
 }

@@ -14,7 +14,7 @@ export default async function PassengerHistory() {
     take: 100,
   });
   return (
-    <div className="max-w-3xl">
+    <div>
       <PageTitle title="My trips" sub="Open a trip to see details, rate your chauffeur or book it again." />
       <RideTable rides={rides.map((r) => ({ ...r, other: r.driver?.name ?? null }))} hrefBase="/ride" otherLabel="Chauffeur" />
     </div>

@@ -17,6 +17,8 @@ import '../../widgets/driver_parts.dart';
 import '../../widgets/gps_warning.dart';
 import '../../widgets/loaded.dart';
 import '../../widgets/place_input.dart';
+import '../../widgets/trip_offers.dart';
+import '../../widgets/trip_popup.dart';
 
 /// /driver — today's numbers and the live dashboard (app/driver/(app)/page.tsx).
 class DriverHomeScreen extends StatelessWidget {
@@ -28,20 +30,24 @@ class DriverHomeScreen extends StatelessWidget {
       builder: (context, d, reload) => SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
-            _Stat('Trips today', '${d.n('todayTrips').round()}'),
-            const SizedBox(width: 8),
-            _Stat('Earned today', sar(d.n('todayEarned'))),
-            const SizedBox(width: 8),
-            _Stat('Rating', d.nOrNull('rating') != null ? d.n('rating').toStringAsFixed(1) : 'New', star: d.nOrNull('rating') != null),
-          ]),
-          const SizedBox(height: 20),
-          DriverDashboard(home: d, reloadHome: reload),
-        ]),
+        child: DriverDashboard(home: d, reloadHome: reload),
       ),
     );
   }
+}
+
+/// Trips, money and rating of today.
+class _Today extends StatelessWidget {
+  const _Today(this.d);
+  final Json d;
+  @override
+  Widget build(BuildContext context) => Row(children: [
+        _Stat('Trips today', '${d.n('todayTrips').round()}'),
+        const SizedBox(width: 8),
+        _Stat('Earned today', sar(d.n('todayEarned'))),
+        const SizedBox(width: 8),
+        _Stat('Rating', d.nOrNull('rating') != null ? d.n('rating').toStringAsFixed(1) : 'New', star: d.nOrNull('rating') != null),
+      ]);
 }
 
 class _Stat extends StatelessWidget {
@@ -113,13 +119,13 @@ class _DriverDashboardState extends State<DriverDashboard> {
     // ring once when a new offer shows up
     final key = _offers.map((o) => o.s('id')).join(',');
     final seen = _seenOffers.split(',');
-    if (key.isNotEmpty && key.split(',').any((id) => !seen.contains(id)) && Live.I.visible.value) Sound.play('ride');
+    if (key.isNotEmpty && key.split(',').any((id) => !seen.contains(id)) && Live.I.visible.value) Sound.voice('NEW_OFFER');
     _seenOffers = key;
     // keep ringing (every 20 s) while an assignment is waiting for an answer
     final pendingCount = _data?.l('assignments').length ?? 0;
     if (pendingCount > 0 && _ring == null) {
       _ring = Timer.periodic(const Duration(seconds: 20), (_) {
-        if (Live.I.visible.value) Sound.play('ride');
+        if (Live.I.visible.value && !TripPopup.isOpen) Sound.voice('NEW_ASSIGNMENT');
       });
     } else if (pendingCount == 0) {
       _ring?.cancel();
@@ -193,10 +199,11 @@ class _DriverDashboardState extends State<DriverDashboard> {
     final d = _data;
     final availability = d?.s('availability');
     final routes = widget.home.ls('routes');
-    final offers = _offers;
+    final assignments = d?.l('assignments') ?? <Json>[];
+    final openOffers = d != null && !d.b('adminMode');
+    final offers = openOffers && availability != 'OFFLINE' ? _offers : <Json>[];
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const GpsWarning(),
       for (final r in d?.l('active') ?? <Json>[])
         Padding(
           padding: const EdgeInsets.only(bottom: 20),
@@ -225,7 +232,26 @@ class _DriverDashboardState extends State<DriverDashboard> {
             ),
           ),
         ),
+      // rides waiting for an answer have a countdown: they come before everything that can wait
+      if (assignments.isNotEmpty) ...[
+        _SectionHead('New ride assignments', count: assignments.length, live: true),
+        for (final it in assignments) Padding(padding: const EdgeInsets.only(bottom: 12), child: AssignmentCard(key: ValueKey('a${it.s('id')}'), it: it, onDone: _refreshAll)),
+        const SizedBox(height: 8),
+      ],
+      if (offers.isNotEmpty) ...[
+        _SectionHead('Ride offers', count: offers.length, live: true),
+        for (final it in offers)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: OfferItem(key: ValueKey('o${it.s('id')}'), it: it, onSkip: () => setState(() => _skipped.add(it.s('id')!)), onDone: _poller.refresh),
+          ),
+        const SizedBox(height: 8),
+      ],
+      const GpsWarning(),
+      _Today(widget.home),
+      const SizedBox(height: 20),
       AppCard(
+        key: const ValueKey('status'), // keeps the area being typed when a ride appears above
         padding: EdgeInsets.zero,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (availability == null)
@@ -294,33 +320,16 @@ class _DriverDashboardState extends State<DriverDashboard> {
         ]),
       ),
       if (_error != null) ...[const SizedBox(height: 20), AlertBox(_error!)],
-      if (d != null && !d.b('adminMode')) ...[
+      if (openOffers && offers.isEmpty) ...[
         const SizedBox(height: 20),
-        _SectionHead('Ride offers', count: offers.length, live: true),
-        if (availability == 'OFFLINE')
-          const DashedHint('Go active to see ride offers for your car type.')
-        else if (offers.isEmpty)
-          const DashedHint('No offers right now. New rides for your car type appear here with their fare.')
-        else
-          for (final it in offers)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: _OfferItem(key: ValueKey('o${it.s('id')}'), it: it, onSkip: () => setState(() => _skipped.add(it.s('id')!)), onDone: _poller.refresh),
-            ),
+        const _SectionHead('Ride offers', live: true),
+        DashedHint(availability == 'OFFLINE' ? 'Go active to see ride offers for your car type.' : 'No offers right now. New rides for your car type appear here with their fare.'),
       ],
-      const SizedBox(height: 20),
-      const _SectionHead('New ride assignments', live: true),
-      if (d == null)
-        const SizedBox.shrink()
-      else if (d.l('assignments').isEmpty)
-        const EmptyState(
-          title: 'No new assignments',
-          icon: Icons.route_outlined,
-          body: "The team assigns bookings to active chauffeurs. Keep this page open. You'll hear a ring and get a popup when a ride is assigned (turn sound on with the speaker button).",
-        )
-      else
-        for (final it in d.l('assignments'))
-          Padding(padding: const EdgeInsets.only(bottom: 12), child: _AssignmentCard(key: ValueKey('a${it.s('id')}'), it: it, onDone: _refreshAll)),
+      if (d != null && assignments.isEmpty) ...[
+        const SizedBox(height: 20),
+        const _SectionHead('New ride assignments', live: true),
+        const DashedHint("No new assignments. Keep this page open: you'll hear a ring when the team assigns you a ride (turn sound on with the speaker button)."),
+      ],
       const SizedBox(height: 20),
       _SectionHead('Upcoming rides', count: d?.l('upcoming').length ?? 0),
       if ((d?.l('upcoming') ?? []).isEmpty)
@@ -390,74 +399,6 @@ class _PulseDotState extends State<_PulseDot> with SingleTickerProviderStateMixi
           child: const Icon(Icons.directions_car_rounded, size: 24, color: Colors.white),
         ),
       );
-}
-
-/// A ride the team assigned: slide to accept, or decline with a reason.
-class _AssignmentCard extends StatefulWidget {
-  const _AssignmentCard({super.key, required this.it, required this.onDone});
-  final Json it;
-  final VoidCallback onDone;
-  @override
-  State<_AssignmentCard> createState() => _AssignmentCardState();
-}
-
-class _AssignmentCardState extends State<_AssignmentCard> {
-  bool _pending = false;
-
-  Future<void> _respond(bool accept, [String reason = '']) async {
-    setState(() => _pending = true);
-    final id = widget.it.s('id');
-    try {
-      await Api.I.act('respondAssignment', args: [id, accept, reason]);
-      if (accept) {
-        toast('Ride accepted', body: 'Head to the pickup on time.', tone: ToastTone.success);
-        if (mounted) context.push('/driver/ride/$id');
-      } else {
-        toast('Ride declined', tone: ToastTone.info, sound: 'tap');
-      }
-    } catch (e) {
-      toastError(errorText(e));
-    } finally {
-      if (mounted) setState(() => _pending = false);
-      widget.onDone();
-    }
-  }
-
-  Future<void> _decline(String reason) async {
-    final ok = await confirmSheet(title: 'Decline this ride?', body: reason.isNotEmpty ? 'Reason: $reason' : 'The team will assign it to another chauffeur.', confirmLabel: 'Decline', danger: true);
-    if (ok) _respond(false, reason);
-  }
-
-  @override
-  Widget build(BuildContext context) => OfferCard(it: widget.it, pending: _pending, onAccept: () => _respond(true), onDecline: _decline);
-}
-
-/// An open offer (admin mode off): slide to accept; the other offers stay on screen.
-class _OfferItem extends StatefulWidget {
-  const _OfferItem({super.key, required this.it, required this.onSkip, required this.onDone});
-  final Json it;
-  final VoidCallback onSkip, onDone;
-  @override
-  State<_OfferItem> createState() => _OfferItemState();
-}
-
-class _OfferItemState extends State<_OfferItem> {
-  bool _pending = false;
-  Future<void> _accept() async {
-    setState(() => _pending = true);
-    try {
-      await Api.I.act('acceptOffer', args: [widget.it.s('id')]);
-      toast('Ride accepted', body: "It's in your upcoming rides. Your other offers are still here.", tone: ToastTone.success);
-    } catch (e) {
-      toastError(errorText(e));
-    } finally {
-      if (mounted) setState(() => _pending = false);
-      widget.onDone();
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => OfferCard(it: widget.it, pending: _pending, onAccept: _accept, onDecline: (_) => widget.onSkip(), quickDecline: 'Skip');
 }
 
 /// Accepted ride on the home screen: "On the way" tells the passenger and opens the ride.

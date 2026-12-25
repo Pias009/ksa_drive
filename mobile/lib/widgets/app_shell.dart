@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/alerts.dart';
 import '../core/api.dart';
+import '../core/driver_location.dart';
 import '../core/format.dart';
 import '../core/live.dart';
 import '../core/nav.dart';
@@ -9,8 +11,10 @@ import '../core/session.dart';
 import '../core/sound.dart';
 import '../ui/feedback.dart';
 import '../ui/icons.dart';
+import '../ui/auth_kit.dart' show PageBack, goBack;
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
+import 'trip_popup.dart';
 
 /// Pick popup colour + sound from the notification type (NotificationBell feel()).
 (ToastTone, String) feel(String type) {
@@ -22,8 +26,9 @@ import '../ui/widgets.dart';
   return (ToastTone.info, 'notify');
 }
 
-/// Polls notifications every 5 s while the app is open. New ones show as a popup with a chime, and the open screen
-/// reloads (the website's router.refresh()). No push service.
+/// Polls notifications every 5 s while the app is open. New ones are said out loud and show as a popup (a new trip as
+/// [TripPopup]), and the open screen reloads (the website's router.refresh()). Off screen, push messages take over; without
+/// them an active chauffeur's phone keeps polling, because sharing the position keeps the app running anyway.
 class Notifications extends ChangeNotifier {
   Notifications._();
   static final Notifications I = Notifications._();
@@ -34,13 +39,18 @@ class Notifications extends ChangeNotifier {
   String? _userId;
   Poller? _poller;
 
+  /// Trips that arrived while the app was off screen: shown when it is back.
+  final _missed = <String>{};
+
   void start() {
     final uid = Session.I.user?.s('id');
     if (uid == null) return stop();
     if (_poller != null && uid == _userId) return;
     stop();
     _userId = uid;
-    _poller = Poller(_load, const Duration(seconds: 5), onTick: false);
+    _poller = Poller(_load, const Duration(seconds: 5), onTick: false, background: () => DriverLocation.I.running && !Alerts.pushOn);
+    Alerts.onPush = refresh;
+    Alerts.login(driver: Session.I.isDriver);
   }
 
   void stop() {
@@ -48,6 +58,7 @@ class Notifications extends ChangeNotifier {
     _poller = null;
     _seen = null;
     _userId = null;
+    _missed.clear();
     items = [];
     unread = 0;
     notifyListeners();
@@ -64,25 +75,46 @@ class Notifications extends ChangeNotifier {
     items = list;
     unread = d.n('unread').toInt();
     notifyListeners();
+    final now = parseDate(d['now']) ?? DateTime.now();
+    Duration age(Json n) => now.difference(parseDate(n['createdAt']) ?? now);
     if (_seen == null) {
       _seen = list.map((n) => n.s('id') ?? '').toSet();
+      // opened because of a trip that has just arrived
+      _missed.addAll(_trips(list.where((n) => n['read'] != true && age(n).inMinutes < 15)));
+      _showMissed();
       return;
     }
     final fresh = list.where((n) => !_seen!.contains(n.s('id'))).toList();
-    if (fresh.isEmpty) return;
+    if (fresh.isEmpty) return _showMissed();
     for (final n in fresh) {
       _seen!.add(n.s('id') ?? '');
     }
+    _missed.addAll(_trips(fresh));
+    if (!Live.I.visible.value) {
+      for (final n in fresh.reversed) {
+        await Alerts.show(n);
+      }
+      return;
+    }
+    // One sound for a burst: a new trip first, otherwise the newest. Old news (the app was away) gets a chime, not a voice.
+    final loud = fresh.where(_isTrip).firstOrNull ?? fresh.first;
+    age(loud).inSeconds < 60 ? Sound.voice(loud.s('type')) : Sound.play(feel(loud.s('type') ?? '').$2);
+    _showMissed();
     // On the screen the notification points to, that screen shows its own popup.
-    final shown = fresh.where((n) => n.s('url') != Live.I.path).take(3).toList();
-    for (var i = 0; i < shown.length; i++) {
-      final n = shown[i];
-      final (tone, sound) = feel(n.s('type') ?? '');
+    for (final n in fresh.where((n) => !_isTrip(n) && n.s('url') != Live.I.path).take(3)) {
       final url = n.s('url');
-      // Only the first popup plays a sound so a burst doesn't get noisy.
-      toast(n.s('title') ?? '', body: n.s('body'), tone: tone, sound: i == 0 ? sound : '', id: n.s('id'), onTap: url != null && url.isNotEmpty ? () => goPathRoot(url) : null);
+      toast(n.s('title') ?? '', body: n.s('body'), tone: feel(n.s('type') ?? '').$1, sound: '', id: n.s('id'), onTap: url != null && url.isNotEmpty ? () => goPathRoot(url) : null);
     }
     Live.I.bump();
+  }
+
+  bool _isTrip(Json n) => Session.I.isDriver && (n.s('type') == 'NEW_OFFER' || n.s('type') == 'NEW_ASSIGNMENT');
+  Iterable<String> _trips(Iterable<Json> list) => list.where(_isTrip).map((n) => n.s('rideId')).nonNulls;
+
+  void _showMissed() {
+    if (_missed.isEmpty || !Live.I.visible.value) return;
+    TripPopup.show(_missed.toList());
+    _missed.clear();
   }
 
   Future<void> markAll() async {
@@ -124,7 +156,6 @@ class AppShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final pad = MediaQuery.paddingOf(context);
     final up = parent ?? home;
-    void back() => context.canPop() ? context.pop() : context.go(up);
     return PopScope(
       // Android back: from another tab go to the first one, and only leave the app from there
       canPop: path == home || context.canPop(),
@@ -142,7 +173,7 @@ class AppShell extends StatelessWidget {
             child: title != null
                 ? Row(children: [
                     const SizedBox(width: 4),
-                    IconButton(onPressed: back, tooltip: 'Back', icon: const Icon(Icons.arrow_back_rounded, size: 24, color: C.ink)),
+                    IconButton(onPressed: () => goBack(context, up), tooltip: 'Back', icon: const Icon(Icons.arrow_back_rounded, size: 24, color: C.ink)),
                     const SizedBox(width: 4),
                     Expanded(child: Text(title!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: C.ink))),
                     const NotificationBell(),
@@ -150,7 +181,8 @@ class AppShell extends StatelessWidget {
                   ])
                 : Row(children: [
                     const SizedBox(width: 16),
-                    GestureDetector(onTap: () => context.go(home), child: const Logo()),
+                    if (path != home) PageBack(up),
+                    Semantics(button: true, label: 'goti, home', excludeSemantics: true, child: GestureDetector(onTap: () => context.go(home), behavior: HitTestBehavior.opaque, child: const SizedBox(height: 48, child: Center(widthFactor: 1, child: Logo())))),
                     const Spacer(),
                     const _SoundToggle(),
                     const NotificationBell(),
@@ -247,7 +279,7 @@ class NotificationBell extends StatelessWidget {
           left: 12,
           right: 12,
           top: top,
-          child: Material(
+          child: Align(alignment: Alignment.topRight, heightFactor: 1, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 420), child: Material(
             color: Colors.white,
             elevation: 16,
             shadowColor: Colors.black38,
@@ -295,7 +327,7 @@ class NotificationBell extends StatelessWidget {
                 ),
               ]),
             ),
-          ),
+          ))),
         ),
       ]),
       transitionBuilder: (c, a, _, child) => FadeTransition(opacity: a, child: SlideTransition(position: Tween(begin: const Offset(0, -0.03), end: Offset.zero).animate(a), child: child)),

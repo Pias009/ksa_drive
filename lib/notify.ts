@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { push } from "@/lib/push";
 
 type NotifyInput = {
   userId: string;
@@ -11,7 +12,7 @@ type NotifyInput = {
 };
 
 export async function notify(n: NotifyInput) {
-  return db.notification.create({
+  const row = await db.notification.create({
     data: {
       userId: n.userId,
       type: n.type,
@@ -21,6 +22,8 @@ export async function notify(n: NotifyInput) {
       url: n.url ?? null,
     },
   });
+  push([n]);
+  return row;
 }
 
 export async function notifyMany(list: NotifyInput[]) {
@@ -35,6 +38,7 @@ export async function notifyMany(list: NotifyInput[]) {
       url: n.url ?? null,
     })),
   });
+  push(list);
 }
 
 export async function audit(adminId: string, action: string, targetType: string, targetId?: string | null, details?: string) {

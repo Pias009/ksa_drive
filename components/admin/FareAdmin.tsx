@@ -367,6 +367,7 @@ export function FareSimulator({ categories }: { categories: { id: string; name: 
             ) : (
               <div className="flex justify-between"><dt>Traffic{q.trafficLabel ? ` (${q.trafficLabel})` : ""}</dt><dd>{sar(q.trafficCost ?? 0)}</dd></div>
             )}
+            {q.bookingFee ? <div className="flex justify-between"><dt>Booking fee</dt><dd>{sar(q.bookingFee)}</dd></div> : null}
             <div className="flex justify-between"><dt>VAT</dt><dd>{sar(q.vat)}</dd></div>
           </dl>
         </div>

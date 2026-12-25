@@ -4,11 +4,12 @@ import '../ui/theme.dart';
 
 // Same wording and number formats as the website (lib/utils.ts, lib/constants.ts).
 
-/// "SAR 45" or "SAR 45.50"; "–" when unknown.
+final _whole = NumberFormat('#,##0'), _cents = NumberFormat('#,##0.00');
+
+/// "SAR 45", "SAR 45.50" or "SAR 1,240"; "–" when unknown.
 String sar(num? n) {
   if (n == null) return '–';
-  if (n == n.roundToDouble()) return 'SAR ${n.round()}';
-  return 'SAR ${n.toStringAsFixed(2)}';
+  return 'SAR ${(n == n.roundToDouble() ? _whole : _cents).format(n)}';
 }
 
 /// Booking lead time as words: 10 → "10 min", 60 → "1 hour", 1440 → "1 day".
@@ -34,11 +35,11 @@ DateTime? parseDate(dynamic v) {
 /// Saudi Arabia is UTC+3 all year (no daylight saving).
 DateTime _ksa(DateTime d) => d.toUtc().add(const Duration(hours: 3));
 
-/// "19 Dec, 21:30" in Saudi time.
+/// "19 Dec, 9:30 PM" in Saudi time (the same clock as [fmtTime]).
 String fmtDateTime(dynamic date) {
   final d = parseDate(date);
   if (d == null) return '–';
-  return DateFormat('dd MMM, HH:mm').format(_ksa(d));
+  return DateFormat('d MMM, h:mm a').format(_ksa(d));
 }
 
 /// "3:45 PM" in Saudi time.

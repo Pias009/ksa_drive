@@ -17,7 +17,7 @@ export default async function PlacesPage() {
   const seen = new Set<string>();
   const recentPlaces = recent.filter((s) => (seen.has(s.placeId) ? false : (seen.add(s.placeId), true))).slice(0, 8);
   return (
-    <div className="max-w-2xl">
+    <div>
       <PageTitle title="Saved places" sub="Quick-pick these when you book a ride." />
       <SavedPlaces
         cityId={user.cityId}

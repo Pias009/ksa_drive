@@ -7,6 +7,7 @@ import '../core/format.dart';
 import '../core/nav.dart';
 import '../core/public_info.dart';
 import '../core/session.dart';
+import '../core/sound.dart';
 import '../ui/auth_kit.dart';
 import '../ui/feedback.dart';
 import '../ui/theme.dart';
@@ -230,6 +231,43 @@ class _JoinCard extends StatelessWidget {
   }
 }
 
+/// Checks a form before it is sent: each wrong box gets its message under it, and the first one is scrolled into view.
+mixin _Checks<T extends StatefulWidget> on State<T> {
+  final _bad = <String, String>{};
+  final _spots = <String, GlobalKey>{};
+
+  /// [child] is the box called [name] in [_check].
+  Widget _spot(String name, Widget child) => KeyedSubtree(key: _spots.putIfAbsent(name, GlobalKey.new), child: child);
+
+  /// [rules]: box → what is wrong with it, or null. True when all are fine.
+  bool _check(Map<String, String?> rules) {
+    setState(() {
+      _bad.clear();
+      for (final e in rules.entries) {
+        if (e.value != null) _bad[e.key] = e.value!;
+      }
+    });
+    if (_bad.isEmpty) return true;
+    Sound.play('error');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final at = _spots[_bad.keys.firstOrNull]?.currentContext;
+      if (at != null) Scrollable.ensureVisible(at, alignment: 0.3, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    });
+    return false;
+  }
+
+  /// The person is changing this box: its message goes away.
+  void _fixed(String name) {
+    if (_bad.containsKey(name)) setState(() => _bad.remove(name));
+  }
+}
+
+// the same words as the website's sign-up (lib/actions/auth.ts)
+String? _nameRule(String v) => v.trim().length < 3 ? 'Enter your full name.' : null;
+String? _emailRule(String v) => RegExp(r'^\S+@\S+\.\S+$').hasMatch(v.trim()) ? null : 'Enter a valid email address.';
+String? _phoneRule(String v) => v.trim().isEmpty ? 'Enter your mobile number.' : null;
+String? _passwordRule(String v) => v.length < 8 ? 'Password must be at least 8 characters.' : null;
+
 /// After a log-in or sign-up: load the account and open the screen it belongs on.
 Future<void> _afterAuth(BuildContext context, {String? next}) async {
   final home = await Session.I.loggedInNow();
@@ -248,7 +286,7 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _LoginScreenState extends State<LoginScreen> with _Checks {
   final _id = TextEditingController();
   final _pw = TextEditingController();
   bool _busy = false;
@@ -262,7 +300,9 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _submit() async {
+    if (_busy) return;
     FocusScope.of(context).unfocus();
+    if (!_check({'id': _id.text.trim().isEmpty ? 'Enter your email or mobile number.' : null, 'pw': _pw.text.isEmpty ? 'Enter your password.' : null})) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -285,83 +325,40 @@ class _LoginScreenState extends State<LoginScreen> {
     final as = widget.as;
     return AuthShell(
       onLogo: () => context.go('/welcome'),
+      backTo: '/welcome',
       title: as == 'chauffeur' ? 'Chauffeur log in' : (as == 'customer' ? 'Customer log in' : 'Welcome back'),
-      sub: as != null ? "Log in, or create an account if you're new." : null,
-      footer: Row(children: [
-        Expanded(
-          child: _FooterBtn(
-            icon: Icons.lock_outline_rounded,
-            label: 'Forgot password?',
-            onTap: () => context.push('/forgot-password${as != null ? '?as=$as' : ''}'),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _FooterBtn(
-            icon: as == 'chauffeur' ? Icons.trip_origin_rounded : Icons.person_outline_rounded,
-            label: 'Create account',
-            primary: true,
-            onTap: () => context.push(as == 'chauffeur' ? '/join/driver' : '/join/passenger'),
-          ),
-        ),
+      sub: as != null ? "Log in, or create an account if you're new." : 'Log in to your goti account.',
+      footer: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('New to goti?', textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: C.muted)),
+        const SizedBox(height: 8),
+        Btn('Create account', variant: BtnVariant.secondary, size: BtnSize.lg, expand: true, onPressed: () => context.push(as == 'chauffeur' ? '/join/driver' : '/join/passenger')),
       ]),
       child: AutofillGroup(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           FormMessage(error: _error),
-          Rise(child: FloatField(controller: _id, label: 'Email or mobile', icon: 'user', keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.username])),
+          _spot('id', FloatField(controller: _id, label: 'Email or mobile', icon: 'user', keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.username], error: _bad['id'], onChanged: (_) => _fixed('id'))),
           const SizedBox(height: 12),
-          Rise(
-            delay: 60,
-            child: PasswordField(controller: _pw, meter: false, autofill: AutofillHints.password),
-          ),
-          const SizedBox(height: 12),
-          Rise(
-            delay: 120,
-            child: Btn(_busy ? 'Logging in…' : 'Log in', size: BtnSize.lg, expand: true, loading: _busy, trailing: Icons.arrow_forward_rounded, onPressed: _submit),
-          ),
+          _spot('pw', PasswordField(controller: _pw, meter: false, autofill: AutofillHints.password, error: _bad['pw'], onChanged: (_) => _fixed('pw'), onSubmitted: _submit)),
+          Align(alignment: Alignment.centerRight, child: LinkBtn('Forgot password?', color: C.brand700, onTap: () => context.push('/forgot-password${as != null ? '?as=$as' : ''}'))),
+          const SizedBox(height: 4),
+          Btn(_busy ? 'Logging in…' : 'Log in', size: BtnSize.lg, expand: true, loading: _busy, onPressed: _submit),
         ]),
       ),
     );
   }
 }
 
-class _FooterBtn extends StatelessWidget {
-  const _FooterBtn({required this.icon, required this.label, required this.onTap, this.primary = false});
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final bool primary;
-  @override
-  Widget build(BuildContext context) => Material(
-        color: primary ? C.brand600 : Colors.white.withValues(alpha: 0.7),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: primary ? BorderSide.none : const BorderSide(color: C.line)),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
-          child: SizedBox(
-            height: 48,
-            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              const SizedBox(width: 8),
-              Icon(icon, size: 18, color: primary ? Colors.white : C.brand700),
-              const SizedBox(width: 8),
-              Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: primary ? Colors.white : C.brand700)))),
-              const SizedBox(width: 8),
-            ]),
-          ),
-        ),
-      );
-}
-
-/// Customer sign-up: any country, the mobile number takes that country's dial code.
+/// Customer sign-up: name, nationality, mobile number, password. The number has its own dial code (+966 to start with).
 class JoinPassengerScreen extends StatefulWidget {
   const JoinPassengerScreen({super.key});
   @override
   State<JoinPassengerScreen> createState() => _JoinPassengerScreenState();
 }
 
-class _JoinPassengerScreenState extends State<JoinPassengerScreen> {
-  final _name = TextEditingController(), _email = TextEditingController(), _phone = TextEditingController(), _pw = TextEditingController();
-  String _country = 'SA';
+class _JoinPassengerScreenState extends State<JoinPassengerScreen> with _Checks {
+  final _name = TextEditingController(), _phone = TextEditingController(), _pw = TextEditingController();
+  String? _nationality;
+  String _country = 'SA'; // of the mobile number
   List<Json> _countries = PublicInfo.cached?.l('countries') ?? [];
   bool _busy = false;
   String? _error;
@@ -369,27 +366,39 @@ class _JoinPassengerScreenState extends State<JoinPassengerScreen> {
   @override
   void initState() {
     super.initState();
+    _loadCountries();
+  }
+
+  void _loadCountries() {
     PublicInfo.load().then((d) {
       if (mounted) setState(() => _countries = d.l('countries'));
     }).catchError((_) {});
   }
 
+  Future<void> _pickDial() async {
+    final code = await pickFromList<String>(context, label: 'Country code', value: _country, items: [for (final c in _countries) (c.s('code') ?? '', '${c.s('flag') ?? ''} ${c.s('name') ?? ''} (+${c.s('dial') ?? ''})')]);
+    if (code != null && mounted) setState(() => _country = code);
+  }
+
   @override
   void dispose() {
-    for (final c in [_name, _email, _phone, _pw]) {
+    for (final c in [_name, _phone, _pw]) {
       c.dispose();
     }
     super.dispose();
   }
 
   Future<void> _submit() async {
+    if (_busy) return;
     FocusScope.of(context).unfocus();
+    if (_countries.isEmpty) _loadCountries(); // no connection when the page opened
+    if (!_check({'name': _nameRule(_name.text), 'nationality': _nationality == null ? 'Choose your nationality.' : null, 'phone': _phoneRule(_phone.text), 'pw': _passwordRule(_pw.text)})) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      await Api.I.act('signupPassenger', form: {'name': _name.text, 'email': _email.text, 'country': _country, 'phone': _phone.text, 'password': _pw.text});
+      await Api.I.act('signupPassenger', form: {'name': _name.text, 'nationality': _nationality!, 'country': _country, 'phone': _phone.text, 'password': _pw.text});
       if (!mounted) return;
       await _afterAuth(context);
     } catch (e) {
@@ -409,31 +418,34 @@ class _JoinPassengerScreenState extends State<JoinPassengerScreen> {
     }
     return AuthShell(
       onLogo: () => context.go('/welcome'),
+      backTo: '/welcome',
       title: 'Join as a Customer',
       step: LinkBtn('Log in', size: 15, color: C.brand700, onTap: () => context.go('/login?as=customer')),
       child: AutofillGroup(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           FormMessage(error: _error),
-          Rise(child: FloatField(controller: _name, label: 'Full name', icon: 'user', autofillHints: const [AutofillHints.name], keyboardType: TextInputType.name)),
+          _spot('name', FloatField(controller: _name, label: 'Full name', icon: 'user', autofillHints: const [AutofillHints.name], keyboardType: TextInputType.name, error: _bad['name'], onChanged: (_) => _fixed('name'))),
           const SizedBox(height: 12),
-          Rise(delay: 60, child: FloatField(controller: _email, label: 'Email', icon: 'mail', keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.email])),
-          const SizedBox(height: 12),
-          Rise(
-            delay: 120,
-            child: FloatSelect<String>(
-              label: 'Country',
+          _spot(
+            'nationality',
+            FloatSelect<String>(
+              label: 'Nationality',
               icon: 'flag',
-              value: _country,
-              items: [for (final c in _countries) (c.s('code') ?? '', '${c.s('flag') ?? ''} ${c.s('name') ?? ''} (+${c.s('dial') ?? ''})')],
-              onChanged: (v) => setState(() => _country = v),
+              value: _nationality,
+              items: [for (final c in _countries) (c.s('code') ?? '', '${c.s('flag') ?? ''} ${c.s('name') ?? ''}')],
+              error: _bad['nationality'],
+              onChanged: (v) {
+                setState(() => _nationality = v);
+                _fixed('nationality');
+              },
             ),
           ),
           const SizedBox(height: 12),
-          Rise(delay: 180, child: FloatField(controller: _phone, label: 'Mobile number', lead: '+$dial', keyboardType: TextInputType.phone, autofillHints: const [AutofillHints.telephoneNumberNational])),
+          _spot('phone', FloatField(controller: _phone, label: 'Mobile number', lead: '+$dial', onLeadTap: _pickDial, keyboardType: TextInputType.phone, autofillHints: const [AutofillHints.telephoneNumberNational], error: _bad['phone'], onChanged: (_) => _fixed('phone'))),
           const SizedBox(height: 12),
-          Rise(delay: 240, child: PasswordField(controller: _pw)),
+          _spot('pw', PasswordField(controller: _pw, error: _bad['pw'], onChanged: (_) => _fixed('pw'), onSubmitted: _submit)),
           const SizedBox(height: 20),
-          Btn(_busy ? 'Creating account…' : 'Create account', size: BtnSize.lg, expand: true, loading: _busy, trailing: Icons.arrow_forward_rounded, onPressed: _submit),
+          Btn(_busy ? 'Creating account…' : 'Create account', size: BtnSize.lg, expand: true, loading: _busy, onPressed: _submit),
           const SizedBox(height: 4),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             LinkBtn('Terms', size: 13, color: C.muted, onTap: () => openWeb('/terms')),
@@ -453,7 +465,7 @@ class JoinDriverScreen extends StatefulWidget {
   State<JoinDriverScreen> createState() => _JoinDriverScreenState();
 }
 
-class _JoinDriverScreenState extends State<JoinDriverScreen> {
+class _JoinDriverScreenState extends State<JoinDriverScreen> with _Checks {
   final _name = TextEditingController(), _email = TextEditingController(), _phone = TextEditingController(), _birth = TextEditingController(), _nid = TextEditingController(), _pw = TextEditingController();
   String _idType = 'CITIZEN';
   int? _exp;
@@ -481,20 +493,24 @@ class _JoinDriverScreenState extends State<JoinDriverScreen> {
     final first = _yearsAgo(80), last = _yearsAgo(18);
     final cur = DateTime.tryParse(_birth.text);
     final d = await showDatePicker(context: context, firstDate: first, lastDate: last, initialDate: cur ?? DateTime(last.year - 12, last.month, last.day), initialDatePickerMode: DatePickerMode.year);
-    if (d != null) _birth.text = '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    if (d == null) return;
+    _fixed('birth');
+    _birth.text = '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
   }
 
   Future<void> _submit() async {
     FocusScope.of(context).unfocus();
     final pattern = _idType == 'CITIZEN' ? RegExp(r'^1\d{9}$') : RegExp(r'^2\d{9}$');
-    if (!pattern.hasMatch(_nid.text.trim())) {
-      setState(() => _error = _idType == 'CITIZEN' ? 'National ID: 10 digits starting with 1.' : 'Iqama: 10 digits starting with 2.');
-      toastError(_error!);
-      return;
-    }
-    if (_exp == null) {
-      setState(() => _error = 'Choose your years driving in Saudi Arabia.');
-      toastError(_error!);
+    if (!_check({
+      'name': _nameRule(_name.text),
+      'email': _emailRule(_email.text),
+      'phone': _phoneRule(_phone.text),
+      'birth': _birth.text.isEmpty ? 'Choose your date of birth.' : null,
+      'nid': pattern.hasMatch(_nid.text.trim()) ? null : (_idType == 'CITIZEN' ? 'National ID: 10 digits starting with 1.' : 'Iqama: 10 digits starting with 2.'),
+      'exp': _exp == null ? 'Choose your years driving in Saudi Arabia.' : null,
+      'langs': _langs.isEmpty ? 'Choose at least one language you speak.' : null,
+      'pw': _passwordRule(_pw.text),
+    })) {
       return;
     }
     setState(() {
@@ -541,13 +557,14 @@ class _JoinDriverScreenState extends State<JoinDriverScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return BackScope(to: '/welcome', child: Scaffold(
       backgroundColor: Color.alphaBlend(C.sandLight.withValues(alpha: 0.4), C.cream),
       body: _SkylinePage(
             child: AutofillGroup(
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Row(children: [
-                  GestureDetector(onTap: () => context.go('/welcome'), child: const Logo()),
+                  const PageBack('/welcome'),
+                  Semantics(button: true, label: 'goti, back to the start', excludeSemantics: true, child: GestureDetector(onTap: () => context.go('/welcome'), behavior: HitTestBehavior.opaque, child: const SizedBox(height: 48, child: Center(widthFactor: 1, child: Logo())))),
                   const Spacer(),
                   LinkBtn('Log in', size: 15, color: C.brand700, onTap: () => context.go('/login?as=chauffeur')),
                 ]),
@@ -580,13 +597,12 @@ class _JoinDriverScreenState extends State<JoinDriverScreen> {
                     ),
                   ]),
                 ),
-                const SizedBox(height: 32),
-                FormMessage(error: _error),
+                const SizedBox(height: 24),
                 _section(1, 'About you', [
-                  FloatField(controller: _name, label: 'Full name (as on your ID)', icon: 'user', keyboardType: TextInputType.name, autofillHints: const [AutofillHints.name]),
-                  FloatField(controller: _email, label: 'Email', icon: 'mail', keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.email]),
-                  FloatField(controller: _phone, label: 'Saudi mobile number', lead: '+966', keyboardType: TextInputType.phone, autofillHints: const [AutofillHints.telephoneNumberNational]),
-                  FloatField(controller: _birth, label: 'Date of birth', icon: 'clock', readOnly: true, onTap: _pickBirth),
+                  _spot('name', FloatField(controller: _name, label: 'Full name (as on your ID)', icon: 'user', keyboardType: TextInputType.name, autofillHints: const [AutofillHints.name], error: _bad['name'], onChanged: (_) => _fixed('name'))),
+                  _spot('email', FloatField(controller: _email, label: 'Email', icon: 'mail', keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.email], error: _bad['email'], onChanged: (_) => _fixed('email'))),
+                  _spot('phone', FloatField(controller: _phone, label: 'Saudi mobile number', lead: '+966', keyboardType: TextInputType.phone, autofillHints: const [AutofillHints.telephoneNumberNational], error: _bad['phone'], onChanged: (_) => _fixed('phone'))),
+                  _spot('birth', FloatField(controller: _birth, label: 'Date of birth', icon: 'clock', readOnly: true, onTap: _pickBirth, error: _bad['birth'])),
                 ]),
                 const SizedBox(height: 20),
                 _section(2, 'Identity', hint: 'Saudi citizens use their National ID, residents their Iqama.', [
@@ -599,7 +615,10 @@ class _JoinDriverScreenState extends State<JoinDriverScreen> {
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: _idType == v ? C.brand600 : C.line)),
                           child: InkWell(
                             borderRadius: BorderRadius.circular(16),
-                            onTap: () => setState(() => _idType = v),
+                            onTap: () {
+                              _fixed('nid');
+                              setState(() => _idType = v);
+                            },
                             child: SizedBox(
                               height: 72,
                               child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -612,18 +631,23 @@ class _JoinDriverScreenState extends State<JoinDriverScreen> {
                       ),
                     ],
                   ]),
-                  FloatField(
+                  _spot('nid', FloatField(
+                    error: _bad['nid'],
+                    onChanged: (_) => _fixed('nid'),
                     controller: _nid,
                     label: _idType == 'CITIZEN' ? 'National ID number (starts with 1)' : 'Iqama number (starts with 2)',
                     icon: 'shieldCheck',
                     keyboardType: TextInputType.number,
                     maxLength: 10,
-                  ),
+                  )),
                 ]),
                 const SizedBox(height: 20),
                 _section(3, 'Driving experience', [
-                  FloatSelect<int>(label: 'Years driving in Saudi Arabia', icon: 'road', value: _exp, items: [for (final (v, l) in driverExperience) (v, l)], onChanged: (v) => setState(() => _exp = v)),
-                  Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  _spot('exp', FloatSelect<int>(label: 'Years driving in Saudi Arabia', icon: 'road', value: _exp, items: [for (final (v, l) in driverExperience) (v, l)], error: _bad['exp'], onChanged: (v) {
+                    _fixed('exp');
+                    setState(() => _exp = v);
+                  })),
+                  _spot('langs', Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     const Padding(padding: EdgeInsets.only(left: 4, bottom: 8), child: Text('Languages you speak', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: C.ink))),
                     Wrap(spacing: 8, runSpacing: 8, children: [
                       for (final l in driverLanguages)
@@ -632,7 +656,10 @@ class _JoinDriverScreenState extends State<JoinDriverScreen> {
                           shape: StadiumBorder(side: BorderSide(color: _langs.contains(l) ? C.brand600 : C.line)),
                           child: InkWell(
                             customBorder: const StadiumBorder(),
-                            onTap: () => setState(() => _langs.contains(l) ? _langs.remove(l) : _langs.add(l)),
+                            onTap: () {
+                              _fixed('langs');
+                              setState(() => _langs.contains(l) ? _langs.remove(l) : _langs.add(l));
+                            },
                             child: Container(
                               height: 44,
                               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -641,11 +668,14 @@ class _JoinDriverScreenState extends State<JoinDriverScreen> {
                           ),
                         ),
                     ]),
-                  ]),
+                    if (_bad['langs'] != null) FieldError(_bad['langs']!),
+                  ])),
                 ]),
                 const SizedBox(height: 20),
-                _section(4, 'Account', [PasswordField(controller: _pw)]),
+                _section(4, 'Account', [_spot('pw', PasswordField(controller: _pw, error: _bad['pw'], onChanged: (_) => _fixed('pw'), onSubmitted: _submit))]),
                 const SizedBox(height: 20),
+                // next to the button that was just pressed, not at the top of the form
+                FormMessage(error: _error),
                 Btn(_busy ? 'Creating account…' : 'Continue to car details', size: BtnSize.lg, expand: true, loading: _busy, trailing: Icons.arrow_forward_rounded, onPressed: _submit),
                 const SizedBox(height: 12),
                 const Text('By continuing you agree to our terms and privacy policy.', textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: C.muted)),
@@ -661,7 +691,7 @@ class _JoinDriverScreenState extends State<JoinDriverScreen> {
               ]),
             ),
       ),
-    );
+    ));
   }
 }
 
@@ -673,7 +703,7 @@ class ForgotPasswordScreen extends StatefulWidget {
   State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
 }
 
-class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
+class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> with _Checks {
   final _id = TextEditingController();
   bool _busy = false;
   String? _error, _ok;
@@ -685,7 +715,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   Future<void> _submit() async {
+    if (_busy) return;
     FocusScope.of(context).unfocus();
+    if (!_check({'id': _id.text.trim().isEmpty ? 'Enter your email or mobile number.' : null})) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -711,6 +743,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     final as = widget.as;
     return AuthShell(
       onLogo: () => context.go('/welcome'),
+      backTo: as != null ? '/login?as=$as' : '/login',
       title: 'Forgot password?',
       sub: 'Enter the email or mobile number on your account. Our team will call you with a temporary password.',
       footer: Center(
@@ -718,7 +751,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         FormMessage(error: _error, ok: _ok),
-        FloatField(controller: _id, label: 'Email or mobile', icon: 'user', keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.username]),
+        _spot('id', FloatField(controller: _id, label: 'Email or mobile', icon: 'user', keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.username], textInputAction: TextInputAction.done, onSubmitted: (_) => _submit(), error: _bad['id'], onChanged: (_) => _fixed('id'))),
         const SizedBox(height: 12),
         Btn(_busy ? 'Sending…' : 'Send reset request', size: BtnSize.lg, expand: true, loading: _busy, onPressed: _submit),
         const SizedBox(height: 8),
@@ -738,7 +771,7 @@ class OnboardingScreen extends StatefulWidget {
   State<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
-class _OnboardingScreenState extends State<OnboardingScreen> {
+class _OnboardingScreenState extends State<OnboardingScreen> with _Checks {
   late final _phone = TextEditingController(text: Session.I.user?.s('phone') ?? '');
   bool _busy = false;
   String? _error;
@@ -750,7 +783,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Future<void> _submit() async {
+    if (_busy) return;
     FocusScope.of(context).unfocus();
+    if (!_check({'phone': _phoneRule(_phone.text)})) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -775,18 +810,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       sub: 'One last step: your mobile number is required so your chauffeur or passenger can reach you.',
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         FormMessage(error: _error),
-        Field(
-          label: 'Mobile number',
-          child: TextField(
-            controller: _phone,
-            keyboardType: TextInputType.phone,
-            decoration: inputDeco(hint: '5X XXX XXXX', prefix: const Padding(padding: EdgeInsets.only(left: 12, right: 8), child: Text('+966', style: TextStyle(color: C.muted)))).copyWith(prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0)),
-          ),
-        ),
+        _spot('phone', FloatField(controller: _phone, label: 'Mobile number (5X XXX XXXX)', lead: '+966', keyboardType: TextInputType.phone, autofillHints: const [AutofillHints.telephoneNumberNational], textInputAction: TextInputAction.done, onSubmitted: (_) => _submit(), error: _bad['phone'], onChanged: (_) => _fixed('phone'))),
         const SizedBox(height: 16),
         Btn('Continue', size: BtnSize.lg, expand: true, loading: _busy, onPressed: _submit),
         const SizedBox(height: 12),
-        Center(child: TextButton(onPressed: () => Session.I.logout(), child: const Text('Log out', style: TextStyle(color: C.muted)))),
+        Center(child: LinkBtn('Log out', color: C.muted, onTap: () => Session.I.logout())),
       ]),
     );
   }

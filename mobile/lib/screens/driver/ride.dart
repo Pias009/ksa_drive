@@ -114,11 +114,15 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
       if (mounted) _syncWatch(status == 'ACCEPTED' && r.b('onTheWay'));
     });
 
-    Widget page(List<Widget> children) => RefreshIndicator(
-          color: C.brand600,
-          onRefresh: loadRide,
-          child: ListView(padding: const EdgeInsets.fromLTRB(16, 20, 16, 32), children: [const GpsWarning(), ...children]),
-        );
+    /// [bar] holds the next step of the trip: always on screen, however long the page is.
+    Widget page(List<Widget> children, {Widget? bar}) {
+      final list = RefreshIndicator(
+        color: C.brand600,
+        onRefresh: loadRide,
+        child: ListView(padding: const EdgeInsets.fromLTRB(16, 20, 16, 32), children: [const GpsWarning(), ...children]),
+      );
+      return bar == null ? list : Column(children: [Expanded(child: list), ActionBar(child: bar)]);
+    }
 
     if (!r.b('assigned')) {
       return page([
@@ -246,8 +250,9 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
     final pickupNote = r.m('pickup').s('note');
     final arrivalInfo = r.mOrNull('arrival')?.s('info');
     final phone = passenger.s('phone');
+    final toPickup = status == 'ACCEPTED' && r.b('onTheWay');
 
-    return page([
+    return page(bar: toPickup ? _arrivedControls(r) : (status == 'DRIVER_ARRIVED' ? _startControls(r) : null), [
       Align(alignment: Alignment.centerLeft, child: StatusPill(status: status, label: r.s('statusLabel'))),
       const SizedBox(height: 10),
       Text(title, style: const TextStyle(fontSize: 24, height: 1.2, fontWeight: FontWeight.w600, letterSpacing: -0.4)),
@@ -255,6 +260,7 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
       if (loadError != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(loadError!, style: const TextStyle(fontSize: 12, color: C.muted))),
       if (onTrip) ...[
         const SizedBox(height: 16),
+        if (toPickup) ...[_directions(navUrl(rawStops, status)), const SizedBox(height: 16)],
         if (readyToStart)
           StartTripCard(ride: cardRide, pending: _pending, onStart: () => _act('driverOnTheWay', [r.s('id')], sound: 'pop'))
         else if (status == 'STARTED')
@@ -346,32 +352,6 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
             child: Text.rich(TextSpan(style: const TextStyle(fontSize: 14, color: C.ink), children: [const TextSpan(text: 'Note: ', style: TextStyle(fontWeight: FontWeight.w700)), TextSpan(text: r.s('note'))])),
           ),
         if (!readyToStart && status != 'STARTED') ...[
-          const SizedBox(height: 16),
-          Material(
-            color: C.emerald50,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: C.emerald400, width: 2)),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () => openExternal(navUrl(rawStops, status)),
-              child: SizedBox(
-                height: 68,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Row(children: [
-                    const IconDisc(Icons.navigation_rounded, color: Colors.white, background: C.emerald700),
-                    const SizedBox(width: 12),
-                    const Expanded(
-                      child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('Directions to pickup', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: C.emerald900)),
-                        Text('Opens Google Maps', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: C.emerald800)),
-                      ]),
-                    ),
-                    const Icon(Icons.chevron_right_rounded, color: C.emerald700),
-                  ]),
-                ),
-              ),
-            ),
-          ),
           if (phone != null && phone.isNotEmpty) ...[
             const SizedBox(height: 16),
             _box(
@@ -379,11 +359,11 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
               radius: 16,
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text('Customer', style: TextStyle(fontSize: 12, color: C.muted))),
-                GestureDetector(
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
                   onTap: () => openExternal('tel:$phone'),
-                  child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: Text(phone, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, letterSpacing: 0.5, fontFeatures: [FontFeature.tabularFigures()]))),
+                  child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12), child: Text(phone, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, letterSpacing: 0.5, fontFeatures: [FontFeature.tabularFigures()]))),
                 ),
-                const SizedBox(height: 8),
                 Row(children: [
                   Expanded(child: _contactTile(Icons.phone_outlined, 'Call', () => openExternal('tel:$phone'))),
                   const SizedBox(width: 8),
@@ -395,34 +375,17 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
             ),
           ],
         ],
-        if (status == 'DRIVER_ARRIVED') ...[
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24), border: Border.all(color: C.emerald400, width: 2)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Text("You've arrived", style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-              Text("The passenger was told. Start the trip once they're in the car.", style: TextStyle(fontSize: 14, color: C.muted)),
-              const SizedBox(height: 16),
-              _bigBtn('Start Trip', BtnVariant.emerald, _pending ? null : () => _act('startRide', [r.s('id')]), loading: _pending),
-            ]),
-          ),
-        ],
         const SizedBox(height: 16),
-        if (status == 'ACCEPTED' && r.b('onTheWay')) ..._arrivedControls(r),
         if (readyToStart)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Text('Tap “On the way” when you set off: the passenger is told and you get directions to the pickup.', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: C.muted)),
           ),
-        if (status == 'STARTED')
-          TextButton(
-            onPressed: _pending ? null : () => _cancel(r, true),
-            style: TextButton.styleFrom(foregroundColor: C.rose600, minimumSize: const Size.fromHeight(44)),
-            child: const Text('Cancel trip', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-          )
-        else
-          _bigBtn('Cancel ride', BtnVariant.danger, _pending ? null : () => _cancel(r, false)),
+        TextButton(
+          onPressed: _pending ? null : () => _cancel(r, status == 'STARTED'),
+          style: TextButton.styleFrom(foregroundColor: C.rose600, minimumSize: const Size.fromHeight(48)),
+          child: Text(status == 'STARTED' ? 'Cancel trip' : 'Cancel ride', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+        ),
       ],
       if (status == 'CANCELLED') ...[
         const SizedBox(height: 16),
@@ -477,7 +440,19 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
     );
   }
 
-  List<Widget> _arrivedControls(Json r) {
+  Widget _step(String text, Color color, Widget button) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(text, textAlign: TextAlign.center, style: TextStyle(fontSize: 13, height: 1.35, color: color)),
+        const SizedBox(height: 8),
+        button,
+      ]);
+
+  Widget _startControls(Json r) => _step(
+        "The passenger knows you've arrived. Start the trip once they're in the car.",
+        C.muted,
+        _bigBtn('Start Trip', BtnVariant.emerald, _pending ? null : () => _act('startRide', [r.s('id')]), loading: _pending),
+      );
+
+  Widget _arrivedControls(Json r) {
     final target = r.l('stops').firstOrNull;
     final pos = _pos;
     final m = pos != null && target != null ? (haversineKm(pos.lat, pos.lng, target.n('lat').toDouble(), target.n('lng').toDouble()) * 1000).round() : null;
@@ -490,12 +465,11 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
             : near
                 ? "You're at the pickup. Tap Arrived to tell the passenger."
                 : '${m >= 1000 ? '${(m / 1000).toStringAsFixed(1)} km' : '$m m'} from the pickup · Arrived unlocks within ${radius >= 1000 ? '${radius / 1000} km' : '$radius m'}');
-    return [
+    return _step(
+      text,
+      near ? C.emerald700 : C.muted,
       _bigBtn('Arrived', BtnVariant.emerald, _pending || !near ? null : () => _act('driverPickup', [r.s('id'), {'lat': pos!.lat, 'lng': pos.lng, 'accuracy': pos.accuracy}]), loading: _pending),
-      const SizedBox(height: 8),
-      Text(text, textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: near ? C.emerald700 : C.muted)),
-      const SizedBox(height: 12),
-    ];
+    );
   }
 
   Future<void> _cancel(Json r, bool started) async {
@@ -556,3 +530,30 @@ class _SummaryRow extends StatelessWidget {
         ]),
       );
 }
+
+/// Opens Google Maps with the way to the passenger.
+Widget _directions(String url) => Material(
+      color: C.emerald50,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: C.emerald400, width: 2)),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => openExternal(url),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 68),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Row(children: [
+              const IconDisc(Icons.navigation_rounded, color: Colors.white, background: C.emerald700),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Directions to pickup', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: C.emerald900)),
+                  Text('Opens Google Maps', style: TextStyle(fontSize: 13, color: C.emerald800)),
+                ]),
+              ),
+              const Icon(Icons.chevron_right_rounded, color: C.emerald700),
+            ]),
+          ),
+        ),
+      ),
+    );

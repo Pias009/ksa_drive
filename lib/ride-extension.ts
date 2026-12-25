@@ -104,13 +104,13 @@ type RideForOvertime = {
   passengerDoneAt: Date | null;
 };
 
-/** Per-minute overtime rate: hourly = hourly rate ÷ 60 × car type (+ VAT); other trips = the waiting rate. */
+/** Unrounded per-minute overtime rate: hourly = hourly rate ÷ 60 × car type (+ VAT); other trips = the waiting rate. */
 export async function overtimeRatePerMin(ride: RideForOvertime) {
   if (ride.tripType !== "HOURLY") return waitRatePerMin(ride);
   const s = await getSettings();
   const cat = ride.categoryId ? await db.carCategory.findUnique({ where: { id: ride.categoryId }, select: { multiplier: true } }) : null;
   const cfg = await getFareConfig(ride.cityId);
-  return Math.round(((s.hourlyRate * (cat?.multiplier ?? 1)) / 60) * (cfg.vatOn ? 1 + VAT_RATE : 1) * 100) / 100;
+  return ((s.hourlyRate * (cat?.multiplier ?? 1)) / 60) * (cfg.vatOn ? 1 + VAT_RATE : 1);
 }
 
 export type Overtime = {
@@ -121,6 +121,9 @@ export type Overtime = {
   overMin: number;
   chargedMin: number;
   charge: number;
+  /** overtime is billed per started block of this many minutes (1 = by the minute) */
+  stepMin: number;
+  stepCharge: number;
   stoppedAt: Date | null;
 };
 
@@ -131,7 +134,10 @@ export async function overtimeOf(ride: RideForOvertime, until: Date): Promise<Ov
   const bookedEndAt = new Date(ride.startedAt.getTime() + ride.minutes * 60_000);
   const stop = ride.passengerDoneAt && ride.passengerDoneAt < until ? ride.passengerDoneAt : until;
   const overMin = Math.max(0, Math.floor((stop.getTime() - bookedEndAt.getTime()) / 60_000));
-  const chargedMin = Math.max(0, overMin - s.overtimeGraceMin);
-  const perMin = await overtimeRatePerMin(ride);
-  return { bookedEndAt, graceMin: s.overtimeGraceMin, perMin, overMin, chargedMin, charge: Math.round(chargedMin * perMin * 100) / 100, stoppedAt: ride.passengerDoneAt };
+  // hourly bookings pay for every started block after the free minutes
+  const stepMin = ride.tripType === "HOURLY" ? Math.max(1, Math.round(s.hourlyOvertimeStepMin)) : 1;
+  const chargedMin = Math.ceil(Math.max(0, overMin - s.overtimeGraceMin) / stepMin) * stepMin;
+  const rate = await overtimeRatePerMin(ride);
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  return { bookedEndAt, graceMin: s.overtimeGraceMin, perMin: r2(rate), overMin, chargedMin, charge: r2(chargedMin * rate), stepMin, stepCharge: r2(stepMin * rate), stoppedAt: ride.passengerDoneAt };
 }

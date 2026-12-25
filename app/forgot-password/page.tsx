@@ -16,7 +16,7 @@ export default async function ForgotPasswordPage({ searchParams }: PageProps<"/f
       title="Forgot password?"
       sub="Enter the email or mobile number on your account. Our team will call you with a temporary password."
       footer={
-        <Link href={loginHref} className="font-semibold text-brand-700 hover:underline">
+        <Link href={loginHref} className="inline-flex min-h-11 items-center font-semibold text-brand-700 hover:underline">
           ← Back to log in
         </Link>
       }

@@ -99,13 +99,14 @@ model User {
   id           String     @id @default(cuid()) @map("_id")
   role         Role
   name         String
-  email        String     @unique
+  email        String? // customers sign up without one; unique when set (partial index, scripts/mongo-indexes.ts)
   phone        String? // unique when set (partial index, scripts/mongo-indexes.ts)
   passwordHash String?
   googleId     String? // unique when set (partial index, scripts/mongo-indexes.ts)
   cityId       String?
   city         City?      @relation(fields: [cityId], references: [id])
   country      String? // ISO 3166 code (e.g. "SA", "BD"); the phone number uses this country's dial code
+  nationality  String? // ISO 3166 code, customers only; separate from `country` (a Bangladeshi with a Saudi number)
   gender       Gender?
   photo        String?
   status       UserStatus @default(ACTIVE)
@@ -119,6 +120,7 @@ model User {
   assignments      Assignment[]   @relation("DriverAssignments")
   assignmentsMade  Assignment[]   @relation("AdminAssignments")
   notifications    Notification[]
+  pushTokens       PushToken[]
   savedPlaces      SavedPlace[]
   ratingsGiven     Rating[]       @relation("RatingFrom")
   ratingsReceived  Rating[]       @relation("RatingTo")
@@ -519,6 +521,16 @@ model Report {
   status        ReportStatus @default(OPEN)
   adminNote     String?
   createdAt     DateTime     @default(now())
+}
+
+/// A phone with the goti app that gets push messages of the account logged in on it (Firebase token).
+model PushToken {
+  token     String   @id @map("_id")
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
 }
 
 model Notification {

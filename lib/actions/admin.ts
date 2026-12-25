@@ -144,7 +144,7 @@ export async function deleteDriverAccount(userId: string): Promise<ActionState> 
     const files = [...(u.driver?.documents.map((d) => d.file) ?? []), u.photo?.startsWith("/api/files/") ? u.photo.slice("/api/files/".length) : null];
     await Promise.all(files.map((f) => deleteUpload(f)));
 
-    await audit(me.id, "DELETE_DRIVER", "user", userId, `${u.name} · ${u.email}${u.phone ? ` · ${u.phone}` : ""}`);
+    await audit(me.id, "DELETE_DRIVER", "user", userId, [u.name, u.email, u.phone].filter(Boolean).join(" · "));
     revalidatePath("/admin", "layout");
     redirect("/admin/users");
   });
@@ -741,7 +741,7 @@ export async function removeAdmin(userId: string) {
   const u = await db.user.findUnique({ where: { id: userId } });
   if (!u || u.role !== "ADMIN") throw new Error("Not an admin.");
   await db.user.update({ where: { id: userId }, data: { status: "SUSPENDED" } });
-  await audit(me.id, "REMOVE_ADMIN", "user", userId, u.email);
+  await audit(me.id, "REMOVE_ADMIN", "user", userId, u.email ?? undefined);
   revalidatePath("/admin/admins");
 }
 
@@ -752,6 +752,8 @@ export async function saveHourly(_: ActionState, fd: FormData): Promise<ActionSt
     const values = {
       hourlyEnabled: fd.get("hourlyEnabled") === "on" ? 1 : 0,
       hourlyRate: num(fd, "hourlyRate"),
+      hourlyMinCharge: num(fd, "hourlyMinCharge"),
+      hourlyOvertimeStepMin: Math.round(num(fd, "hourlyOvertimeStepMin")),
       hourlyMinHours: Math.round(num(fd, "hourlyMinHours")),
       hourlyMaxHours: Math.round(num(fd, "hourlyMaxHours")),
       hourlyMinLeadMin: Math.round(num(fd, "hourlyMinLeadMin")),
@@ -759,6 +761,8 @@ export async function saveHourly(_: ActionState, fd: FormData): Promise<ActionSt
     const s = await getSettings();
     if (values.hourlyRate <= 0) throw new Error("Hourly rate must be more than 0.");
     if (values.hourlyMinHours < 1 || values.hourlyMaxHours > 24 || values.hourlyMinHours > values.hourlyMaxHours) throw new Error("Shortest booking 1+ hours, longest up to 24, shortest ≤ longest.");
+    if (values.hourlyMinCharge < 0) throw new Error("Minimum charge can't be negative.");
+    if (values.hourlyOvertimeStepMin < 1 || values.hourlyOvertimeStepMin > 240) throw new Error("Overtime block must be 1–240 minutes.");
     if (values.hourlyMinLeadMin < 0) throw new Error("Lead time can't be negative.");
     if (values.hourlyMinLeadMin > s.intercityMinLeadMin) throw new Error("Hourly lead time should not be longer than the city to city minimum.");
     await saveSettings(values);

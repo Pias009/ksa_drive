@@ -95,7 +95,7 @@ export function Stars({ value, count }: { value: number; count?: number }) {
 
 export function EmptyState({ title, children, icon }: { title: string; children?: ReactNode; icon?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-white/60 px-6 py-12 text-center">
+    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-white/60 px-6 py-8 text-center">
       {icon && <div className="mb-3 text-brand-400">{icon}</div>}
       <p className="font-medium text-ink">{title}</p>
       {children && <div className="mt-1 max-w-sm text-sm text-muted">{children}</div>}

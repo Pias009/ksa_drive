@@ -164,6 +164,47 @@ const driverRoutes = {
 
 const driverProfile = {'name': 'Abdullah Al Qahtani', 'car': 'Toyota Camry 2024', 'plate': 'ABC 1234', 'recentAvg': 4.9, 'recentCount': 50, 'trips': 212};
 
+/// "My profile": licence about to expire, one document refused, one missing.
+const driverDetails = {
+  'name': 'Abdullah Al Qahtani',
+  'photo': null,
+  'joinedAt': '2026-03-02T09:00:00.000Z',
+  'verifiedAt': '2026-03-05T09:00:00.000Z',
+  'trips': 212,
+  'rating': {
+    'avg': 4.9,
+    'count': 50,
+    'stars': [{'stars': 5, 'count': 46}, {'stars': 4, 'count': 3}, {'stars': 3, 'count': 1}, {'stars': 2, 'count': 0}, {'stars': 1, 'count': 0}],
+    'recent': [
+      {'id': 'r1', 'stars': 5, 'comment': 'Very clean car and he waited at the airport without any problem.', 'from': 'Sara', 'at': '2026-12-20T10:00:00.000Z'},
+      {'id': 'r2', 'stars': 4, 'comment': null, 'from': 'Khalid', 'at': '2026-12-18T10:00:00.000Z'},
+    ],
+  },
+  'personal': {'phone': '+966501234567', 'email': 'abdullah.alqahtani.chauffeur@example.com', 'city': 'Riyadh', 'gender': 'MALE', 'idType': 'RESIDENT', 'nationalId': '2123456789', 'birthDate': '1990-05-04T00:00:00.000Z', 'experienceYears': 8, 'languages': ['Arabic', 'English', 'Urdu']},
+  'car': {'carMake': 'Toyota', 'carModel': 'Camry', 'carYear': 2024, 'carColor': 'White', 'plateNumber': 'ABC 1234', 'categoryId': 'c1', 'seats': 4, 'category': 'Business', 'services': ['Child seat', 'Extra luggage']},
+  'papers': {
+    'licenseNo': '9876543210',
+    'license': {'date': '2027-01-10T00:00:00.000Z', 'expired': false, 'soon': true},
+    'registrationNo': '556677',
+    'insurance': {'date': '2026-12-01T00:00:00.000Z', 'expired': true, 'soon': true},
+  },
+  'docs': [
+    {'type': 'LICENSE_FRONT', 'label': 'Driving licence (front)', 'required': true, 'url': '/api/files/d1/licence.jpg', 'status': 'APPROVED', 'note': null},
+    {'type': 'REGISTRATION', 'label': 'Vehicle registration (Istimara)', 'required': true, 'url': '/api/files/d1/reg.jpg', 'status': 'REJECTED', 'note': 'The text is not readable'},
+    {'type': 'CAR_SIDE', 'label': 'Car photo: side', 'required': true, 'url': null, 'status': null, 'note': null},
+    {'type': 'INSURANCE', 'label': 'Insurance certificate', 'required': false, 'url': null, 'status': null, 'note': null},
+  ],
+  'acceptAnywhere': false,
+  'routes': [
+    {'id': 'x1', 'days': [0, 1, 2, 3, 4, 5, 6], 'startTime': '00:00', 'endTime': '23:59', 'active': true, 'points': ['Riyadh', 'Al Qassim', 'Madinah']},
+    {'id': 'x2', 'days': [4, 5], 'startTime': '08:00', 'endTime': '18:00', 'active': false, 'points': ['Riyadh', 'Dammam']},
+  ],
+  'earnings': {'month': 7420, 'total': 48210},
+};
+
+/// A chauffeur with nothing filled in beyond the account itself.
+const driverDetailsEmpty = {'name': 'Omar', 'trips': 0, 'joinedAt': '2026-12-20T09:00:00.000Z', 'acceptAnywhere': true, 'docs': [], 'routes': []};
+
 final earnings = {
   'totals': [
     {'label': 'Today', 'value': 240},

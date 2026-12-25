@@ -28,7 +28,7 @@ export function TripClock({ r, role, onChange }: { r: PassengerView | DriverView
   const leftMin = Math.ceil((end - now) / 60_000);
   const done = r.passengerDoneAt;
   const graceLeft = Math.max(0, ot.graceMin - ot.overMin);
-  const rate = ot.perMin ? `${sar(ot.perMin)}/min` : "";
+  const rate = !ot.perMin ? "" : (ot.stepMin ?? 1) > 1 ? `${sar(ot.stepCharge ?? 0)} for every started ${ot.stepMin} min` : `${sar(ot.perMin)}/min`;
 
   const finish = async () => {
     const ok = await confirmSheet({

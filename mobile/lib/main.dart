@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
+import 'core/alerts.dart';
 import 'core/live.dart';
 import 'core/session.dart';
 import 'core/sound.dart';
 import 'core/web_screens.dart';
 import 'screens/auth.dart';
+import 'screens/driver/details.dart';
 import 'screens/driver/extra.dart';
 import 'screens/driver/home.dart';
 import 'screens/driver/ride.dart';
@@ -20,9 +22,12 @@ import 'widgets/web_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Future.wait([Session.I.init(), Sound.init(), WebScreens.init()]);
+  await Future.wait([Session.I.init(), Sound.init(), WebScreens.init(), Alerts.init()]);
   Live.I.init();
+  Session.I.addListener(Notifications.I.start); // login, logout, another account
+  Notifications.I.start();
   runApp(const GotiApp());
+  WidgetsBinding.instance.addPostFrameCallback((_) => Alerts.openLaunch());
 }
 
 /// The app: the website's screens for passengers and chauffeurs, on the same API.
@@ -36,12 +41,26 @@ class GotiApp extends StatelessWidget {
         theme: buildTheme(),
         routerConfig: _router,
         // Inside MaterialApp so the toast Stack has Directionality, Theme and MediaQuery above it.
-        builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
-          // every screen is light: dark clock and battery icons, no grey band behind the gesture bar
-          value: SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent, systemNavigationBarColor: Colors.transparent),
-          child: ToastHost(child: child ?? const SizedBox.shrink()),
-        ),
+        builder: (context, child) {
+          _keepUpright(MediaQuery.sizeOf(context).shortestSide);
+          return AnnotatedRegion<SystemUiOverlayStyle>(
+            // every screen is light: dark clock and battery icons, no grey band behind the gesture bar
+            value: SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent, systemNavigationBarColor: Colors.transparent),
+            child: ToastHost(child: child ?? const SizedBox.shrink()),
+          );
+        },
       );
+}
+
+bool? _upright;
+
+/// Phones stay in portrait: sideways, the header and the tab bar leave no room for the page. Tablets turn freely.
+void _keepUpright(double shortestSide) {
+  if (shortestSide <= 0) return; // no size yet
+  final phone = shortestSide < 600;
+  if (phone == _upright) return;
+  _upright = phone;
+  SystemChrome.setPreferredOrientations(phone ? const [DeviceOrientation.portraitUp] : const []);
 }
 
 /// Screens for people who aren't logged in; every other path goes to the welcome screen.
@@ -96,6 +115,7 @@ List<GoRoute> _driverRoutes() => [
       GoRoute(path: '/driver/history', builder: (context, state) => _shell(state, const DriverHistoryScreen(), home: '/driver', nav: driverNav)),
       GoRoute(path: '/driver/routes', builder: (context, state) => _shell(state, const DriverRoutesScreen(), home: '/driver', nav: driverNav, title: 'Your routes', parent: '/driver/profile')),
       GoRoute(path: '/driver/profile', builder: (context, state) => _shell(state, const DriverProfileScreen(), home: '/driver', nav: driverNav)),
+      GoRoute(path: '/driver/profile/details', builder: (context, state) => _shell(state, const DriverDetailsScreen(), home: '/driver', nav: driverNav, title: 'My profile', parent: '/driver/profile')),
       GoRoute(path: '/driver/earnings', builder: (context, state) => _shell(state, const DriverEarningsScreen(), home: '/driver', nav: driverNav, title: 'Earnings', parent: '/driver/profile')),
       GoRoute(path: '/driver/ride/:id', builder: (context, state) => _shell(state, DriverRideScreen(id: state.pathParameters['id'] ?? ''), home: '/driver', nav: driverNav, title: 'Ride details')),
       GoRoute(path: '/driver/profile/edit', builder: (context, state) => const WebPage('/driver/profile/edit')),

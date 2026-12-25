@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { notifyAdmins } from "@/lib/dispatch";
 import { authUser, endSession, startSession } from "@/lib/auth";
 import { landingFor, type Role } from "@/lib/session";
-import { normalizePhone, phoneFromIdentifier } from "@/lib/phone";
+import { isCountry, missingDialCode, normalizePhone, phoneFromIdentifier } from "@/lib/phone";
 import { normalizeSaudiPhone } from "@/lib/utils";
 import { DRIVER_LANGUAGES } from "@/lib/constants";
 import { safe, type ActionState } from "@/lib/action-state";
@@ -20,16 +20,21 @@ const baseAccount = {
   password: z.string().min(8, "Password must be at least 8 characters."),
 };
 
-/** Customers: any country; the mobile number must be valid for the chosen country's dial code. */
+/**
+ * Customers: name, nationality, mobile number, password. `country` is the mobile number's country (its dial code), which
+ * need not be the nationality. App versions from before 2026-12-26 send an email and no nationality.
+ */
 const customerSchema = z
   .object({
     ...baseAccount,
-    country: z.string().length(2, "Choose your country."),
+    email: baseAccount.email.optional(),
+    nationality: z.string().refine(isCountry, "Choose your nationality.").optional(),
+    country: z.string().length(2, "Choose the country code of your mobile number."),
     phone: z.string(),
   })
   .transform((d, ctx) => {
     const phone = normalizePhone(d.phone, d.country);
-    if (!phone) ctx.addIssue({ code: "custom", message: d.country === "SA" ? "Enter a Saudi mobile number like 05X XXX XXXX." : "Enter a valid mobile number for the country you chose." });
+    if (!phone) ctx.addIssue({ code: "custom", message: d.country === "SA" ? "Enter a Saudi mobile number like 05X XXX XXXX." : "Enter a valid mobile number for the country code you chose." });
     return { ...d, phone: phone ?? "" };
   });
 
@@ -61,10 +66,10 @@ function firstError(e: z.ZodError) {
   return e.issues[0]?.message ?? "Please check the form.";
 }
 
-async function ensureUnique(email: string, phone: string) {
-  const existing = await db.user.findFirst({ where: { OR: [{ email }, { phone }] } });
+async function ensureUnique(email: string | undefined, phone: string) {
+  const existing = await db.user.findFirst({ where: { OR: [...(email ? [{ email }] : []), { phone }] } });
   if (existing) {
-    throw new Error(existing.email === email ? "This email is already registered. Log in instead." : "This phone number is already registered.");
+    throw new Error(email && existing.email === email ? "This email is already registered. Log in instead." : "This phone number is already registered. Log in instead.");
   }
 }
 
@@ -75,7 +80,7 @@ export async function signupPassenger(_: ActionState, fd: FormData): Promise<Act
     const d = parsed.data;
     await ensureUnique(d.email, d.phone);
     const user = await db.user.create({
-      data: { role: "PASSENGER", name: d.name, email: d.email, phone: d.phone, passwordHash: await bcrypt.hash(d.password, 10), cityId: (await getRiyadh())?.id ?? null, country: d.country }, // no city question: Riyadh is the base city
+      data: { role: "PASSENGER", name: d.name, email: d.email, phone: d.phone, passwordHash: await bcrypt.hash(d.password, 10), cityId: (await getRiyadh())?.id ?? null, country: d.country, nationality: d.nationality }, // no city question: Riyadh is the base city
     });
     await startSession({ id: user.id, role: "PASSENGER" });
   });
@@ -110,6 +115,8 @@ export async function login(_: ActionState, fd: FormData): Promise<ActionState> 
   const next = String(fd.get("next") ?? "");
   if (!id || !password) return { error: "Enter your email/phone and password." };
   if (password.length > 200) return { error: "Wrong email/phone or password." };
+  const noDialCode = missingDialCode(id);
+  if (noDialCode) return { error: noDialCode };
   try {
     await assertLoginAllowed(id);
   } catch (e) {

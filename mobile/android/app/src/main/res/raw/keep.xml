@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Used by name only (lib/core/alerts.dart and push messages): without this a release build leaves them out. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@raw/voice_*,@drawable/ic_notification" />

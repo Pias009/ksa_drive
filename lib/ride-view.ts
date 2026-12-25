@@ -97,7 +97,7 @@ export async function getRideView(rideId: string, user: CurrentUser) {
     extensions: ride.extensions.map((e) => ({ id: e.id, kind: e.kind, label: extensionLabel(e), amount: e.amount, status: e.status, createdAt: e.createdAt })),
     /** Booked time, free minutes and overtime so far (null before the trip starts / for older trips). */
     overtime: liveOt
-      ? { bookedEndAt: liveOt.bookedEndAt, graceMin: liveOt.graceMin, perMin: liveOt.perMin, overMin: liveOt.overMin, chargedMin: liveOt.chargedMin, charge: liveOt.charge }
+      ? { bookedEndAt: liveOt.bookedEndAt, graceMin: liveOt.graceMin, perMin: liveOt.perMin, overMin: liveOt.overMin, chargedMin: liveOt.chargedMin, charge: liveOt.charge, stepMin: liveOt.stepMin, stepCharge: liveOt.stepCharge }
       : savedOt
         ? { ...savedOt, bookedEndAt: new Date(savedOt.bookedEndAt) }
         : null,

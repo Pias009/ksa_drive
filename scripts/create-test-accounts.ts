@@ -10,7 +10,7 @@ const EMAIL = "chauffeur@goti.site";
 const CUSTOMER = "customer@goti.site";
 
 async function customer() {
-  if (await db.user.findUnique({ where: { email: CUSTOMER } })) return console.log("Already exists:", CUSTOMER);
+  if (await db.user.findFirst({ where: { email: CUSTOMER } })) return console.log("Already exists:", CUSTOMER);
   const riyadh = await db.city.findFirst({ where: { nameEn: "Riyadh" } });
   const u = await db.user.create({
     data: { role: "PASSENGER", name: "Test Customer", email: CUSTOMER, phone: "+966544444441", passwordHash: await bcrypt.hash("password123", 10), cityId: riyadh?.id, gender: "MALE" },
@@ -20,7 +20,7 @@ async function customer() {
 
 async function main() {
   await customer();
-  if (await db.user.findUnique({ where: { email: EMAIL } })) return console.log("Already exists:", EMAIL);
+  if (await db.user.findFirst({ where: { email: EMAIL } })) return console.log("Already exists:", EMAIL);
   const riyadh = await db.city.findFirst({ where: { nameEn: "Riyadh" } });
   const economy = await db.carCategory.findFirst({ where: { key: "economy" } });
   const olaya = await db.place.findFirst({ where: { nameEn: "Olaya" } });

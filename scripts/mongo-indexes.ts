@@ -7,10 +7,21 @@ import { PrismaClient } from "@prisma/client";
 const db = new PrismaClient();
 
 const PARTIAL_UNIQUE: [collection: string, field: string][] = [
+  ["User", "email"],
   ["User", "phone"],
   ["User", "googleId"],
   ["DriverProfile", "plateNumber"],
 ];
+
+/** Prisma can't read the output of listIndexes, so this just tries: "not found" means it is already gone. */
+async function dropIndex(collection: string, name: string) {
+  try {
+    await db.$runCommandRaw({ dropIndexes: collection, index: name });
+    console.log(`✓ old index ${name} is gone`);
+  } catch (e) {
+    if (!/index not found/i.test(String(e))) throw e;
+  }
+}
 
 async function main() {
   for (const [collection, field] of PARTIAL_UNIQUE) {
@@ -20,6 +31,7 @@ async function main() {
     });
     console.log(`✓ ${collection}.${field} unique when set`);
   }
+  await dropIndex("User", "User_email_key"); // from when every account had an email: it allows only one without
 }
 
 main().finally(() => db.$disconnect());

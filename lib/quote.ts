@@ -72,7 +72,8 @@ export async function quoteTrip(req: QuoteRequest): Promise<QuoteResult> {
 
   if (intercity) {
     const ic = await getIntercityRates();
-    const price = (mult: number) => computeIntercity(general, ic, { km, destinations, breakMinutes, categoryMult: mult });
+    const { bookingFeeIntercity: bookingFee } = await getSettings();
+    const price = (mult: number) => computeIntercity(general, ic, { km, destinations, breakMinutes, categoryMult: mult, bookingFee });
     const fare = price(chosen?.multiplier ?? 1);
     const options = cats.map((c) => ({ categoryId: c.id, ...pick(price(c.multiplier)) }));
     return { ...fare, cityId, km, minutes: Math.round(driveMin) + breakMinutes, breakMinutes, destinations, intercity, options };
@@ -81,10 +82,11 @@ export async function quoteTrip(req: QuoteRequest): Promise<QuoteResult> {
   const traffic = await getTraffic(cityId, req.at ?? new Date());
   const trafficDelayMin = Math.round(driveMin * Math.max(0, traffic.mult - 1));
   const rates = await getCategoryRates(cityId);
+  const { bookingFeeInCity: bookingFee } = await getSettings();
   const price = (catId: string | undefined) => {
     const r = (catId && rates.get(catId)) || rates.values().next().value;
     if (!r) throw new Error("No car types are available right now.");
-    return computeInCity(general, r, { km, destinations, breakMinutes, trafficDelayMin, trafficMult: traffic.mult, trafficLabel: traffic.label });
+    return computeInCity(general, r, { km, destinations, breakMinutes, trafficDelayMin, trafficMult: traffic.mult, trafficLabel: traffic.label, bookingFee });
   };
   const fare = price(chosen?.id);
   const options = cats.map((c) => ({ categoryId: c.id, ...pick(price(c.id)) }));
@@ -107,7 +109,7 @@ async function quoteHourly(req: QuoteRequest, hours: number): Promise<QuoteResul
   const cfg = await getFareConfig(pickup.cityId);
   const cats = await enabledCategories();
   const chosen = cats.find((c) => c.id === req.categoryId) ?? cats[0] ?? null;
-  const price = (mult: number) => computeHourly(ratesOf(cfg), { hours, ratePerHour: s.hourlyRate, categoryMult: mult });
+  const price = (mult: number) => computeHourly(ratesOf(cfg), { hours, ratePerHour: s.hourlyRate, categoryMult: mult, minCharge: s.hourlyMinCharge, bookingFee: s.bookingFeeHourly });
   const fare = price(chosen?.multiplier ?? 1);
   const options = cats.map((c) => ({ categoryId: c.id, ...pick(price(c.multiplier)) }));
   return { ...fare, cityId: pickup.cityId, km: 0, minutes: hours * 60, breakMinutes: 0, destinations: 0, hours, ratePerHour: s.hourlyRate, options };

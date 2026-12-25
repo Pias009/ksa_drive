@@ -19,7 +19,8 @@ class DriverHistoryScreen extends StatelessWidget {
         path: '/api/v1/driver/history',
         builder: (context, d, _) => PageBody(children: [
           PageTitle('My rides', sub: d.s('sub')),
-          RideTable(rides: d.l('rides'), hrefBase: '/driver/ride', otherLabel: 'Passenger'),
+          if (d.l('rides').isEmpty) const DashedHint('No trips yet.'),
+          for (final r in d.l('rides')) RideCard(ride: r, hrefBase: '/driver/ride', otherLabel: 'Passenger'),
         ]),
       );
 }
@@ -93,7 +94,8 @@ class DriverProfileScreen extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             MenuCard(items: [
-              MenuRow(Icons.person_outline_rounded, 'Profile & car', onTap: () => openWeb('/driver/profile/edit')),
+              MenuRow(Icons.badge_outlined, 'My profile', onTap: () => context.push('/driver/profile/details')),
+              MenuRow(Icons.edit_outlined, 'Edit profile & car', onTap: () => openWeb('/driver/profile/edit')),
               MenuRow(Icons.assignment_outlined, 'Your documents', onTap: () => openWeb('/driver/profile/edit#documents')),
               MenuRow(Icons.route_outlined, 'Your routes', onTap: () => context.push('/driver/routes')),
               MenuRow(Icons.account_balance_wallet_outlined, 'Earnings', onTap: () => context.push('/driver/earnings')),
@@ -153,8 +155,39 @@ class DriverEarningsScreen extends StatelessWidget {
           AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const Text('Last 14 days', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: C.ink)),
             const SizedBox(height: 8),
-            for (final day in d.l('days')) InfoRow(day.s('label') ?? '', sar(day.n('value'))),
+            _DayBars(d.l('days')),
           ])),
         ]),
       );
+}
+
+/// One line per day: the date, a bar next to the best day, and the amount.
+class _DayBars extends StatelessWidget {
+  const _DayBars(this.days);
+  final List<Json> days;
+  @override
+  Widget build(BuildContext context) {
+    final top = days.fold<num>(0, (a, d) => d.n('value') > a ? d.n('value') : a);
+    final labelW = MediaQuery.textScalerOf(context).scale(56);
+    return Column(children: [
+      for (final d in days)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          child: Row(children: [
+            SizedBox(width: labelW, child: Text(d.s('label') ?? '', maxLines: 1, style: const TextStyle(fontSize: 14, color: C.muted))),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FractionallySizedBox(
+                  widthFactor: top > 0 && d.n('value') > 0 ? (d.n('value') / top).clamp(0.02, 1.0).toDouble() : 0,
+                  child: Container(height: 8, decoration: BoxDecoration(color: C.brand400, borderRadius: BorderRadius.circular(99))),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Text(sar(d.n('value')), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: d.n('value') > 0 ? C.ink : C.muted, fontFeatures: const [FontFeature.tabularFigures()])),
+          ]),
+        ),
+    ]);
+  }
 }

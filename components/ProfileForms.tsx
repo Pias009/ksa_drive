@@ -6,13 +6,13 @@ import { changePassword, updateProfile } from "@/lib/actions/auth";
 
 type City = { id: string; nameEn: string };
 
-export function ProfileForms({ user, cities }: { user: { name: string; phone: string; cityId: string; email: string; hasPassword: boolean }; cities: City[] }) {
+export function ProfileForms({ user, cities }: { user: { name: string; phone: string; cityId: string; email: string | null; hasPassword: boolean }; cities: City[] }) {
   return (
-    <div className="grid gap-4">
+    <div className="grid items-start gap-4 lg:grid-cols-2">
       <Card className="p-5">
         <p className="mb-4 font-semibold">Account</p>
         <ActionForm action={updateProfile} className="space-y-3">
-          <Field label="Email"><input value={user.email} disabled className={inputCls} /></Field>
+          {user.email && <Field label="Email"><input value={user.email} disabled className={inputCls} /></Field>}
           <Field label="Full name"><input name="name" defaultValue={user.name} required className={inputCls} /></Field>
           <div className={cities.length ? "grid grid-cols-2 gap-3" : ""}>
             <Field label="Mobile"><input name="phone" type="tel" defaultValue={user.phone} required className={inputCls} /></Field>

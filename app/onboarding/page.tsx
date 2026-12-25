@@ -13,7 +13,7 @@ export default async function Onboarding() {
       <ActionForm action={completeProfile} className="space-y-4">
         <Field label="Mobile number">
           <div className="flex">
-            <span className="inline-flex h-11 items-center rounded-l-xl border border-r-0 border-line bg-stone-50 px-3 text-sm text-muted">+966</span>
+            <span className="inline-flex h-12 items-center rounded-l-xl sm:h-11 border border-r-0 border-line bg-stone-50 px-3 text-sm text-muted">+966</span>
             <input name="phone" type="tel" required defaultValue={user.phone ?? ""} className={`${inputCls} rounded-l-none`} placeholder="5X XXX XXXX" />
           </div>
         </Field>

@@ -9,8 +9,23 @@ import 'map_base.dart';
 /// Draws the moving car (source 'car') and the road still ahead of it (source 'car-line') on a map, between the
 /// reports of the chauffeur's phone. The movement itself is in core/car_track.dart.
 class CarOnMap {
-  CarOnMap(this._c);
+  CarOnMap(this._c, {this.onAhead});
   final MapLibreMapController _c;
+
+  /// Called with the end of the road still ahead each time that is drawn, null when there is none.
+  final void Function(List<double>? end)? onAhead;
+
+  /// The road still ahead of the car as it was last drawn, [lng, lat].
+  List<List<double>> get ahead => _left;
+  List<List<double>> _left = const [];
+
+  /// Image of the bubble over the car, '' = none.
+  String _note = '';
+  set note(String image) {
+    if (image == _note) return;
+    _note = image;
+    _draw();
+  }
 
   static const _step = Duration(milliseconds: 50);
 
@@ -100,7 +115,7 @@ class CarOnMap {
     _c
         .setGeoJsonSource('car', {
           'type': 'Feature',
-          'properties': {'icon': _stale ? 'car-stale' : 'car-live', 'heading': track.heading},
+          'properties': {'icon': _stale ? 'car-stale' : 'car-live', 'heading': track.heading, 'glow': _stale ? 0 : 1, 'note': _stale ? '' : _note},
           'geometry': {
             'type': 'Point',
             'coordinates': [track.now.lng, track.now.lat],
@@ -121,7 +136,8 @@ class CarOnMap {
       final near = _along(car, start, _alongKm + 0.4);
       if (near != null) from = near;
     }
-    final left = cutLine(_line, from);
+    final left = _left = cutLine(_line, from);
+    onAhead?.call(left.length > 1 ? left.last : null);
     _c
         .setGeoJsonSource(
           'car-line',

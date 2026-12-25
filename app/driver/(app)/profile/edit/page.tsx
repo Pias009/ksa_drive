@@ -20,7 +20,7 @@ export default async function DriverProfileEdit() {
   const soon = (d: Date | null) => d && d.getTime() - now < 30 * 86400_000;
 
   return (
-    <div className="max-w-2xl space-y-6">
+    <div className="space-y-4">
       <Link href="/driver/profile" className="inline-flex min-h-10 items-center gap-1 text-sm text-black/60 hover:text-black">← You</Link>
       <PageTitle title="Profile & car" sub={`Verified chauffeur since ${fmtDate(p.verifiedAt)}`} />
       {(soon(p.licenseExpiry) || soon(p.insuranceExpiry)) && (

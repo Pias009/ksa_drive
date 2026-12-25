@@ -17,8 +17,8 @@ function strength(pw: string) {
 }
 const STRENGTH_TONE = ["bg-line", "bg-rose-500", "bg-amber-500", "bg-brand-400", "bg-emerald-500"];
 
-/** Password with show/hide and a strength meter. */
-export function PasswordField() {
+/** Password with show/hide. Sign-up also gets the 8-character rule and a strength meter; log-in (`existing`) does not. */
+export function PasswordField({ existing = false }: { existing?: boolean }) {
   const [show, setShow] = useState(false);
   const [score, setScore] = useState(0);
   return (
@@ -29,9 +29,9 @@ export function PasswordField() {
         icon="lock"
         type={show ? "text" : "password"}
         required
-        minLength={8}
-        autoComplete="new-password"
-        onInput={(e) => setScore(strength(e.currentTarget.value))}
+        minLength={existing ? undefined : 8}
+        autoComplete={existing ? "current-password" : "new-password"}
+        onInput={existing ? undefined : (e) => setScore(strength(e.currentTarget.value))}
         trailing={
           <button
             type="button"
@@ -44,18 +44,20 @@ export function PasswordField() {
           </button>
         }
       />
-      <div className="mt-2 grid grid-cols-4 gap-1.5 px-1" aria-hidden>
-        {[1, 2, 3, 4].map((i) => (
-          <span key={i} className="h-1 overflow-hidden rounded-full bg-line">
-            <span className={cn("block h-full origin-left rounded-full transition-transform duration-300", STRENGTH_TONE[score], i <= score ? "scale-x-100" : "scale-x-0")} />
-          </span>
-        ))}
-      </div>
+      {!existing && (
+        <div className="mt-2 grid grid-cols-4 gap-1.5 px-1" aria-hidden>
+          {[1, 2, 3, 4].map((i) => (
+            <span key={i} className="h-1 overflow-hidden rounded-full bg-line">
+              <span className={cn("block h-full origin-left rounded-full transition-transform duration-300", STRENGTH_TONE[score], i <= score ? "scale-x-100" : "scale-x-0")} />
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
-/** Customer sign-up: any country, the mobile number takes that country's dial code. */
+/** Customer sign-up: name, nationality, mobile number, password. The number has its own dial code (+966 to start with). */
 export function AccountForm({
   action,
   countries,
@@ -70,12 +72,14 @@ export function AccountForm({
   return (
     <ActionForm action={action} className="auth-stagger space-y-3">
       <FloatField name="name" label="Full name" icon="user" required autoComplete="name" />
-      <FloatField name="email" label="Email" icon="mail" type="email" required autoComplete="email" />
 
-      <FloatSelect name="country" label="Country" icon="flag" required value={country} onChange={(e) => setCountry(e.target.value)} autoComplete="country">
+      <FloatSelect name="nationality" label="Nationality" icon="flag" required defaultValue="">
+        <option value="" disabled hidden>
+          Choose
+        </option>
         {countries.map((c) => (
           <option key={c.code} value={c.code}>
-            {c.flag} {c.name} (+{c.dial})
+            {c.flag} {c.name}
           </option>
         ))}
       </FloatSelect>
@@ -83,6 +87,21 @@ export function AccountForm({
         name="phone"
         label="Mobile number"
         lead={`+${dial}`}
+        leadSelect={
+          <select
+            name="country"
+            aria-label="Country code"
+            value={country}
+            onChange={(e) => setCountry(e.target.value)}
+            className="pointer-events-auto absolute inset-0 w-full cursor-pointer text-base opacity-0"
+          >
+            {countries.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.flag} {c.name} (+{c.dial})
+              </option>
+            ))}
+          </select>
+        }
         type="tel"
         inputMode="tel"
         required

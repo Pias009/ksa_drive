@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { LiveRefresh } from "@/components/LiveRefresh";
-import { Card, inputCls, PageTitle, StatusPill } from "@/components/ui";
+import { btn, Card, inputCls, PageTitle, StatusPill } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
 import { RIDE_STATUS_LABEL, RIDE_STATUS_TONE, tripSize } from "@/lib/constants";
 import { db } from "@/lib/db";
@@ -69,8 +69,8 @@ export default async function AdminRides({ searchParams }: PageProps<"/admin/rid
         sub={`${total} rides · completed fares ${sar(Math.round(agg._sum.finalFare ?? 0))} · commission ${sar(Math.round(agg._sum.commission ?? 0))}`}
         action={<a href={`/api/admin/export/rides${qs({ page: "" })}`} download className="text-sm font-medium text-brand-700 hover:underline">Export CSV</a>}
       />
-      <form className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-7">
-        <input name="q" defaultValue={q} placeholder="Search name, phone, place, ride ID" className={`${inputCls} lg:col-span-2`} />
+      <form className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <input name="q" defaultValue={q} placeholder="Search name, phone, place, ride ID" className={`${inputCls} sm:col-span-2`} />
         <select name="status" defaultValue={status} className={inputCls}>
           <option value="">All statuses</option>
           {STATUSES.map((x) => <option key={x} value={x}>{x === "live" ? "Live (all active)" : RIDE_STATUS_LABEL[x]}</option>)}
@@ -86,10 +86,8 @@ export default async function AdminRides({ searchParams }: PageProps<"/admin/rid
           {cities.map((c) => <option key={c.id} value={c.id}>{c.nameEn}</option>)}
         </select>
         <input type="date" name="from" defaultValue={from} className={inputCls} aria-label="From date" />
-        <div className="flex gap-2">
-          <input type="date" name="to" defaultValue={to} className={inputCls} aria-label="To date" />
-          <button className="rounded-xl bg-brand-600 px-4 text-sm font-medium text-white">Filter</button>
-        </div>
+        <input type="date" name="to" defaultValue={to} className={inputCls} aria-label="To date" />
+        <button className={btn("primary")}>Filter</button>
       </form>
 
       <Card className="overflow-x-auto">

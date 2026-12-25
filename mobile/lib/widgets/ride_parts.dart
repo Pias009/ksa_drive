@@ -249,7 +249,11 @@ class _TripClockState extends State<TripClock> {
     final leftMin = end == null ? 0 : (end.difference(DateTime.now()).inSeconds / 60).ceil();
     final done = r.s('passengerDoneAt');
     final graceLeft = (ot.n('graceMin') - ot.n('overMin')).clamp(0, 1 << 30).toInt();
-    final rate = ot.n('perMin') > 0 ? '${sar(ot.n('perMin'))}/min' : '';
+    final rate = ot.n('perMin') <= 0
+        ? ''
+        : ot.n('stepMin') > 1
+            ? '${sar(ot.n('stepCharge'))} for every started ${ot.n('stepMin').round()} min'
+            : '${sar(ot.n('perMin'))}/min';
     final driver = widget.role == 'driver';
     final extra = r.mOrNull('extra');
 
@@ -444,18 +448,16 @@ class _RateAndReportState extends State<RateAndReport> {
   }
 }
 
-/// Trip history list used by passengers and chauffeurs (components/RideTable.tsx).
-class RideTable extends StatelessWidget {
-  const RideTable({super.key, required this.rides, required this.hrefBase, this.otherLabel});
-  final List<Json> rides;
+/// One trip in the history of passengers and chauffeurs (components/RideTable.tsx).
+class RideCard extends StatelessWidget {
+  const RideCard({super.key, required this.ride, required this.hrefBase, this.otherLabel});
+  final Json ride;
   final String hrefBase;
   final String? otherLabel;
   @override
   Widget build(BuildContext context) {
-    if (rides.isEmpty) return const DashedHint('No trips yet.');
-    return Column(children: [
-      for (final r in rides)
-        Padding(
+    final r = ride;
+    return Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: Material(
             color: Colors.white,
@@ -497,8 +499,7 @@ class RideTable extends StatelessWidget {
               ),
             ),
           ),
-        ),
-    ]);
+        );
   }
 }
 

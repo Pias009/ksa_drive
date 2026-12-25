@@ -41,6 +41,8 @@ export type FareQuote = {
   categoryMult: number;
   trafficMult: number;
   trafficLabel: string | null;
+  /** Flat fee per booking (before VAT), already inside beforeVat. Set by the admin per booking type. */
+  bookingFee?: number;
   beforeVat: number;
   vat: number;
   recommended: number;
@@ -81,13 +83,15 @@ export function computeFare(rates: FareRates, input: FareInput): FareQuote {
 }
 
 /** VAT, rounding and the allowed min/max range around the recommended fare. */
-function finish(rates: Pick<FareRates, "minPct" | "maxPct" | "vatOn">, minFare: number, beforeVat: number) {
+function finish(rates: Pick<FareRates, "minPct" | "maxPct" | "vatOn">, minFare: number, service: number, bookingFee = 0) {
+  // the fee is flat: car type and traffic never multiply it, and a low offer can't eat it
+  const beforeVat = service + bookingFee;
   const vat = rates.vatOn ? beforeVat * VAT_RATE : 0;
   const recommended = Math.round(beforeVat + vat);
-  const floor = Math.round(minFare * (rates.vatOn ? 1 + VAT_RATE : 1));
+  const floor = Math.round((minFare + bookingFee) * (rates.vatOn ? 1 + VAT_RATE : 1));
   const min = Math.max(floor, Math.round(recommended * (1 - rates.minPct / 100)));
   const max = Math.max(min, Math.round(recommended * (1 + rates.maxPct / 100)));
-  return { vat: r2(vat), recommended, min, max };
+  return { bookingFee: r2(bookingFee), beforeVat: r2(beforeVat), vat: r2(vat), recommended, min, max };
 }
 
 /**
@@ -98,7 +102,7 @@ function finish(rates: Pick<FareRates, "minPct" | "maxPct" | "vatOn">, minFare: 
 export function computeInCity(
   general: FareRates,
   cat: CategoryRates,
-  input: { km: number; destinations: number; breakMinutes: number; trafficDelayMin: number; trafficMult: number; trafficLabel?: string | null },
+  input: { km: number; destinations: number; breakMinutes: number; trafficDelayMin: number; trafficMult: number; trafficLabel?: string | null; bookingFee?: number },
 ): FareQuote {
   const kmCost = input.km * cat.perKm;
   const stopCost = Math.max(0, input.destinations - 1) * general.perStop;
@@ -117,8 +121,7 @@ export function computeInCity(
     categoryMult: 1,
     trafficMult: input.trafficMult,
     trafficLabel: input.trafficLabel ?? null,
-    beforeVat: r2(beforeVat),
-    ...finish(general, cat.minFare, beforeVat),
+    ...finish(general, cat.minFare, beforeVat, input.bookingFee),
   };
 }
 
@@ -140,7 +143,7 @@ export function tieredKmCost(km: number, tiers: IntercityTier[]) {
 export function computeIntercity(
   general: FareRates,
   ic: IntercityRates,
-  input: { km: number; destinations: number; breakMinutes: number; categoryMult: number },
+  input: { km: number; destinations: number; breakMinutes: number; categoryMult: number; bookingFee?: number },
 ): FareQuote {
   const kmCost = tieredKmCost(input.km, ic.tiers);
   const stopCost = Math.max(0, input.destinations - 1) * general.perStop;
@@ -158,20 +161,17 @@ export function computeIntercity(
     categoryMult: input.categoryMult,
     trafficMult: 1,
     trafficLabel: null,
-    beforeVat: r2(beforeVat),
-    ...finish(general, ic.minFare, beforeVat),
+    ...finish(general, ic.minFare, beforeVat, input.bookingFee),
   };
 }
 
-/** Hourly chauffeur: a rate per hour for the hours booked, then the same car type, VAT and allowed range as trips. */
-export function computeHourly(rates: FareRates, input: { hours: number; ratePerHour: number; categoryMult: number }): FareQuote {
+/**
+ * Hourly chauffeur: a rate per hour for the hours booked × car type, never less than the hourly minimum charge,
+ * then the booking fee, VAT and the allowed range as for trips.
+ */
+export function computeHourly(rates: FareRates, input: { hours: number; ratePerHour: number; categoryMult: number; minCharge?: number; bookingFee?: number }): FareQuote {
   const subtotal = input.hours * input.ratePerHour;
-  const beforeVat = Math.max(rates.minFare, subtotal * input.categoryMult);
-  const vat = rates.vatOn ? beforeVat * VAT_RATE : 0;
-  const recommended = Math.round(beforeVat + vat);
-  const floor = Math.round(rates.minFare * (rates.vatOn ? 1 + VAT_RATE : 1));
-  const min = Math.max(floor, Math.round(recommended * (1 - rates.minPct / 100)));
-  const max = Math.max(min, Math.round(recommended * (1 + rates.maxPct / 100)));
+  const minFare = Math.max(rates.minFare, input.minCharge ?? 0);
   return {
     kind: "hourly",
     base: 0,
@@ -182,11 +182,7 @@ export function computeHourly(rates: FareRates, input: { hours: number; ratePerH
     categoryMult: input.categoryMult,
     trafficMult: 1,
     trafficLabel: null,
-    beforeVat: r2(beforeVat),
-    vat: r2(vat),
-    recommended,
-    min,
-    max,
+    ...finish(rates, minFare, Math.max(minFare, subtotal * input.categoryMult), input.bookingFee),
   };
 }
 
