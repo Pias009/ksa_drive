@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 /// The website's colours (app/globals.css).
 class C {
@@ -19,6 +18,9 @@ class C {
   static const ink = Color(0xFF10292A);
   static const muted = Color(0xFF5B7172);
   static const line = Color(0xFFDFE3DC);
+
+  /// Placeholder text: the lightest grey that still reads on white (4.5:1).
+  static const hint = Color(0xFF667879);
 
   static const stone100 = Color(0xFFF5F5F4);
   static const stone200 = Color(0xFFE7E5E4);
@@ -80,11 +82,12 @@ class C {
 ThemeData buildTheme() {
   final base = ThemeData(
     useMaterial3: true,
+    fontFamily: 'Outfit',
     colorScheme: ColorScheme.fromSeed(seedColor: C.brand600, primary: C.brand600, surface: Colors.white),
     scaffoldBackgroundColor: C.cream,
     splashFactory: InkSparkle.splashFactory,
   );
-  final text = GoogleFonts.outfitTextTheme(base.textTheme).apply(bodyColor: C.ink, displayColor: C.ink);
+  final text = base.textTheme.apply(bodyColor: C.ink, displayColor: C.ink);
   return base.copyWith(
     textTheme: text,
     appBarTheme: const AppBarTheme(backgroundColor: C.cream, foregroundColor: C.ink, elevation: 0, scrolledUnderElevation: 0, centerTitle: false),
@@ -93,12 +96,14 @@ ThemeData buildTheme() {
       filled: true,
       fillColor: Colors.white,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-      hintStyle: const TextStyle(color: C.stone400),
+      hintStyle: const TextStyle(color: C.hint),
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: C.line)),
       enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: C.line)),
       focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: C.brand400, width: 1.5)),
       disabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: C.line)),
     ),
+    // A style given to one button replaces the theme's: the family has to be named here too.
+    filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(textStyle: const TextStyle(fontFamily: 'Outfit', fontSize: 16, fontWeight: FontWeight.w600))),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
   );
 }

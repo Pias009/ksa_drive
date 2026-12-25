@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 
 import '../core/api.dart';
 import '../core/location.dart';
@@ -65,6 +67,7 @@ class PlaceInput extends StatefulWidget {
     this.near,
     this.emptyHint,
     this.online = true,
+    this.trailing,
   });
   final PlaceValue? value;
   final ValueChanged<PlaceValue?> onChanged;
@@ -78,11 +81,14 @@ class PlaceInput extends StatefulWidget {
   final String? emptyHint;
   final bool online;
 
+  /// Stays at the right end of the box, after the clear button (e.g. the map icon).
+  final Widget? trailing;
+
   @override
   State<PlaceInput> createState() => _PlaceInputState();
 }
 
-class _PlaceInputState extends State<PlaceInput> {
+class _PlaceInputState extends State<PlaceInput> with WidgetsBindingObserver {
   late final TextEditingController _q = TextEditingController(text: widget.value?.s('nameEn') ?? '');
   final _focus = FocusNode();
   bool _open = false;
@@ -101,6 +107,7 @@ class _PlaceInputState extends State<PlaceInput> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _focus.addListener(() {
       if (_focus.hasFocus && !_open) _setOpen(true);
     });
@@ -119,14 +126,37 @@ class _PlaceInputState extends State<PlaceInput> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _t?.cancel();
     _q.dispose();
     _focus.dispose();
     super.dispose();
   }
 
+  /// The keyboard came up: it covers the lower part of the page, where the results are.
+  @override
+  void didChangeMetrics() {
+    if (_open && _focus.hasFocus) _reveal();
+  }
+
+  /// Scrolls the page so the results are in view, as far as the box itself stays on screen.
+  void _reveal() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_open) return;
+      final box = context.findRenderObject();
+      final at = Scrollable.maybeOf(context, axis: Axis.vertical)?.position;
+      final view = RenderAbstractViewport.maybeOf(box);
+      if (box == null || at == null || view == null || !at.hasContentDimensions) return;
+      final top = view.getOffsetToReveal(box, 0).offset - 8;
+      final bottom = view.getOffsetToReveal(box, 1).offset + 8;
+      final to = math.min(top, bottom).clamp(at.minScrollExtent, at.maxScrollExtent);
+      if (to > at.pixels + 1) at.animateTo(to, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+    });
+  }
+
   void _setOpen(bool v) {
     setState(() => _open = v);
+    if (v) _reveal();
     if (v) _search(force: true);
   }
 
@@ -155,6 +185,7 @@ class _PlaceInputState extends State<PlaceInput> {
           _searched = q;
           _loading = false;
         });
+        _reveal();
       } catch (_) {
         if (seq == _seq && mounted) setState(() => _loading = false);
       }
@@ -267,17 +298,7 @@ class _PlaceInputState extends State<PlaceInput> {
                     ),
                   ),
             prefixIconConstraints: const BoxConstraints(minWidth: 36),
-            suffixIcon: value != null
-                ? IconButton(
-                    icon: const Icon(Icons.close_rounded, size: 18, color: C.muted),
-                    onPressed: () {
-                      widget.onChanged(null);
-                      _q.clear();
-                      _focus.requestFocus();
-                      _setOpen(true);
-                    },
-                  )
-                : (_loading && term.isNotEmpty ? const Padding(padding: EdgeInsets.all(14), child: Spinner(size: 16, color: C.muted)) : null),
+            suffixIcon: _suffix(value != null, _loading && term.isNotEmpty),
           ),
         ),
         if (_open)
@@ -351,6 +372,25 @@ class _PlaceInputState extends State<PlaceInput> {
           ),
       ]),
     );
+  }
+
+  Widget? _suffix(bool filled, bool busy) {
+    final end = filled
+        ? IconButton(
+            tooltip: 'Clear',
+            constraints: const BoxConstraints(minWidth: 40, minHeight: 48),
+            icon: const Icon(Icons.close_rounded, size: 18, color: C.muted),
+            onPressed: () {
+              widget.onChanged(null);
+              _q.clear();
+              _focus.requestFocus();
+              _setOpen(true);
+            },
+          )
+        : (busy ? const Padding(padding: EdgeInsets.all(14), child: Spinner(size: 16, color: C.muted)) : null);
+    final trailing = widget.trailing;
+    if (trailing == null) return end;
+    return Row(mainAxisSize: MainAxisSize.min, children: [?end, trailing]);
   }
 
   Widget _hint(String t) => Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: Text(t, style: const TextStyle(fontSize: 14, color: C.muted)));

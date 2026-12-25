@@ -47,16 +47,19 @@ class Btn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (bg, fg, border) = switch (variant) {
+    final off = onPressed == null && !loading;
+    final solid = variant != BtnVariant.secondary && variant != BtnVariant.ghost;
+    var (bg, fg, border) = switch (variant) {
       BtnVariant.primary => (C.brand600, Colors.white, null),
       BtnVariant.secondary => (Colors.white, C.brand700, C.line),
       BtnVariant.ghost => (Colors.transparent, C.brand700, null),
       BtnVariant.danger => (C.rose600, Colors.white, null),
       BtnVariant.sand => (C.sand, C.brand800, null),
       BtnVariant.black => (Colors.black, Colors.white, null),
-      BtnVariant.emerald => (C.emerald500, Colors.white, null),
+      BtnVariant.emerald => (C.emerald700, Colors.white, null),
     };
-    final h = switch (size) { BtnSize.sm => 40.0, BtnSize.md => 46.0, BtnSize.lg => 56.0 };
+    if (off && solid) (bg, fg) = (C.stone200, C.muted);
+    final h = switch (size) { BtnSize.sm => 44.0, BtnSize.md => 48.0, BtnSize.lg => 56.0 };
     final fs = switch (size) { BtnSize.sm => 14.0, BtnSize.md => 15.0, BtnSize.lg => 16.0 };
     final disabled = onPressed == null || loading;
     final child = Row(
@@ -64,12 +67,13 @@ class Btn extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         if (loading) ...[Spinner(size: 16, color: fg), const SizedBox(width: 8)] else if (icon != null) ...[Icon(icon, size: fs + 3, color: fg), const SizedBox(width: 8)],
-        Flexible(child: Text(label, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: fs, fontWeight: FontWeight.w600, color: fg))),
+        // shrinks on narrow phones and with large text instead of cutting the label
+        Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, style: TextStyle(fontSize: fs, fontWeight: FontWeight.w600, color: fg)))),
         if (trailing != null) ...[const SizedBox(width: 8), Icon(trailing, size: fs + 3, color: fg)],
       ],
     );
     return Opacity(
-      opacity: disabled && !loading ? 0.5 : 1,
+      opacity: off && !solid ? 0.5 : 1,
       child: Material(
         color: bg,
         borderRadius: BorderRadius.circular(size == BtnSize.lg ? 16 : 12),
@@ -79,7 +83,7 @@ class Btn extends StatelessWidget {
           child: Container(
             height: h,
             width: expand ? double.infinity : null,
-            padding: EdgeInsets.symmetric(horizontal: size == BtnSize.sm ? 14 : 20),
+            padding: EdgeInsets.symmetric(horizontal: size == BtnSize.sm ? 12 : 16),
             decoration: border != null ? BoxDecoration(borderRadius: BorderRadius.circular(size == BtnSize.lg ? 16 : 12), border: Border.all(color: border)) : null,
             alignment: Alignment.center,
             child: child,
@@ -165,13 +169,13 @@ class Stars extends StatelessWidget {
   final num? count;
   @override
   Widget build(BuildContext context) {
-    if (count == null || count == 0) return const Text('New', style: TextStyle(fontSize: 12, color: C.muted));
+    if (count == null || count == 0) return const Text('New', style: TextStyle(fontSize: 13, color: C.muted));
     return Row(mainAxisSize: MainAxisSize.min, children: [
-      const Text('★', style: TextStyle(color: C.amber500, fontSize: 12)),
+      const Icon(Icons.star_rounded, size: 16, color: C.amber500),
+      const SizedBox(width: 2),
+      Text(value.toStringAsFixed(1), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: C.ink)),
       const SizedBox(width: 4),
-      Text(value.toStringAsFixed(1), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: C.ink)),
-      const SizedBox(width: 4),
-      Text('($count)', style: const TextStyle(fontSize: 12, color: C.muted)),
+      Text('($count)', style: const TextStyle(fontSize: 13, color: C.muted)),
     ]);
   }
 }
@@ -193,18 +197,20 @@ class StatusPill extends StatelessWidget {
 
 /// Dashed box with a title and a hint (components/ui.tsx EmptyState).
 class EmptyState extends StatelessWidget {
-  const EmptyState({super.key, required this.title, this.body, this.icon});
+  const EmptyState({super.key, required this.title, this.body, this.icon, this.action});
+  final Widget? action;
   final String title;
   final String? body;
   final IconData? icon;
   @override
   Widget build(BuildContext context) => DashedBox(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
           child: Column(children: [
-            if (icon != null) ...[Icon(icon, size: 30, color: C.brand400), const SizedBox(height: 12)],
-            Text(title, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w500, color: C.ink)),
-            if (body != null) ...[const SizedBox(height: 4), Text(body!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, color: C.muted))],
+            if (icon != null) ...[IconDisc(icon!, size: 56), const SizedBox(height: 16)],
+            Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: C.ink)),
+            if (body != null) ...[const SizedBox(height: 4), Text(body!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 14, height: 1.4, color: C.muted))],
+            if (action != null) ...[const SizedBox(height: 20), action!],
           ]),
         ),
       );
@@ -266,8 +272,8 @@ class PageTitle extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 20),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600, letterSpacing: -0.3, color: C.ink)),
-          if (sub != null) ...[const SizedBox(height: 2), Text(sub!, style: const TextStyle(fontSize: 14, color: C.muted))],
+          Text(title, style: const TextStyle(fontSize: 24, height: 1.2, fontWeight: FontWeight.w600, letterSpacing: -0.4, color: C.ink)),
+          if (sub != null) ...[const SizedBox(height: 4), Text(sub!, style: const TextStyle(fontSize: 14, height: 1.4, color: C.muted))],
         ]),
       );
 }
@@ -295,7 +301,7 @@ class Eyebrow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 12),
-        child: Text(text.toUpperCase(), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, letterSpacing: 1.1, color: color)),
+        child: Text(text.toUpperCase(), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 0.8, color: color)),
       );
 }
 
@@ -314,7 +320,7 @@ class Logo extends StatelessWidget {
 
 /// Pill toggle chip (booking extras, cancel reasons…).
 class ChipButton extends StatelessWidget {
-  const ChipButton({super.key, required this.label, required this.on, required this.onTap, this.onColor = Colors.black, this.offColor = C.stone200, this.height = 40, this.leading});
+  const ChipButton({super.key, required this.label, required this.on, required this.onTap, this.onColor = Colors.black, this.offColor = C.stone200, this.height = 44, this.leading});
   final String label;
   final bool on;
   final VoidCallback onTap;
@@ -330,12 +336,11 @@ class ChipButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(99),
           onTap: onTap,
           child: Container(
-            height: height,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            alignment: Alignment.center,
+            constraints: BoxConstraints(minHeight: height),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (leading != null) ...[Icon(leading, size: 14, color: on ? Colors.white : Colors.black87), const SizedBox(width: 4)],
-              Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: on ? Colors.white : Colors.black87)),
+              if (leading != null) ...[Icon(leading, size: 16, color: on ? Colors.white : Colors.black87), const SizedBox(width: 6)],
+              Flexible(child: Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: on ? Colors.white : Colors.black87))),
             ]),
           ),
         ),
@@ -377,3 +382,161 @@ InputDecoration inputDeco({String? hint, Widget? prefix, Widget? suffix, String?
       fillColor: fill,
       isDense: true,
     );
+
+/// Icon in a soft round disc (menus, lists, empty states).
+class IconDisc extends StatelessWidget {
+  const IconDisc(this.icon, {super.key, this.size = 40, this.color = C.brand700, this.background = C.brand50});
+  final IconData icon;
+  final double size;
+  final Color color, background;
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(color: background, shape: BoxShape.circle),
+        child: Icon(icon, size: size * 0.5, color: color),
+      );
+}
+
+/// Heading of a block inside a screen, with something small on the right.
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(this.title, {super.key, this.hint, this.trailing, this.gap = 12});
+  final String title;
+  final String? hint;
+  final Widget? trailing;
+  final double gap;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.only(bottom: gap),
+        child: Row(children: [
+          Expanded(
+            child: Text.rich(TextSpan(style: const TextStyle(fontSize: 17, height: 1.3, fontWeight: FontWeight.w600, color: C.ink), children: [
+              TextSpan(text: title),
+              if (hint != null) TextSpan(text: '  $hint', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w400, color: C.muted)),
+            ])),
+          ),
+          ?trailing,
+        ]),
+      );
+}
+
+/// White bar fixed under a screen, holding its main action.
+class ActionBar extends StatelessWidget {
+  const ActionBar({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    return Container(
+      decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: C.line))),
+      padding: EdgeInsets.fromLTRB(16, 12, 16, bottom + 12),
+      child: child,
+    );
+  }
+}
+
+/// Car plate, spaced so it can be compared with the real one at a glance.
+class PlateTag extends StatelessWidget {
+  const PlateTag(this.plate, {super.key, this.big = false});
+  final String plate;
+  final bool big;
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: EdgeInsets.symmetric(horizontal: big ? 20 : 8, vertical: big ? 8 : 3),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(big ? 12 : 6), border: Border.all(color: C.ink, width: big ? 2 : 1.2)),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(plate, maxLines: 1, style: TextStyle(fontSize: big ? 28 : 13, height: 1.2, fontWeight: FontWeight.w700, letterSpacing: big ? 3 : 1.2, color: C.ink, fontFeatures: const [FontFeature.tabularFigures()])),
+        ),
+      );
+}
+
+/// "Kingdom Centre → Red Sea Mall" on one line; a long end is shortened, never the arrow.
+class RouteText extends StatelessWidget {
+  const RouteText(this.from, this.to, {super.key, this.style = const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: C.ink)});
+  final String from, to;
+  final TextStyle style;
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: '$from to $to',
+        excludeSemantics: true,
+        child: Row(children: [
+          Flexible(child: Text(from, maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Icon(Icons.arrow_forward_rounded, size: (style.fontSize ?? 15), color: style.color)),
+          Flexible(child: Text(to, maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
+        ]),
+      );
+}
+
+/// One line of text in a narrow box: it gets smaller instead of being cut, and always takes the same height.
+class FitLine extends StatelessWidget {
+  const FitLine({super.key, required this.height, required this.child});
+  final double height;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: MediaQuery.textScalerOf(context).scale(height),
+        child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: child),
+      );
+}
+
+/// Text link that is as tall as a finger.
+class LinkBtn extends StatelessWidget {
+  const LinkBtn(this.label, {super.key, required this.onTap, this.icon, this.color = C.brand600, this.size = 14});
+  final String label;
+  final VoidCallback? onTap;
+  final IconData? icon;
+  final Color color;
+  final double size;
+  @override
+  Widget build(BuildContext context) => InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (icon != null) ...[Icon(icon, size: size + 4, color: color), const SizedBox(width: 6)],
+              Flexible(child: Text(label, style: TextStyle(fontSize: size, fontWeight: FontWeight.w600, color: color))),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// Rows that open something, in one card (profile menus).
+class MenuCard extends StatelessWidget {
+  const MenuCard({super.key, required this.items});
+  final List<MenuRow> items;
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: C.line)),
+        clipBehavior: Clip.antiAlias,
+        child: Column(children: [
+          for (final (i, it) in items.indexed) ...[if (i > 0) const Divider(height: 1, indent: 68, color: C.line), it],
+        ]),
+      );
+}
+
+class MenuRow extends StatelessWidget {
+  const MenuRow(this.icon, this.label, {super.key, required this.onTap, this.danger = false});
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool danger;
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Row(children: [
+            IconDisc(icon, size: 36, color: danger ? C.rose600 : C.brand700, background: danger ? C.rose50 : C.brand50),
+            const SizedBox(width: 16),
+            Expanded(child: Text(label, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: danger ? C.rose600 : C.ink))),
+            if (!danger) const Icon(Icons.chevron_right_rounded, size: 20, color: C.muted),
+          ]),
+        ),
+      );
+}

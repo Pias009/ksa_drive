@@ -102,14 +102,19 @@ const passengerNav = [NavItem('/ride', 'Home', 'car'), NavItem('/ride/history', 
 const driverNav = [NavItem('/driver', 'Offers', 'list'), NavItem('/driver/history', 'Rides', 'car'), NavItem('/driver/profile', 'You', 'user')];
 
 bool _isActive(String path, String href, List<NavItem> items) {
+  // opened from the "You" menu
+  if (path == '/driver/earnings' || path == '/driver/routes') return href == '/driver/profile';
   const roots = ['/ride', '/driver', '/admin'];
   if (roots.contains(href)) return path == href || (path.startsWith('$href/') && !items.any((i) => i.href != href && path.startsWith(i.href)));
   return path.startsWith(href);
 }
 
 /// Header + bottom tab bar for the passenger and chauffeur apps (components/AppShell.tsx).
+/// A screen under a tab has a [title]: its header shows a back button, which goes to [parent] when nothing is behind it.
 class AppShell extends StatelessWidget {
-  const AppShell({super.key, required this.home, required this.nav, required this.path, required this.child});
+  const AppShell({super.key, required this.home, required this.nav, required this.path, required this.child, this.title, this.parent});
+  final String? title;
+  final String? parent;
   final String home;
   final List<NavItem> nav;
   final String path;
@@ -118,7 +123,15 @@ class AppShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pad = MediaQuery.paddingOf(context);
-    return Scaffold(
+    final up = parent ?? home;
+    void back() => context.canPop() ? context.pop() : context.go(up);
+    return PopScope(
+      // Android back: from another tab go to the first one, and only leave the app from there
+      canPop: path == home || context.canPop(),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) context.go(up);
+      },
+      child: Scaffold(
       backgroundColor: C.cream,
       body: Column(children: [
         Container(
@@ -126,18 +139,35 @@ class AppShell extends StatelessWidget {
           decoration: BoxDecoration(color: C.cream.withValues(alpha: 0.95), border: Border(bottom: BorderSide(color: C.line.withValues(alpha: 0.7)))),
           child: SizedBox(
             height: 56,
-            child: Row(children: [
-              const SizedBox(width: 16),
-              GestureDetector(onTap: () => context.go(home), child: const Logo()),
-              const Spacer(),
-              const _SoundToggle(),
-              const NotificationBell(),
-              const _AccountMenu(),
-              const SizedBox(width: 8),
-            ]),
+            child: title != null
+                ? Row(children: [
+                    const SizedBox(width: 4),
+                    IconButton(onPressed: back, tooltip: 'Back', icon: const Icon(Icons.arrow_back_rounded, size: 24, color: C.ink)),
+                    const SizedBox(width: 4),
+                    Expanded(child: Text(title!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: C.ink))),
+                    const NotificationBell(),
+                    const SizedBox(width: 8),
+                  ])
+                : Row(children: [
+                    const SizedBox(width: 16),
+                    GestureDetector(onTap: () => context.go(home), child: const Logo()),
+                    const Spacer(),
+                    const _SoundToggle(),
+                    const NotificationBell(),
+                    const _AccountMenu(),
+                    const SizedBox(width: 10),
+                  ]),
           ),
         ),
-        Expanded(child: child),
+        // the bars above already keep clear of the notch and the gesture bar
+        Expanded(
+          child: MediaQuery.removePadding(
+            context: context,
+            removeTop: true,
+            removeBottom: true,
+            child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640), child: child)),
+          ),
+        ),
         Container(
           decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.95), border: const Border(top: BorderSide(color: C.line))),
           padding: EdgeInsets.only(bottom: pad.bottom),
@@ -149,6 +179,7 @@ class AppShell extends StatelessWidget {
           ]),
         ),
       ]),
+      ),
     );
   }
 }
@@ -158,7 +189,10 @@ class _BottomLink extends StatelessWidget {
   final NavItem item;
   final bool active;
   @override
-  Widget build(BuildContext context) => InkWell(
+  Widget build(BuildContext context) => Semantics(
+        selected: active,
+        button: true,
+        child: InkWell(
         onTap: () {
           Sound.play('tap');
           context.go(item.href);
@@ -174,8 +208,10 @@ class _BottomLink extends StatelessWidget {
               child: AnimatedScale(duration: const Duration(milliseconds: 200), scale: active ? 1 : 0.9, child: Icon(icon(item.icon), size: 22, color: active ? C.brand700 : C.muted)),
             ),
             const SizedBox(height: 4),
-            Text(item.label, style: TextStyle(fontSize: 11, fontWeight: active ? FontWeight.w600 : FontWeight.w500, color: active ? C.brand700 : C.muted)),
+            // fixed bar height: very large text settings stop growing here
+            Text(item.label, maxLines: 1, textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.2), style: TextStyle(fontSize: 12, height: 1.2, fontWeight: active ? FontWeight.w600 : FontWeight.w500, color: active ? C.brand700 : C.muted)),
           ]),
+        ),
         ),
       );
 }
@@ -248,9 +284,9 @@ class NotificationBell extends StatelessWidget {
                                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                   Text(it.s('title') ?? '', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: C.ink)),
                                   const SizedBox(height: 2),
-                                  Text(it.s('body') ?? '', style: const TextStyle(fontSize: 12, color: C.muted)),
+                                  Text(it.s('body') ?? '', style: const TextStyle(fontSize: 13, height: 1.35, color: C.muted)),
                                   const SizedBox(height: 4),
-                                  Text(timeAgo(it.s('createdAt')), style: const TextStyle(fontSize: 11, color: C.stone400)),
+                                  Text(timeAgo(it.s('createdAt')), style: const TextStyle(fontSize: 12, color: C.muted)),
                                 ]),
                               ),
                             );
@@ -317,7 +353,7 @@ class _AccountMenu extends StatelessWidget {
               const PopupMenuItem(value: 'help', child: Text('Help & support', style: TextStyle(fontSize: 14))),
               const PopupMenuItem(value: 'logout', child: Text('Log out', style: TextStyle(fontSize: 14, color: C.rose600))),
             ],
-            child: Padding(padding: const EdgeInsets.all(6), child: Avatar(name: name, src: u?.s('photo'), size: 32)),
+            child: Padding(padding: const EdgeInsets.all(4), child: Avatar(name: name, src: u?.s('photo'), size: 32)),
           );
         },
       );

@@ -412,6 +412,13 @@ model Ride {
   arrivedAt       DateTime?
   startedAt       DateTime?
   passengerDoneAt DateTime? // passenger tapped "Trip finished": overtime stops counting here
+  // driving on after the drop-off (lib/extra-distance.ts): when the car got there, metres driven since, last counted position
+  dropReachedAt   DateTime?
+  extraM          Float?
+  extraLat        Float?
+  extraLng        Float?
+  extraAt         DateTime?
+  roadKm          Float? // real road distance of the trip (lib/road-distance.ts), prices the extra metres; null = use km
   completedAt     DateTime?
   cancelledAt     DateTime?
 

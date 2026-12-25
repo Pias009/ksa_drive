@@ -18,11 +18,11 @@ class RouteList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Stack(children: [
-      Positioned(left: 5, top: 12, bottom: 12, child: Container(width: 2, color: C.line)),
+      if (stops.length > 1) Positioned(left: 5, top: 12, bottom: 24, child: Container(width: 2, color: C.line)),
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         for (var i = 0; i < stops.length; i++)
           Padding(
-            padding: EdgeInsets.only(top: i == 0 ? 0 : 12),
+            padding: EdgeInsets.only(top: i == 0 ? 0 : 16),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Container(
                 margin: const EdgeInsets.only(top: 6),
@@ -37,8 +37,8 @@ class RouteList extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(stops[i].s('name') ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w500, color: C.ink, fontSize: compact ? 14 : 15)),
-                  if (!compact && (stops[i].s('nameAr') ?? '').isNotEmpty) Text(stops[i].s('nameAr')!, textDirection: TextDirection.rtl, style: const TextStyle(fontSize: 12, color: C.muted)),
+                  Text(stops[i].s('name') ?? '', maxLines: compact ? 1 : 2, overflow: TextOverflow.ellipsis, style: TextStyle(height: 1.3, fontWeight: FontWeight.w500, color: C.ink, fontSize: compact ? 14 : 15)),
+                  if (!compact && (stops[i].s('nameAr') ?? '').isNotEmpty) Text(stops[i].s('nameAr')!, textDirection: TextDirection.rtl, style: const TextStyle(fontSize: 13, color: C.muted)),
                   if (stops[i].n('breakMinutes') > 0)
                     Row(children: [
                       const Icon(Icons.coffee_outlined, size: 13, color: C.amber700),
@@ -54,67 +54,38 @@ class RouteList extends StatelessWidget {
   }
 }
 
-/// Call + WhatsApp buttons and the number.
+/// Call + WhatsApp buttons.
 class ContactButtons extends StatelessWidget {
   const ContactButtons({super.key, required this.phone, required this.name});
   final String phone, name;
   @override
-  Widget build(BuildContext context) => Column(children: [
-        Row(children: [
-          Expanded(child: Btn('Call ${firstName(name)}', icon: Icons.phone_outlined, onPressed: () => openExternal('tel:$phone'), expand: true)),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Material(
-              color: C.whatsapp,
-              borderRadius: BorderRadius.circular(12),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => openExternal(whatsappLink(phone)),
-                child: const SizedBox(height: 46, child: Center(child: Text('WhatsApp', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white)))),
-              ),
-            ),
-          ),
-        ]),
-        const SizedBox(height: 8),
-        Text(phone, style: const TextStyle(fontFamily: 'monospace', fontSize: 14, letterSpacing: 1.5, color: C.ink)),
+  Widget build(BuildContext context) => Row(children: [
+        Expanded(child: Btn('Call ${firstName(name)}', icon: Icons.phone_outlined, onPressed: () => openExternal('tel:$phone'), expand: true)),
+        const SizedBox(width: 8),
+        Expanded(child: Btn('WhatsApp', icon: Icons.chat_bubble_outline_rounded, variant: BtnVariant.secondary, onPressed: () => openExternal(whatsappLink(phone)), expand: true)),
       ]);
 }
 
-/// Chauffeur photo, rating, car and plate.
+/// Chauffeur photo, rating, car and plate in one row.
 class DriverSummary extends StatelessWidget {
   const DriverSummary({super.key, required this.d});
   final Json d;
   @override
-  Widget build(BuildContext context) {
-    final services = d.ls('services').take(3);
-    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Avatar(name: d.s('name') ?? '', src: d.s('photo'), size: 52),
-      const SizedBox(width: 12),
-      Expanded(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
-            Text(d.s('name') ?? '', style: const TextStyle(fontWeight: FontWeight.w600, color: C.ink, fontSize: 15)),
-            Stars(value: d.n('rating'), count: d.n('ratingCount')),
+  Widget build(BuildContext context) => Row(children: [
+        Avatar(name: d.s('name') ?? '', src: d.s('photo'), size: 60),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(d.s('name') ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, color: C.ink, fontSize: 17, height: 1.3)),
+            Row(children: [
+              Stars(value: d.n('rating'), count: d.n('ratingCount')),
+              const SizedBox(width: 12),
+              if ((d.s('plate') ?? '').isNotEmpty) Expanded(child: Align(alignment: Alignment.centerRight, child: PlateTag(d.s('plate')!))),
+            ]),
+            Text([d.s('car'), d.s('year')].where((x) => (x ?? '').isNotEmpty).join(' '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, color: C.muted)),
           ]),
-          Text('${d.s('car') ?? ''} ${d.s('year') ?? ''} · ${d.s('category') ?? ''}', style: const TextStyle(fontSize: 14, color: C.muted)),
-          const SizedBox(height: 6),
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(color: C.ink, borderRadius: BorderRadius.circular(6)),
-              child: Text(d.s('plate') ?? '', style: const TextStyle(fontFamily: 'monospace', fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 2, color: Colors.white)),
-            ),
-            for (final s in services)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(color: C.cream, borderRadius: BorderRadius.circular(6), border: Border.all(color: C.line)),
-                child: Text(s, style: const TextStyle(fontSize: 12)),
-              ),
-          ]),
-        ]),
-      ),
-    ]);
-  }
+        ),
+      ]);
 }
 
 /// Booked → assigned → accepted → arrived → started → completed (or cancelled).
@@ -136,7 +107,7 @@ class TimelineList extends StatelessWidget {
     return Column(children: [
       for (final (label, at) in rows)
         Padding(
-          padding: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.symmetric(vertical: 6),
           child: Row(children: [
             Container(width: 10, height: 10, decoration: BoxDecoration(shape: BoxShape.circle, color: at != null ? (label == 'Cancelled' ? C.rose500 : C.emerald500) : C.line)),
             const SizedBox(width: 12),
@@ -184,9 +155,15 @@ class StarPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
         for (var n = 1; n <= 5; n++)
-          GestureDetector(
-            onTap: () => onChanged(n),
-            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 2), child: Text('★', style: TextStyle(fontSize: 34, color: n <= value ? C.amber400 : C.line))),
+          Semantics(
+            selected: n == value,
+            child: IconButton(
+              onPressed: () => onChanged(n),
+              tooltip: '$n star${n > 1 ? 's' : ''}',
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              padding: EdgeInsets.zero,
+              icon: Icon(n <= value ? Icons.star_rounded : Icons.star_outline_rounded, size: 38, color: n <= value ? C.amber500 : C.stone400),
+            ),
           ),
       ]);
 }
@@ -210,7 +187,7 @@ class ArrivalCard extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text.rich(TextSpan(style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.sky950), children: [
               TextSpan(text: 'Arriving by ${m.label.toLowerCase()}'),
-              if ((a.s('ref') ?? '').isNotEmpty) TextSpan(text: ' ${a.s('ref')}', style: const TextStyle(fontFamily: 'monospace')),
+              if ((a.s('ref') ?? '').isNotEmpty) TextSpan(text: ' ${a.s('ref')}', style: const TextStyle(letterSpacing: 0.5)),
             ])),
             Text(
               '${a.s('at') != null ? 'Lands / arrives ${fmtDateTime(a.s('at'))}' : 'Arrival time not given'}${(a.s('info') ?? '').isNotEmpty ? ' · Meet at: ${a.s('info')}' : ''}',
@@ -246,7 +223,7 @@ class _TripClockState extends State<TripClock> {
   Future<void> _finish() async {
     final ok = await confirmSheet(
       title: 'Is your trip finished?',
-      body: 'Your chauffeur will end the trip and you pay in cash. No more time is counted from now.',
+      body: 'Your chauffeur will end the trip and you pay in cash. Nothing more is added from now.',
       confirmLabel: 'Yes, trip finished',
       iconName: 'check',
     );
@@ -274,6 +251,7 @@ class _TripClockState extends State<TripClock> {
     final graceLeft = (ot.n('graceMin') - ot.n('overMin')).clamp(0, 1 << 30).toInt();
     final rate = ot.n('perMin') > 0 ? '${sar(ot.n('perMin'))}/min' : '';
     final driver = widget.role == 'driver';
+    final extra = r.mOrNull('extra');
 
     if (done != null) {
       return Container(
@@ -286,7 +264,7 @@ class _TripClockState extends State<TripClock> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(driver ? 'Passenger confirmed the trip is finished' : 'You confirmed the trip finished at ${fmtTime(done)}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.emerald900)),
               Text(
-                '${driver ? 'Tap End Trip and collect the fare.' : 'Your chauffeur will end the trip.'} No more time is counted${ot.n('charge') > 0 ? ' · overtime ${ot.n('chargedMin').round()} min (+${sar(ot.n('charge'))})' : ''}.',
+                '${driver ? 'Tap End Trip and collect the fare.' : 'Your chauffeur will end the trip.'} Nothing more is added${ot.n('charge') > 0 ? ' · overtime ${ot.n('chargedMin').round()} min (+${sar(ot.n('charge'))})' : ''}${extra != null ? ' · ${metresText(extra['meters'])} past the drop-off (+${sar(extra.n('charge'))})' : ''}.',
                 style: const TextStyle(fontSize: 14, color: C.emerald900),
               ),
             ]),
@@ -296,7 +274,7 @@ class _TripClockState extends State<TripClock> {
     }
 
     if (leftMin > 0) {
-      return Container(
+      final clock = Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.black.withValues(alpha: 0.1))),
         child: Row(children: [
@@ -311,10 +289,11 @@ class _TripClockState extends State<TripClock> {
           Text('$leftMin min left', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: leftMin <= 10 ? C.amber700 : Colors.black.withValues(alpha: 0.7))),
         ]),
       );
+      return extra == null ? clock : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [clock, const SizedBox(height: 12), _extraBox(extra, driver, button: true)]);
     }
 
     final charged = ot.n('chargedMin');
-    return Container(
+    final up = Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(color: C.amber50, borderRadius: BorderRadius.circular(16), border: Border.all(color: C.amber300, width: 2)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -336,7 +315,36 @@ class _TripClockState extends State<TripClock> {
         ],
       ]),
     );
+    return extra == null ? up : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [up, const SizedBox(height: 12), _extraBox(extra, driver, button: false)]);
   }
+
+  /// Driving on after the drop-off: what it costs so far.
+  Widget _extraBox(Json extra, bool driver, {required bool button}) => Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: C.amber50, borderRadius: BorderRadius.circular(16), border: Border.all(color: C.amber300, width: 2)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Row(children: [
+            Icon(Icons.route_outlined, size: 18, color: C.amber950),
+            SizedBox(width: 8),
+            Expanded(child: Text('Past the drop-off', style: TextStyle(fontWeight: FontWeight.w600, color: C.amber950))),
+          ]),
+          const SizedBox(height: 4),
+          Text(
+            '${metresText(extra['meters'])} extra so far · +${sar(extra.n('charge'))} (${sar(extra.n('perKm'))}/km, the price of this trip).${driver ? " End the trip if it's finished." : ''}',
+            style: const TextStyle(fontSize: 14, color: C.amber900),
+          ),
+          if (!driver && button) ...[
+            const SizedBox(height: 12),
+            Btn('Yes, trip finished', variant: BtnVariant.emerald, icon: Icons.check_rounded, loading: _busy, expand: true, onPressed: _finish),
+          ],
+        ]),
+      );
+}
+
+/// Metres as text: "640 m", "2.35 km" (lib/extra-distance.ts).
+String metresText(Object? m) {
+  final v = m is num ? m : 0;
+  return v < 1000 ? '${v.round()} m' : '${(v / 1000).toStringAsFixed(2)} km';
 }
 
 /// Rate the other side and report a problem (components/ride/RateAndReport.tsx).
@@ -383,21 +391,22 @@ class _RateAndReportState extends State<RateAndReport> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (widget.rated != null && widget.rated! > 0)
-        Text.rich(TextSpan(style: const TextStyle(fontSize: 14, color: C.muted), children: [
-          TextSpan(text: 'You rated ${widget.who}: '),
-          TextSpan(text: '★' * widget.rated!, style: const TextStyle(color: C.amber500)),
-        ]))
+        Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+          Text('You rated ${widget.who}  ', style: const TextStyle(fontSize: 14, color: C.muted)),
+          for (var i = 0; i < widget.rated!; i++) const Icon(Icons.star_rounded, size: 20, color: C.amber500),
+        ])
       else ...[
-        Text('How was your trip with ${widget.who}?', style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 15)),
-        const SizedBox(height: 12),
-        StarPicker(value: _stars, onChanged: (n) => setState(() => _stars = n)),
+        Text('How was your trip with ${widget.who}?', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+        const SizedBox(height: 8),
+        Center(child: StarPicker(value: _stars, onChanged: (n) => setState(() => _stars = n))),
         const SizedBox(height: 12),
         TextField(controller: _comment, minLines: 2, maxLines: 4, decoration: inputDeco(hint: 'Add a comment (optional)')),
         const SizedBox(height: 12),
         Btn(
           'Submit rating',
+          expand: true,
           loading: _pending,
           onPressed: _stars == 0
               ? null
@@ -406,9 +415,9 @@ class _RateAndReportState extends State<RateAndReport> {
       ],
       if (_error != null) Padding(padding: const EdgeInsets.only(top: 16), child: AlertBox(_error!)),
       if (_ok != null) Padding(padding: const EdgeInsets.only(top: 16), child: AlertBox(_ok!, tone: Tone.success)),
-      const SizedBox(height: 16),
+      const SizedBox(height: 8),
       if (!_reporting)
-        GestureDetector(onTap: () => setState(() => _reporting = true), child: const Text('Report a problem', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: C.rose600)))
+        Center(child: LinkBtn('Report a problem', icon: Icons.flag_outlined, color: C.rose600, onTap: () => setState(() => _reporting = true)))
       else
         Container(
           padding: const EdgeInsets.all(12),
@@ -416,6 +425,7 @@ class _RateAndReportState extends State<RateAndReport> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             DropdownButtonFormField<String>(
               initialValue: _cat,
+              isExpanded: true,
               items: [for (final c in reportCategories) DropdownMenuItem(value: c, child: Text(c))],
               onChanged: (v) => setState(() => _cat = v ?? _cat),
               decoration: inputDeco(),
@@ -424,9 +434,9 @@ class _RateAndReportState extends State<RateAndReport> {
             TextField(controller: _text, minLines: 3, maxLines: 5, decoration: inputDeco(hint: 'What happened?')),
             const SizedBox(height: 8),
             Row(children: [
-              Btn('Send report', variant: BtnVariant.danger, size: BtnSize.sm, loading: _pending, onPressed: () => _run(() => Api.I.act('reportIssue', args: [widget.rideId, _cat, _text.text]), after: () => setState(() => _reporting = false))),
+              Expanded(child: Btn('Send report', variant: BtnVariant.danger, expand: true, loading: _pending, onPressed: () => _run(() => Api.I.act('reportIssue', args: [widget.rideId, _cat, _text.text]), after: () => setState(() => _reporting = false)))),
               const SizedBox(width: 8),
-              Btn('Cancel', variant: BtnVariant.ghost, size: BtnSize.sm, onPressed: () => setState(() => _reporting = false)),
+              Expanded(child: Btn('Cancel', variant: BtnVariant.ghost, expand: true, onPressed: () => setState(() => _reporting = false))),
             ]),
           ]),
         ),
@@ -446,7 +456,7 @@ class RideTable extends StatelessWidget {
     return Column(children: [
       for (final r in rides)
         Padding(
-          padding: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.only(bottom: 12),
           child: Material(
             color: Colors.white,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: C.line)),
@@ -454,30 +464,36 @@ class RideTable extends StatelessWidget {
               borderRadius: BorderRadius.circular(16),
               onTap: () => context.push('$hrefBase/${r.s('id')}'),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Builder(builder: (context) {
-                    final stops = r.ls('stops');
-                    return Text.rich(
-                      TextSpan(style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 15, color: C.ink), children: [
-                        TextSpan(text: '${stops.isNotEmpty ? stops.first : ''} → ${stops.isNotEmpty ? stops.last : ''}'),
-                        if (stops.length > 2) TextSpan(text: ' · +${stops.length - 2} stop${stops.length > 3 ? 's' : ''}', style: const TextStyle(color: C.muted)),
-                      ]),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    );
-                  }),
-                  Text(
-                    '${fmtDateTime(r.s('createdAt'))} · ${r.s('tripType') == 'HOURLY' ? tripSize({'tripType': 'HOURLY', 'km': r['km'], 'minutes': r['minutes']}) : '${kmText(r['km'])} km'}${otherLabel != null && (r.s('other') ?? '').isNotEmpty ? ' · $otherLabel ${r.s('other')}' : ''}',
-                    style: const TextStyle(fontSize: 12, color: C.muted),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(children: [
-                    Text(sar(r.nOrNull('finalFare') ?? r.n('offeredFare')), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-                    const SizedBox(width: 12),
-                    StatusPill(status: r.s('status') ?? '', label: r.s('statusLabel')),
-                  ]),
-                ]),
+                padding: const EdgeInsets.all(16),
+                child: Builder(builder: (context) {
+                  final stops = r.ls('stops');
+                  final hourly = r.s('tripType') == 'HOURLY';
+                  return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 6, children: [
+                      Text(fmtDateTime(r.s('createdAt')), style: const TextStyle(fontSize: 13, color: C.muted)),
+                      StatusPill(status: r.s('status') ?? '', label: r.s('statusLabel')),
+                    ]),
+                    const SizedBox(height: 12),
+                    RouteList(compact: true, stops: <Json>[
+                      if (stops.isNotEmpty) {'type': 'PICKUP', 'name': stops.first},
+                      if (stops.length > 2) {'type': 'STOP', 'name': '${stops.length - 2} stop${stops.length > 3 ? 's' : ''}'},
+                      if (stops.length > 1) {'type': 'DROPOFF', 'name': stops.last},
+                    ]),
+                    const SizedBox(height: 12),
+                    const Divider(height: 1, color: C.line),
+                    const SizedBox(height: 12),
+                    Row(children: [
+                      Expanded(
+                        child: Text(
+                          '${hourly ? tripSize({'tripType': 'HOURLY', 'km': r['km'], 'minutes': r['minutes']}) : '${kmText(r['km'])} km'}${otherLabel != null && (r.s('other') ?? '').isNotEmpty ? ' · $otherLabel ${r.s('other')}' : ''}',
+                          style: const TextStyle(fontSize: 13, color: C.muted),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Text(sar(r.nOrNull('finalFare') ?? r.n('offeredFare')), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                    ]),
+                  ]);
+                }),
               ),
             ),
           ),
@@ -493,11 +509,11 @@ class InfoRow extends StatelessWidget {
   final bool bold;
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
+        padding: const EdgeInsets.symmetric(vertical: 7),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: Text(label, style: const TextStyle(fontSize: 14, color: C.muted))),
-          const SizedBox(width: 12),
-          Flexible(child: Text(value, textAlign: TextAlign.right, style: TextStyle(fontSize: 14, color: C.ink, fontWeight: bold ? FontWeight.w600 : FontWeight.w500))),
+          Text(label, style: const TextStyle(fontSize: 14, color: C.muted)),
+          const SizedBox(width: 16),
+          Expanded(child: Text(value, textAlign: TextAlign.right, style: TextStyle(fontSize: 14, color: C.ink, fontWeight: bold ? FontWeight.w600 : FontWeight.w500))),
         ]),
       );
 }
