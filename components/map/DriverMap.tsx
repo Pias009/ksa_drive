@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { createCarLayer } from "@/components/map/car-layer";
 import { maplibregl } from "@/components/map/maplibre";
-import { ahead, Roads, snap, type Pt } from "@/components/map/road-snap";
+import { Roads } from "@/components/map/road-snap";
 import { createSpeedometer } from "@/components/map/speedometer";
 import { Signal } from "@/components/Signal";
-import { bearing as bearingTo } from "@/lib/geo";
+import { CarTrack, type CarReport } from "@/lib/car-track";
+import type { LatLng } from "@/lib/geo";
 import { PingMeter } from "@/lib/signal";
 import "maplibre-gl/dist/maplibre-gl.css";
 
@@ -17,7 +18,9 @@ export type MapDriver = {
   phone: string | null;
   plate: string | null;
   onTrip: boolean;
-  pos: Pt | null;
+  pos: LatLng | null;
+  /** of the position, in metres */
+  accuracy: number | null;
   /** km/h */
   speed: number | null;
   heading: number | null;
@@ -39,20 +42,6 @@ const RIYADH: [number, number] = [46.6753, 24.7136];
 const POLL_MS = 1000;
 /** on-screen length of a car, in pixels */
 const CAR_PX = 86;
-/** a car is moved forward to where it should be by now, for reports up to this old (seconds) */
-const MAX_PREDICT_S = 3;
-/** km/h above which the reported direction can be trusted */
-const DRIVING = 6;
-/** how gently the car is corrected towards its reported position (seconds): GPS errors must not show as speeding up and braking */
-const CORRECT_S = 3;
-/** being ahead by less than this is just GPS error */
-const OVERSHOOT_M = 7;
-/** further off than GPS error explains: catch up quickly */
-const CATCH_UP_M = 30;
-/** a standing car isn't moved for GPS drift smaller than this */
-const DRIFT_M = 12;
-/** further than this between two reports: jump, don't glide across the city */
-const JUMP_M = 600;
 
 /** Cameras that follow the chosen car. `lower` moves the car down the screen (share of the height), to see the road ahead. */
 const VIEWS = {
@@ -67,26 +56,17 @@ const ORBIT_DEG_S = 9;
 const color = (d: MapDriver) => (d.stale ? "#a8a29e" : d.onTrip ? "#0284c7" : "#059669");
 const ago = (s: number | null) => (s == null ? "no location yet" : s < 3 ? "live" : s < 60 ? `${Math.round(s)}s ago` : `${Math.round(s / 60)} min ago`);
 const kmh = (d: MapDriver) => (d.stale || d.speed == null ? null : Math.round(d.speed));
-const metres = (a: Pt, b: Pt) => new maplibregl.LngLat(a.lng, a.lat).distanceTo(new maplibregl.LngLat(b.lng, b.lat));
 const tripLine = (t: NonNullable<MapDriver["trip"]>) =>
   t.to && t.km != null ? `${t.approx ? "~" : ""}${t.km} km · ${t.minutes} min to ${t.to === "pickup" ? "pickup" : "drop-off"}` : "At the pickup or on an hourly trip";
 const turn = (from: number, to: number) => ((to - from + 540) % 360) - 180;
 
+const reportOf = (d: MapDriver): CarReport => ({ pos: d.pos!, speed: d.speed, heading: d.heading, at: d.at, seconds: d.seconds, stale: d.stale, accuracy: d.accuracy });
+
 type Car = {
   d: MapDriver;
-  /** last reported position, how old it was (seconds) and when it reached this page */
-  gps: Pt;
-  age: number;
-  start: number;
-  /** where the car is, moving at its steady speed, before it is put on the road */
-  p: Pt;
+  track: CarTrack;
   /** speed on the dial, easing towards the reported one */
   dialSpeed: number;
-  /** how far the road is from p; eased, so changing roads never looks like a jump */
-  off: Pt;
-  now: Pt;
-  heading: number;
-  roads: ReturnType<Roads["near"]>;
   dial: ReturnType<typeof createSpeedometer>;
   label: maplibregl.Marker;
 };
@@ -159,7 +139,7 @@ export function DriverMap({ initial }: { initial: MapDriver[] }) {
     let last = 0;
     let roadsAt = 0;
     /** how far the camera still is from the car it follows; null while flying there or while the admin zooms */
-    let camOff: Pt | null = null;
+    let camOff: LatLng | null = null;
     let flyUntil = 0;
 
     const render = () => {
@@ -173,39 +153,13 @@ export function DriverMap({ initial }: { initial: MapDriver[] }) {
       const look = t - roadsAt > 500;
       if (look) roadsAt = t;
       for (const c of shown.values()) {
-        const speed = c.d.stale ? 0 : (c.d.speed ?? 0);
-        const driving = speed > DRIVING;
-        const lead = c.age + (t - c.start) / 1000;
-        const rolling = driving && lead < MAX_PREDICT_S;
-        const goal = driving && c.d.heading != null ? ahead(c.gps, c.d.heading, (speed / 3.6) * Math.min(lead, MAX_PREDICT_S)) : c.gps;
-        // drive on at the steady speed along the road, corrected gently towards where the phone says it is
-        const error = metres(c.p, goal);
-        if (resumed) c.p = goal;
-        else if (rolling) {
-          // drawn ahead of the phone (it is braking): slow down instead of rolling back later
-          const early = error > OVERSHOOT_M && Math.abs(turn(c.heading, bearingTo(c.p, goal))) > 90 ? error - OVERSHOOT_M : 0;
-          c.p = ahead(c.p, c.heading, (speed / 3.6) * dt * Math.max(0.1, 1 - early / 12));
-        }
-        const pull = 1 - Math.exp(-dt / (rolling && error < CATCH_UP_M ? CORRECT_S : 0.8));
-        const hold = !driving && error < DRIFT_M;
-        if (!hold) c.p = { lat: c.p.lat + (goal.lat - c.p.lat) * pull, lng: c.p.lng + (goal.lng - c.p.lng) * pull };
-        const p = c.p;
-        if (look && roads.current) c.roads = roads.current.near(p);
+        if (look && roads.current) c.track.roads = roads.current.near(c.track.p);
         const reads = kmh(c.d) == null ? null : c.d.speed!;
         c.dialSpeed += ((reads ?? 0) - c.dialSpeed) * ease * 0.7;
         if (Math.abs((reads ?? 0) - c.dialSpeed) < 0.3) c.dialSpeed = reads ?? 0;
         c.dial.speed(reads == null ? null : c.dialSpeed);
-        const road = snap(p, driving ? (c.d.heading ?? c.heading) : null, c.roads);
-        const want = road ? { lat: road.pos.lat - p.lat, lng: road.pos.lng - p.lng } : { lat: 0, lng: 0 };
-        c.off = { lat: c.off.lat + (want.lat - c.off.lat) * ease, lng: c.off.lng + (want.lng - c.off.lng) * ease };
-        c.now = { lat: p.lat + c.off.lat, lng: p.lng + c.off.lng };
-        // a parked car stays on whichever of the road's two directions it already faces
-        let to = road?.heading ?? c.d.heading ?? c.heading;
-        if (road && !driving && Math.abs(turn(c.heading, to)) > 90) to = (to + 180) % 360;
-        const left = turn(c.heading, to);
-        c.heading = (c.heading + left * ease + 360) % 360;
-        if (rolling || (!hold && metres(p, goal) > 0.3) || c.dialSpeed !== (reads ?? 0) || Math.abs(left) > 0.5 || Math.abs(want.lat - c.off.lat) + Math.abs(want.lng - c.off.lng) > 1e-6) moving = true;
-        c.label.setLngLat([c.now.lng, c.now.lat]);
+        if (c.track.step(t, dt) || c.dialSpeed !== (reads ?? 0)) moving = true;
+        c.label.setLngLat([c.track.now.lng, c.track.now.lat]);
       }
       m.triggerRepaint();
       const f = shown.get(follow.current);
@@ -216,15 +170,15 @@ export function DriverMap({ initial }: { initial: MapDriver[] }) {
           moving = true;
         } else {
           const at = m.getCenter();
-          const off = camOff ?? { lat: at.lat - f.now.lat, lng: at.lng - f.now.lng };
+          const off = camOff ?? { lat: at.lat - f.track.now.lat, lng: at.lng - f.track.now.lng };
           const left = resumed ? 0 : Math.exp(-dt / 0.35);
           camOff = { lat: off.lat * left, lng: off.lng * left };
           const bearing = m.getBearing();
           const next =
-            view.current === "orbit" ? bearing + ORBIT_DEG_S * Math.min(dt, 0.05) : bearing + turn(bearing, view.current === "drone" ? f.heading : 0) * (1 - Math.exp(-dt / 0.9));
+            view.current === "orbit" ? bearing + ORBIT_DEG_S * Math.min(dt, 0.05) : bearing + turn(bearing, view.current === "drone" ? f.track.heading : 0) * (1 - Math.exp(-dt / 0.9));
           const settled = view.current !== "orbit" && Math.abs(turn(bearing, next)) < 0.01 && Math.abs(camOff.lat) + Math.abs(camOff.lng) < 1e-7;
           if (moving || !settled) {
-            m.jumpTo({ center: [f.now.lng + camOff.lng, f.now.lat + camOff.lat], bearing: next });
+            m.jumpTo({ center: [f.track.now.lng + camOff.lng, f.track.now.lat + camOff.lat], bearing: next });
             moving = true;
           }
         }
@@ -241,24 +195,25 @@ export function DriverMap({ initial }: { initial: MapDriver[] }) {
 
     m.on("load", () => {
       roads.current = new Roads(m);
-      m.addLayer(createCarLayer(() => [...shown].map(([id, c]) => ({ id, ...c.now, heading: c.heading, color: color(c.d) })), CAR_PX));
+      m.addLayer(createCarLayer(() => [...shown].map(([id, c]) => ({ id, ...c.track.now, heading: c.track.heading, color: color(c.d) })), CAR_PX));
       setReady(true);
     });
     // more roads are loaded after zooming in or moving: look again which one each car is on
     m.on("idle", () => {
-      for (const c of shown.values()) c.roads = roads.current?.near(c.p) ?? [];
-      const settled = [...shown.values()].every((c) => {
-        const s = snap(c.p, (c.d.speed ?? 0) > DRIVING ? c.d.heading : null, c.roads);
-        return !s || Math.abs(s.pos.lat - c.now.lat) + Math.abs(s.pos.lng - c.now.lng) < 1e-5;
-      });
-      if (!settled) draw.current();
+      let news = false;
+      for (const c of shown.values()) {
+        const near = roads.current?.near(c.track.p) ?? [];
+        if (near.length !== c.track.roads.length) news = true;
+        c.track.roads = near;
+      }
+      if (news) draw.current();
     });
     // 3D layers have no click events of their own: find the car, or its dial above it, under the pointer
     const carAt = (x: number, y: number) => {
       let best = "";
       let bestPx = Infinity;
       for (const [id, c] of shown) {
-        const p = m.project([c.now.lng, c.now.lat]);
+        const p = m.project([c.track.now.lng, c.track.now.lat]);
         const px = Math.hypot(p.x - x, p.y - y);
         const onDial = Math.abs(p.x - x) < 45 && y < p.y && y > p.y - 145;
         if ((px < CAR_PX * 0.65 || onDial) && px < bestPx) {
@@ -290,15 +245,14 @@ export function DriverMap({ initial }: { initial: MapDriver[] }) {
       setCamera(to);
       const v = VIEWS[to];
       // aim for where the car will be on arrival
-      const speed = c.d.stale ? 0 : (c.d.speed ?? 0);
-      const goal = speed > DRIVING ? ahead(c.now, c.heading, (speed / 3.6) * (FLY_MS / 1000)) : c.now;
+      const goal = c.track.ahead(FLY_MS / 1000);
       m.scrollZoom.enable({ around: "center" }); // zooming keeps the car in place
       flyUntil = performance.now() + FLY_MS;
       m.flyTo({
         center: [goal.lng, goal.lat],
         zoom: v.zoom,
         pitch: v.pitch,
-        bearing: to === "top" ? 0 : c.heading,
+        bearing: to === "top" ? 0 : c.track.heading,
         padding: { top: m.getContainer().clientHeight * v.lower, bottom: 0, left: 0, right: 0 },
         duration: FLY_MS,
       });
@@ -332,28 +286,15 @@ export function DriverMap({ initial }: { initial: MapDriver[] }) {
     const t = performance.now();
     for (const d of here) {
       const c = shown.get(d.id);
-      const speed = kmh(d);
-      const driving = speed != null && speed > DRIVING;
-      const age = d.seconds ?? 0;
-      const target = driving && d.heading != null ? ahead(d.pos!, d.heading, (speed / 3.6) * Math.min(age, MAX_PREDICT_S)) : d.pos!;
       if (!c) {
         const dial = createSpeedometer();
-        const label = new maplibregl.Marker({ element: dial.el, anchor: "bottom", offset: [0, -54] }).setLngLat([target.lng, target.lat]).addTo(m);
-        const near = roads.current?.near(target) ?? [];
-        const road = snap(target, driving ? d.heading : null, near);
-        const off = road ? { lat: road.pos.lat - target.lat, lng: road.pos.lng - target.lng } : { lat: 0, lng: 0 };
+        const track = new CarTrack(reportOf(d), roads.current?.near(d.pos!) ?? [], t);
+        const label = new maplibregl.Marker({ element: dial.el, anchor: "bottom", offset: [0, -54] }).setLngLat([track.now.lng, track.now.lat]).addTo(m);
         dial.info(d.name.split(" ")[0], d.netMs, d.silent);
-        shown.set(d.id, { d, gps: d.pos!, age, start: t, p: target, dialSpeed: speed ?? 0, off, now: road?.pos ?? target, heading: road?.heading ?? d.heading ?? 0, roads: near, dial, label });
+        shown.set(d.id, { d, track, dialSpeed: kmh(d) ?? 0, dial, label });
         continue;
       }
-      if (d.at !== c.d.at) {
-        const parked = (d.speed ?? 0) < 1 && (c.d.speed ?? 0) < 1 && metres(c.gps, d.pos!) < DRIFT_M;
-        if (!parked) c.gps = d.pos!;
-        if (metres(c.p, target) > JUMP_M) c.p = target;
-        c.age = age;
-        c.start = t;
-        c.roads = roads.current?.near(target) ?? [];
-      }
+      c.track.update(reportOf(d), t);
       c.d = d;
       c.dial.info(d.name.split(" ")[0], d.netMs, d.silent);
     }

@@ -5,7 +5,6 @@ import { MapView, type MapPoint } from "@/components/map/MapView";
 import type { Serialized } from "@/components/ride/types";
 import { usePoll } from "@/components/usePoll";
 import { useTimings } from "@/components/useTimings";
-import { cutLine } from "@/lib/geo";
 import type { LiveTrip } from "@/lib/live-trip";
 import { cn, fmtDateTime, fmtTime } from "@/lib/utils";
 
@@ -22,12 +21,11 @@ export function LiveTripMap({ rideId, status, points, showMe = false, mapClass, 
   const live = watched ? data : null;
   const car = live?.car ?? null;
 
-  const alongKm = live?.route?.alongKm ?? 0;
-  const ahead = useMemo(() => (line ? cutLine(line, alongKm).map((p) => [p.lat, p.lng] as [number, number]) : null), [line, alongKm]);
+  const road = useMemo(() => line?.map((p) => [p.lat, p.lng] as [number, number]) ?? null, [line]);
 
   return (
     <div>
-      <MapView points={points} car={car} carLine={ahead} route stats={!car} live={showMe} theme="light" className={mapClass} />
+      <MapView points={points} car={car} carLine={road} carAlongKm={live?.route?.alongKm ?? 0} route stats={!car} live={showMe} theme="light" className={mapClass} />
       {watched && live && <LiveStats live={live} offline={Boolean(error)} className={statsClass ?? "mt-3"} />}
     </div>
   );

@@ -29,7 +29,7 @@ export async function liveDrivers(): Promise<MapDriver[]> {
   const [rows, { gpsEverySec }] = await Promise.all([
     db.driverProfile.findMany({
       where: { availability: { in: ["ONLINE", "ON_TRIP"] } },
-      select: { id: true, userId: true, availability: true, plateNumber: true, lat: true, lng: true, speedKmh: true, heading: true, netMs: true, locAt: true, user: { select: { name: true, phone: true } } },
+      select: { id: true, userId: true, availability: true, plateNumber: true, lat: true, lng: true, speedKmh: true, heading: true, gpsAccuracy: true, netMs: true, locAt: true, user: { select: { name: true, phone: true } } },
       orderBy: { id: "asc" },
     }),
     getTimings(),
@@ -53,6 +53,7 @@ export async function liveDrivers(): Promise<MapDriver[]> {
       plate: d.plateNumber,
       onTrip: d.availability === "ON_TRIP",
       pos,
+      accuracy: d.gpsAccuracy,
       speed: d.speedKmh,
       heading: d.heading,
       netMs: d.netMs != null && age < silentMs ? Math.round(d.netMs) : null,
