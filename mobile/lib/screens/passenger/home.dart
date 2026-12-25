@@ -7,6 +7,7 @@ import '../../core/live.dart';
 import '../../core/nav.dart';
 import '../../core/session.dart';
 import '../../ui/feedback.dart';
+import '../../ui/motion.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../../widgets/app_shell.dart';
@@ -77,7 +78,7 @@ class _RiderHome extends StatelessWidget {
     return MapSheet(
       mapHeight: mapH,
       map: (height, cover) => RideMap(points: const [], height: height, cover: cover, radius: 0, expandable: false),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      child: Entrance(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: Entrance.items([
         Text('${_greeting()},', style: const TextStyle(fontSize: 14, color: C.muted)),
         const SizedBox(height: 2),
         Text(d.s('firstName') ?? firstName(Session.I.user?.s('name')), style: const TextStyle(fontSize: 24, height: 1.2, fontWeight: FontWeight.w600, letterSpacing: -0.4, color: Colors.black)),
@@ -91,7 +92,7 @@ class _RiderHome extends StatelessWidget {
             Expanded(child: Text('Finish your current ride to book another.', style: TextStyle(fontSize: 14, color: C.muted))),
           ]),
         ] else ...[
-          Material(
+          Pressable(child: Material(
             color: Colors.black,
             borderRadius: BorderRadius.circular(16),
             child: InkWell(
@@ -118,9 +119,9 @@ class _RiderHome extends StatelessWidget {
                 ]),
               ),
             ),
-          ),
+          )),
           const SizedBox(height: 12),
-          Material(
+          Pressable(child: Material(
             color: Colors.white,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: C.line)),
             child: InkWell(
@@ -138,7 +139,7 @@ class _RiderHome extends StatelessWidget {
                 ]),
               ),
             ),
-          ),
+          )),
         ],
         const SizedBox(height: 28),
         const SectionTitle('Ride options'),
@@ -177,7 +178,7 @@ class _RiderHome extends StatelessWidget {
             ),
           ],
         ],
-      ]),
+      ]))),
     );
   }
 }
@@ -213,30 +214,18 @@ class _ActiveRide extends StatelessWidget {
       );
 }
 
-class _Ping extends StatefulWidget {
+class _Ping extends StatelessWidget {
   const _Ping();
-  @override
-  State<_Ping> createState() => _PingState();
-}
-
-class _PingState extends State<_Ping> with SingleTickerProviderStateMixin {
-  late final AnimationController _a = AnimationController(vsync: this, duration: const Duration(seconds: 1))..repeat();
-  @override
-  void dispose() {
-    _a.dispose();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) => SizedBox(
         width: 12,
         height: 12,
         child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
-          AnimatedBuilder(
-            animation: _a,
-            builder: (_, _) => Transform.scale(
-              scale: 1 + _a.value,
-              child: Container(width: 12, height: 12, decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.7 * (1 - _a.value)), shape: BoxShape.circle)),
+          Loop(
+            duration: const Duration(seconds: 1),
+            builder: (_, t, _) => Transform.scale(
+              scale: 1 + t,
+              child: Container(width: 12, height: 12, decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.7 * (1 - t)), shape: BoxShape.circle)),
             ),
           ),
           Container(width: 12, height: 12, decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle)),
@@ -254,7 +243,7 @@ class _ServiceTile extends StatelessWidget {
     final body = Padding(
       padding: const EdgeInsets.all(12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Container(width: 44, height: 44, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)), child: Icon(icon, size: 24, color: Colors.black)),
+        Container(width: 44, height: 44, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)), child: MotionIcon(icon, size: 24, color: Colors.black, delay: 160)),
         const SizedBox(height: 12),
         FittedBox(fit: BoxFit.scaleDown, child: Text(title, maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.black, fontSize: 15))),
         const SizedBox(height: 2),
@@ -263,10 +252,14 @@ class _ServiceTile extends StatelessWidget {
     );
     return Opacity(
       opacity: disabled ? 0.5 : 1,
-      child: Material(
-        color: C.stone100,
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(borderRadius: BorderRadius.circular(16), onTap: disabled ? null : () => context.push(href), child: body),
+      child: Pressable(
+        enabled: !disabled,
+        scale: 0.95,
+        child: Material(
+          color: C.stone100,
+          borderRadius: BorderRadius.circular(16),
+          child: InkWell(borderRadius: BorderRadius.circular(16), onTap: disabled ? null : () => context.push(href), child: body),
+        ),
       ),
     );
   }

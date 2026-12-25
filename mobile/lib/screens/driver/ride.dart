@@ -11,6 +11,7 @@ import '../../core/live.dart';
 import '../../core/location.dart';
 import '../../core/nav.dart';
 import '../../ui/feedback.dart';
+import '../../ui/motion.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../../widgets/driver_parts.dart';
@@ -119,7 +120,7 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
       final list = RefreshIndicator(
         color: C.brand600,
         onRefresh: loadRide,
-        child: ListView(padding: const EdgeInsets.fromLTRB(16, 20, 16, 32), children: [const GpsWarning(), ...children]),
+        child: Entrance(key: ValueKey(status), child: ListView(padding: const EdgeInsets.fromLTRB(16, 20, 16, 32), children: Entrance.items([const GpsWarning(), ...children]))),
       );
       return bar == null ? list : Column(children: [Expanded(child: list), ActionBar(child: bar)]);
     }

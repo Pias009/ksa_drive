@@ -11,6 +11,7 @@ import '../../core/location.dart';
 import '../../core/nav.dart';
 import '../../core/sound.dart';
 import '../../ui/feedback.dart';
+import '../../ui/motion.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../../widgets/live_trip_map.dart';
@@ -146,7 +147,7 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
     return RefreshIndicator(
       color: C.brand600,
       onRefresh: loadRide,
-      child: ListView(padding: const EdgeInsets.fromLTRB(16, 20, 16, 32), children: [
+      child: Entrance(child: ListView(padding: const EdgeInsets.fromLTRB(16, 20, 16, 32), children: Entrance.items([
         Text(_headline(status), style: const TextStyle(fontSize: 24, height: 1.2, fontWeight: FontWeight.w600, letterSpacing: -0.4)),
         const SizedBox(height: 4),
         Text(
@@ -215,7 +216,7 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
         AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const Eyebrow('Timeline'), TimelineList(t: r.m('timeline'), status: status)])),
         const SizedBox(height: 16),
         Center(child: LinkBtn('All trips', icon: Icons.history_rounded, color: C.muted, onTap: () => context.go('/ride/history'))),
-      ]),
+      ]))),
     );
   }
 
@@ -229,7 +230,7 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
             constraints: BoxConstraints(maxHeight: box.maxHeight * 0.65),
             child: DecoratedBox(
               decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: C.line))),
-              child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 12), child: _panel(r, status)),
+              child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 12), child: Entrance(child: _panel(r, status))),
             ),
           ),
         ]),
@@ -243,13 +244,13 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
     final price = sar(fare.nOrNull('final') ?? fare.nOrNull('offered'));
     final asked = r.l('extensions').any((e) => e.s('status') == 'PENDING');
     final problem = _actionErr.isNotEmpty ? _actionErr : loadError;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: Entrance.items([
       if (problem != null) ...[AlertBox(problem), const SizedBox(height: 12)],
       if (driver != null)
         DriverSummary(d: driver)
       else
         const Row(children: [
-          IconDisc(Icons.support_agent_rounded, size: 60, color: Colors.white, background: C.brand600),
+          Searching(size: 60, child: IconDisc(Icons.support_agent_rounded, size: 60, color: Colors.white, background: C.brand600)),
           SizedBox(width: 12),
           Expanded(child: Text('Finding your chauffeur', style: TextStyle(fontSize: 17, height: 1.3, fontWeight: FontWeight.w600, color: C.ink))),
         ]),
@@ -281,7 +282,7 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
         _control(Icons.receipt_long_outlined, 'Trip details', _openDetails),
         _control(Icons.close_rounded, 'Cancel', _pending ? null : _cancel, danger: true),
       ]),
-    ]);
+    ]));
   }
 
   Widget _control(IconData icon, String label, VoidCallback? onTap, {bool danger = false}) => Expanded(

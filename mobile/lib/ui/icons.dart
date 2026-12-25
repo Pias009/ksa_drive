@@ -53,3 +53,12 @@ IconData icon(String name) => switch (name) {
       'mute' => Icons.volume_off_outlined,
       _ => Icons.circle_outlined,
     };
+
+/// The filled version, for the tab that is open.
+IconData iconFilled(String name) => switch (name) {
+      'car' => Icons.directions_car_rounded,
+      'receipt' => Icons.receipt_long_rounded,
+      'pin' => Icons.location_on_rounded,
+      'user' => Icons.person_rounded,
+      _ => icon(name),
+    };

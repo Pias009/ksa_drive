@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'icons.dart' as ic;
+import 'motion.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -126,7 +127,7 @@ class Rise extends StatelessWidget {
   final int delay;
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: 1),
+        tween: Tween(begin: still(context) ? 1 : 0, end: 1),
         duration: Duration(milliseconds: 550 + delay),
         curve: Interval(delay / (550 + delay), 1, curve: const Cubic(0.2, 0.8, 0.2, 1)),
         builder: (context, v, c) => Opacity(opacity: v, child: Transform.translate(offset: Offset(0, 14 * (1 - v)), child: c)),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../core/sound.dart';
 import 'icons.dart';
+import 'motion.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -111,7 +112,7 @@ class _ToastCard extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
               child: Row(children: [
-                Icon(ic, color: fg, size: 22),
+                MotionIcon(ic, color: fg, size: 22, delay: 120),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -158,7 +159,7 @@ Future<bool> confirmSheet({
             width: 52,
             height: 52,
             decoration: BoxDecoration(color: danger ? C.rose100 : C.brand50, shape: BoxShape.circle),
-            child: Icon(danger ? Icons.warning_amber_rounded : icon(iconName!), color: danger ? C.rose600 : C.brand600, size: 26),
+            child: MotionIcon(danger ? Icons.warning_amber_rounded : icon(iconName!), color: danger ? C.rose600 : C.brand600, size: 26, delay: 160),
           ),
         const SizedBox(height: 12),
         Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600, color: C.ink)),

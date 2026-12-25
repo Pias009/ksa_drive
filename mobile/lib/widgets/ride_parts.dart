@@ -7,6 +7,7 @@ import '../core/api.dart';
 import '../core/format.dart';
 import '../core/nav.dart';
 import '../ui/feedback.dart';
+import '../ui/motion.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 
@@ -162,7 +163,7 @@ class StarPicker extends StatelessWidget {
               tooltip: '$n star${n > 1 ? 's' : ''}',
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               padding: EdgeInsets.zero,
-              icon: Icon(n <= value ? Icons.star_rounded : Icons.star_outline_rounded, size: 38, color: n <= value ? C.amber500 : C.stone400),
+              icon: MotionIcon(n <= value ? Icons.star_rounded : Icons.star_outline_rounded, onAppear: false, size: 38, color: n <= value ? C.amber500 : C.stone400),
             ),
           ),
       ]);
@@ -181,7 +182,7 @@ class ArrivalCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(color: C.sky50, borderRadius: BorderRadius.circular(12), border: Border.all(color: C.sky200)),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Container(width: 36, height: 36, decoration: const BoxDecoration(color: C.sky600, shape: BoxShape.circle), child: Icon(m.icon, size: 18, color: Colors.white)),
+        Container(width: 36, height: 36, decoration: const BoxDecoration(color: C.sky600, shape: BoxShape.circle), child: MotionIcon(m.icon, size: 18, color: Colors.white)),
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -459,7 +460,7 @@ class RideCard extends StatelessWidget {
     final r = ride;
     return Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: Material(
+          child: Pressable(child: Material(
             color: Colors.white,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: C.line)),
             child: InkWell(
@@ -498,7 +499,7 @@ class RideCard extends StatelessWidget {
                 }),
               ),
             ),
-          ),
+          )),
         );
   }
 }

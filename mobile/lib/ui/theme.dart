@@ -1,4 +1,7 @@
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
+
+import 'motion.dart';
 
 /// The website's colours (app/globals.css).
 class C {
@@ -92,6 +95,7 @@ ThemeData buildTheme() {
     textTheme: text,
     appBarTheme: const AppBarTheme(backgroundColor: C.cream, foregroundColor: C.ink, elevation: 0, scrolledUnderElevation: 0, centerTitle: false),
     dividerColor: C.line,
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {TargetPlatform.android: SlideTransitions(), TargetPlatform.iOS: CupertinoPageTransitionsBuilder()}),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: Colors.white,

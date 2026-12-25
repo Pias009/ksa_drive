@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -12,6 +14,7 @@ import '../core/sound.dart';
 import '../ui/feedback.dart';
 import '../ui/icons.dart';
 import '../ui/auth_kit.dart' show PageBack, goBack;
+import '../ui/motion.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import 'trip_popup.dart';
@@ -35,6 +38,9 @@ class Notifications extends ChangeNotifier {
 
   List<Json> items = [];
   int unread = 0;
+
+  /// Goes up each time something new comes in.
+  int rings = 0;
   Set<String>? _seen;
   String? _userId;
   Poller? _poller;
@@ -105,6 +111,8 @@ class Notifications extends ChangeNotifier {
       final url = n.s('url');
       toast(n.s('title') ?? '', body: n.s('body'), tone: feel(n.s('type') ?? '').$1, sound: '', id: n.s('id'), onTap: url != null && url.isNotEmpty ? () => goPathRoot(url) : null);
     }
+    rings++;
+    notifyListeners();
     Live.I.bump();
   }
 
@@ -143,7 +151,7 @@ bool _isActive(String path, String href, List<NavItem> items) {
 
 /// Header + bottom tab bar for the passenger and chauffeur apps (components/AppShell.tsx).
 /// A screen under a tab has a [title]: its header shows a back button, which goes to [parent] when nothing is behind it.
-class AppShell extends StatelessWidget {
+class AppShell extends StatefulWidget {
   const AppShell({super.key, required this.home, required this.nav, required this.path, required this.child, this.title, this.parent});
   final String? title;
   final String? parent;
@@ -153,7 +161,36 @@ class AppShell extends StatelessWidget {
   final Widget child;
 
   @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> {
+  /// The tab the person was on last. Every page has its own bars, so this is how a new page knows where the mark comes from.
+  static (String, int)? _last;
+
+  /// The tab this page was opened from.
+  late final int _from = _last?.$1 == widget.home ? _last!.$2 : _tab;
+
+  int get _tab => math.max(0, widget.nav.indexWhere((it) => _isActive(widget.path, it.href, widget.nav)));
+
+  @override
+  void initState() {
+    super.initState();
+    _from; // read before it changes
+    _last = (widget.home, _tab);
+  }
+
+  void _open(NavItem it) {
+    // after going back from a page this is the one on screen
+    _last = (widget.home, _tab);
+    Sound.play('tap');
+    context.go(it.href);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final AppShell(:title, :parent, :home, :nav, :path, :child) = widget;
+    final tab = _tab;
     final pad = MediaQuery.paddingOf(context);
     final up = parent ?? home;
     return PopScope(
@@ -175,7 +212,7 @@ class AppShell extends StatelessWidget {
                     const SizedBox(width: 4),
                     IconButton(onPressed: () => goBack(context, up), tooltip: 'Back', icon: const Icon(Icons.arrow_back_rounded, size: 24, color: C.ink)),
                     const SizedBox(width: 4),
-                    Expanded(child: Text(title!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: C.ink))),
+                    Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: C.ink))),
                     const NotificationBell(),
                     const SizedBox(width: 8),
                   ])
@@ -197,18 +234,13 @@ class AppShell extends StatelessWidget {
             context: context,
             removeTop: true,
             removeBottom: true,
-            child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640), child: child)),
+            child: _TabContent(side: (tab - _from).sign, child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640), child: child))),
           ),
         ),
         Container(
           decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.95), border: const Border(top: BorderSide(color: C.line))),
           padding: EdgeInsets.only(bottom: pad.bottom),
-          child: Row(children: [
-            for (final it in nav)
-              Expanded(
-                child: _BottomLink(item: it, active: _isActive(path, it.href, nav)),
-              ),
-          ]),
+          child: _BottomBar(nav: nav, from: _from, tab: tab, onOpen: _open),
         ),
       ]),
       ),
@@ -216,34 +248,82 @@ class AppShell extends StatelessWidget {
   }
 }
 
+/// The content between the bars. On a tab change it fades in and moves a little from [side] (1 right, -1 left).
+class _TabContent extends StatelessWidget {
+  const _TabContent({required this.side, required this.child});
+  final int side;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final a = TabMove.of(context) ?? kAlwaysCompleteAnimation;
+    return FadeTransition(
+      opacity: a.drive(CurveTween(curve: Curves.easeOut)),
+      child: SlideTransition(position: a.drive(CurveTween(curve: Curves.easeOutCubic)).drive(Tween(begin: Offset(side * 0.08, 0), end: Offset.zero)), child: child),
+    );
+  }
+}
+
+/// The tabs. The mark behind the icon slides from the last tab to this one.
+class _BottomBar extends StatelessWidget {
+  const _BottomBar({required this.nav, required this.from, required this.tab, required this.onOpen});
+  final List<NavItem> nav;
+  final int from, tab;
+  final ValueChanged<NavItem> onOpen;
+
+  static const _top = 8.5, _markW = 56.0, _markH = 32.0;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: 68,
+        child: LayoutBuilder(builder: (context, box) {
+          final cell = box.maxWidth / nav.length;
+          return Stack(children: [
+            Positioned(
+              left: (cell - _markW) / 2,
+              top: _top,
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: (still(context) ? tab : from).toDouble(), end: tab.toDouble()),
+                duration: const Duration(milliseconds: 320),
+                curve: Curves.easeOutCubic,
+                builder: (_, v, child) => Transform.translate(offset: Offset(cell * v, 0), child: child),
+                child: Container(width: _markW, height: _markH, decoration: BoxDecoration(color: C.brand100, borderRadius: BorderRadius.circular(99))),
+              ),
+            ),
+            Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (final (i, it) in nav.indexed) Expanded(child: _BottomLink(item: it, active: i == tab, fresh: from != tab, onTap: () => onOpen(it))),
+            ]),
+          ]);
+        }),
+      );
+}
+
 class _BottomLink extends StatelessWidget {
-  const _BottomLink({required this.item, required this.active});
+  const _BottomLink({required this.item, required this.active, required this.fresh, required this.onTap});
   final NavItem item;
   final bool active;
+
+  /// The tab was just changed: its icon moves.
+  final bool fresh;
+  final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => Semantics(
         selected: active,
         button: true,
         child: InkWell(
-        onTap: () {
-          Sound.play('tap');
-          context.go(item.href);
-        },
-        child: SizedBox(
-          height: 68,
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              width: 56,
-              height: 32,
-              decoration: BoxDecoration(color: active ? C.brand100 : Colors.transparent, borderRadius: BorderRadius.circular(99)),
-              child: AnimatedScale(duration: const Duration(milliseconds: 200), scale: active ? 1 : 0.9, child: Icon(icon(item.icon), size: 22, color: active ? C.brand700 : C.muted)),
-            ),
-            const SizedBox(height: 4),
-            // fixed bar height: very large text settings stop growing here
-            Text(item.label, maxLines: 1, textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.2), style: TextStyle(fontSize: 12, height: 1.2, fontWeight: active ? FontWeight.w600 : FontWeight.w500, color: active ? C.brand700 : C.muted)),
-          ]),
-        ),
+          onTap: onTap,
+          child: Pressable(
+            scale: 0.92,
+            child: Column(children: [
+              const SizedBox(height: _BottomBar._top),
+              SizedBox(
+                height: _BottomBar._markH,
+                child: MotionIcon(active ? iconFilled(item.icon) : icon(item.icon), size: 22, color: active ? C.brand700 : C.muted, onAppear: active && fresh, fadeIn: false),
+              ),
+              const SizedBox(height: 4),
+              // fixed bar height: very large text settings stop growing here
+              Text(item.label, maxLines: 1, textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.2), style: TextStyle(fontSize: 12, height: 1.2, fontWeight: active ? FontWeight.w600 : FontWeight.w500, color: active ? C.brand700 : C.muted)),
+            ]),
+          ),
         ),
       );
 }
@@ -256,7 +336,7 @@ class _SoundToggle extends StatelessWidget {
         builder: (context, on, _) => IconButton(
           onPressed: Sound.toggle,
           tooltip: on ? 'Sounds on' : 'Sounds off',
-          icon: Icon(on ? Icons.volume_up_outlined : Icons.volume_off_outlined, size: 20, color: C.brand700),
+          icon: SwapIcon(on ? Icons.volume_up_outlined : Icons.volume_off_outlined, size: 20, color: C.brand700),
         ),
       );
 }
@@ -343,18 +423,24 @@ class NotificationBell extends StatelessWidget {
             onPressed: () => _open(context),
             tooltip: 'Notifications${unread > 0 ? ', $unread unread' : ''}',
             icon: Stack(clipBehavior: Clip.none, children: [
-              const Icon(Icons.notifications_none_rounded, size: 22, color: C.brand700),
+              // rings when something new comes in, not on every page
+              MotionIcon(Icons.notifications_none_rounded, size: 22, color: C.brand700, onAppear: false, replay: Notifications.I.rings),
               if (unread > 0)
                 Positioned(
                   right: -6,
                   top: -4,
-                  child: Container(
+                  child: AnimatedSwitcher(
+                    duration: Duration(milliseconds: still(context) ? 0 : 260),
+                    transitionBuilder: (child, a) => ScaleTransition(scale: a.drive(CurveTween(curve: Curves.easeOutBack)), child: child),
+                    child: Container(
+                    key: ValueKey(unread),
                     constraints: const BoxConstraints(minWidth: 16),
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     height: 16,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(color: C.rose500, borderRadius: BorderRadius.circular(99)),
                     child: Text(unread > 9 ? '9+' : '$unread', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Colors.white, height: 1)),
+                  ),
                   ),
                 ),
             ]),
@@ -399,7 +485,7 @@ class PageBody extends StatelessWidget {
   final EdgeInsets padding;
   @override
   Widget build(BuildContext context) {
-    final list = ListView(padding: padding, physics: const AlwaysScrollableScrollPhysics(), children: children);
+    final list = Entrance(child: ListView(padding: padding, physics: const AlwaysScrollableScrollPhysics(), children: Entrance.items(children)));
     if (onRefresh == null) return list;
     return RefreshIndicator(color: C.brand600, onRefresh: onRefresh!, child: list);
   }

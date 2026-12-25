@@ -3,6 +3,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../core/api.dart';
 import '../core/format.dart';
+import 'motion.dart';
 import 'theme.dart';
 
 /// White rounded card with a thin border (components/ui.tsx Card).
@@ -74,19 +75,22 @@ class Btn extends StatelessWidget {
     );
     return Opacity(
       opacity: off && !solid ? 0.5 : 1,
-      child: Material(
-        color: bg,
-        borderRadius: BorderRadius.circular(size == BtnSize.lg ? 16 : 12),
-        child: InkWell(
+      child: Pressable(
+        enabled: !disabled,
+        child: Material(
+          color: bg,
           borderRadius: BorderRadius.circular(size == BtnSize.lg ? 16 : 12),
-          onTap: disabled ? null : onPressed,
-          child: Container(
-            height: h,
-            width: expand ? double.infinity : null,
-            padding: EdgeInsets.symmetric(horizontal: size == BtnSize.sm ? 12 : 16),
-            decoration: border != null ? BoxDecoration(borderRadius: BorderRadius.circular(size == BtnSize.lg ? 16 : 12), border: Border.all(color: border)) : null,
-            alignment: Alignment.center,
-            child: child,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(size == BtnSize.lg ? 16 : 12),
+            onTap: disabled ? null : onPressed,
+            child: Container(
+              height: h,
+              width: expand ? double.infinity : null,
+              padding: EdgeInsets.symmetric(horizontal: size == BtnSize.sm ? 12 : 16),
+              decoration: border != null ? BoxDecoration(borderRadius: BorderRadius.circular(size == BtnSize.lg ? 16 : 12), border: Border.all(color: border)) : null,
+              alignment: Alignment.center,
+              child: child,
+            ),
           ),
         ),
       ),
@@ -187,10 +191,16 @@ class StatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (bg, fg) = rideStatusTone[status] ?? (C.stone200, C.ink);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(99)),
-      child: Text(label ?? rideStatusLabel[status] ?? status, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: fg)),
+    final text = label ?? rideStatusLabel[status] ?? status;
+    return AnimatedSwitcher(
+      duration: Duration(milliseconds: still(context) ? 0 : 260),
+      transitionBuilder: (child, a) => FadeTransition(opacity: a, child: ScaleTransition(scale: a.drive(Tween(begin: 0.85, end: 1)), child: child)),
+      child: Container(
+        key: ValueKey('$status $text'),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(99)),
+        child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: fg)),
+      ),
     );
   }
 }
@@ -467,7 +477,7 @@ class IconDisc extends StatelessWidget {
         width: size,
         height: size,
         decoration: BoxDecoration(color: background, shape: BoxShape.circle),
-        child: Icon(icon, size: size * 0.5, color: color),
+        child: MotionIcon(icon, size: size * 0.5, color: color),
       );
 }
 

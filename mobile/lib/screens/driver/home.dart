@@ -11,6 +11,7 @@ import '../../core/location.dart';
 import '../../core/nav.dart';
 import '../../core/sound.dart';
 import '../../ui/feedback.dart';
+import '../../ui/motion.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../../widgets/driver_parts.dart';
@@ -216,7 +217,7 @@ class _DriverDashboardState extends State<DriverDashboard> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 child: Row(children: [
-                  const Icon(Icons.directions_car_outlined, size: 24, color: Colors.white),
+                  const MotionIcon(Icons.directions_car_outlined, size: 24, color: Colors.white),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -371,33 +372,23 @@ class _SectionHead extends StatelessWidget {
       );
 }
 
-class _PulseDot extends StatefulWidget {
+class _PulseDot extends StatelessWidget {
   const _PulseDot();
   @override
-  State<_PulseDot> createState() => _PulseDotState();
-}
-
-class _PulseDotState extends State<_PulseDot> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600))..repeat();
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-        animation: _c,
-        builder: (context, child) => Container(
+  Widget build(BuildContext context) => Loop(
+        duration: const Duration(milliseconds: 1600),
+        rest: 1,
+        builder: (context, t, child) => Container(
           width: 48,
           height: 48,
           decoration: BoxDecoration(
             color: C.emerald700,
             shape: BoxShape.circle,
-            boxShadow: [BoxShadow(color: C.emerald500.withValues(alpha: 0.5 * (1 - _c.value)), spreadRadius: 12 * _c.value)],
+            boxShadow: [BoxShadow(color: C.emerald500.withValues(alpha: 0.5 * (1 - t)), spreadRadius: 12 * t)],
           ),
-          child: const Icon(Icons.directions_car_rounded, size: 24, color: Colors.white),
+          child: child,
         ),
+        child: const MotionIcon(Icons.directions_car_rounded, size: 24, color: Colors.white),
       );
 }
 

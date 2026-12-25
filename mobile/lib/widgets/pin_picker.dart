@@ -8,6 +8,7 @@ import '../core/api.dart';
 import '../core/config.dart';
 import '../core/location.dart';
 import '../core/sound.dart';
+import '../ui/motion.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import 'map_base.dart';
@@ -527,21 +528,9 @@ class _PinPickerState extends State<PinPicker> {
       );
 }
 
-class _Pulse extends StatefulWidget {
+class _Pulse extends StatelessWidget {
   const _Pulse({required this.child});
   final Widget child;
   @override
-  State<_Pulse> createState() => _PulseState();
-}
-
-class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
-  late final AnimationController _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 1000))..repeat(reverse: true);
-  @override
-  void dispose() {
-    _a.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => FadeTransition(opacity: Tween(begin: 1.0, end: 0.4).animate(_a), child: widget.child);
+  Widget build(BuildContext context) => Loop(duration: const Duration(seconds: 1), reverse: true, builder: (_, t, child) => Opacity(opacity: 1 - 0.6 * t, child: child), child: child);
 }

@@ -11,6 +11,7 @@ import '../../core/location.dart';
 import '../../core/nav.dart';
 import '../../core/sound.dart';
 import '../../ui/feedback.dart';
+import '../../ui/motion.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../../widgets/map_base.dart';
@@ -510,7 +511,15 @@ class _BookingFlowState extends State<BookingFlow> {
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 640),
-                  child: AnimatedSwitcher(duration: const Duration(milliseconds: 250), child: review ? _reviewStep(context) : _whereStep(context)),
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 280),
+                    // forward the review comes from the right, back the places come from the left
+                    transitionBuilder: (child, a) => FadeTransition(
+                      opacity: a,
+                      child: still(context) ? child : SlideTransition(position: a.drive(CurveTween(curve: Curves.easeOutCubic)).drive(Tween(begin: Offset(child.key == const ValueKey('review') ? 0.12 : -0.12, 0), end: Offset.zero)), child: child),
+                    ),
+                    child: review ? _reviewStep(context) : _whereStep(context),
+                  ),
                 ),
               ),
             ),
@@ -610,7 +619,7 @@ class _BookingFlowState extends State<BookingFlow> {
 
     final pickupIcon = _mapIcon('Choose pickup on the map', _openPickupPin, busy: _locating);
 
-    return ListView(key: const ValueKey('where'), padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
+    return Entrance(key: const ValueKey('where'), child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: Entrance.items([
       _ModeTabs(active: tripType, hourly: h.b('enabled'), leads: {
         'RIYADH_DISTRICT': cfg.n('riyadhMinLeadMin').toInt(),
         'HOURLY': cfg.n('hourlyMinLeadMin').toInt(),
@@ -728,7 +737,7 @@ class _BookingFlowState extends State<BookingFlow> {
         Text('Book ahead: at least ${leadLabel(cfg.n('minLeadMin').toInt())} before pickup inside a city, ${leadLabel(cfg.n('intercityMinLeadMin').toInt())} for city to city trips.', style: TextStyle(fontSize: 12, color: C.muted)),
       ],
       if (_error.isNotEmpty) ...[const SizedBox(height: 12), _errorBox(_error)],
-    ]);
+    ])));
   }
 
   Widget _destRow(int i, Spot? here) {

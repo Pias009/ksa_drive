@@ -16,6 +16,7 @@ import 'screens/passenger/book.dart';
 import 'screens/passenger/home.dart';
 import 'screens/passenger/ride.dart';
 import 'ui/feedback.dart';
+import 'ui/motion.dart';
 import 'ui/theme.dart';
 import 'widgets/app_shell.dart';
 import 'widgets/web_page.dart';
@@ -83,12 +84,12 @@ final GoRouter _router = GoRouter(
   },
   routes: [
     GoRoute(path: '/', builder: (context, state) => const SizedBox.shrink()),
-    GoRoute(path: '/welcome', builder: (context, state) => const WelcomeScreen()),
-    GoRoute(path: '/login', builder: (context, state) => LoginScreen(as: state.uri.queryParameters['as'], next: state.uri.queryParameters['next'])),
-    GoRoute(path: '/join/passenger', builder: (context, state) => const JoinPassengerScreen()),
-    GoRoute(path: '/join/driver', builder: (context, state) => const JoinDriverScreen()),
-    GoRoute(path: '/forgot-password', builder: (context, state) => ForgotPasswordScreen(as: state.uri.queryParameters['as'])),
-    GoRoute(path: '/onboarding', builder: (context, state) => const OnboardingScreen()),
+    GoRoute(path: '/welcome', pageBuilder: (context, state) => motionPage(state, PageMove.fade, const WelcomeScreen())),
+    GoRoute(path: '/login', pageBuilder: (context, state) => motionPage(state, PageMove.fade, LoginScreen(as: state.uri.queryParameters['as'], next: state.uri.queryParameters['next']))),
+    GoRoute(path: '/join/passenger', pageBuilder: (context, state) => motionPage(state, PageMove.fade, const JoinPassengerScreen())),
+    GoRoute(path: '/join/driver', pageBuilder: (context, state) => motionPage(state, PageMove.fade, const JoinDriverScreen())),
+    GoRoute(path: '/forgot-password', pageBuilder: (context, state) => motionPage(state, PageMove.fade, ForgotPasswordScreen(as: state.uri.queryParameters['as']))),
+    GoRoute(path: '/onboarding', pageBuilder: (context, state) => motionPage(state, PageMove.fade, const OnboardingScreen())),
     ..._passengerRoutes(),
     ..._driverRoutes(),
     GoRoute(path: '/admin', builder: (context, state) => const WebPage('/admin')),
@@ -100,21 +101,21 @@ final GoRouter _router = GoRouter(
 );
 
 List<GoRoute> _passengerRoutes() => [
-      GoRoute(path: '/ride', builder: (context, state) => _shell(state, const PassengerHomeScreen(), home: '/ride', nav: passengerNav)),
-      GoRoute(path: '/ride/history', builder: (context, state) => _shell(state, const PassengerHistoryScreen(), home: '/ride', nav: passengerNav)),
-      GoRoute(path: '/ride/places', builder: (context, state) => _shell(state, const PlacesScreen(), home: '/ride', nav: passengerNav)),
-      GoRoute(path: '/ride/book', builder: (context, state) => _screen(state, BookScreen(tripType: 'STANDARD', query: state.uri.queryParameters))),
-      GoRoute(path: '/ride/book/district', builder: (context, state) => _screen(state, BookScreen(tripType: 'RIYADH_DISTRICT', query: state.uri.queryParameters))),
-      GoRoute(path: '/ride/book/hourly', builder: (context, state) => _screen(state, BookScreen(tripType: 'HOURLY', query: state.uri.queryParameters))),
+      GoRoute(path: '/ride', pageBuilder: (context, state) => motionPage(state, PageMove.tab, _shell(state, const PassengerHomeScreen(), home: '/ride', nav: passengerNav))),
+      GoRoute(path: '/ride/history', pageBuilder: (context, state) => motionPage(state, PageMove.tab, _shell(state, const PassengerHistoryScreen(), home: '/ride', nav: passengerNav))),
+      GoRoute(path: '/ride/places', pageBuilder: (context, state) => motionPage(state, PageMove.tab, _shell(state, const PlacesScreen(), home: '/ride', nav: passengerNav))),
+      GoRoute(path: '/ride/book', pageBuilder: (context, state) => motionPage(state, PageMove.up, _screen(state, BookScreen(tripType: 'STANDARD', query: state.uri.queryParameters)))),
+      GoRoute(path: '/ride/book/district', pageBuilder: (context, state) => motionPage(state, PageMove.up, _screen(state, BookScreen(tripType: 'RIYADH_DISTRICT', query: state.uri.queryParameters)))),
+      GoRoute(path: '/ride/book/hourly', pageBuilder: (context, state) => motionPage(state, PageMove.up, _screen(state, BookScreen(tripType: 'HOURLY', query: state.uri.queryParameters)))),
       GoRoute(path: '/ride/:id', builder: (context, state) => _shell(state, PassengerRideScreen(id: state.pathParameters['id'] ?? ''), home: '/ride', nav: passengerNav, title: 'Your trip')),
-      GoRoute(path: '/profile', builder: (context, state) => _shell(state, const PassengerProfileScreen(), home: '/ride', nav: passengerNav)),
+      GoRoute(path: '/profile', pageBuilder: (context, state) => motionPage(state, PageMove.tab, _shell(state, const PassengerProfileScreen(), home: '/ride', nav: passengerNav))),
     ];
 
 List<GoRoute> _driverRoutes() => [
-      GoRoute(path: '/driver', builder: (context, state) => _shell(state, const DriverHomeScreen(), home: '/driver', nav: driverNav)),
-      GoRoute(path: '/driver/history', builder: (context, state) => _shell(state, const DriverHistoryScreen(), home: '/driver', nav: driverNav)),
+      GoRoute(path: '/driver', pageBuilder: (context, state) => motionPage(state, PageMove.tab, _shell(state, const DriverHomeScreen(), home: '/driver', nav: driverNav))),
+      GoRoute(path: '/driver/history', pageBuilder: (context, state) => motionPage(state, PageMove.tab, _shell(state, const DriverHistoryScreen(), home: '/driver', nav: driverNav))),
       GoRoute(path: '/driver/routes', builder: (context, state) => _shell(state, const DriverRoutesScreen(), home: '/driver', nav: driverNav, title: 'Your routes', parent: '/driver/profile')),
-      GoRoute(path: '/driver/profile', builder: (context, state) => _shell(state, const DriverProfileScreen(), home: '/driver', nav: driverNav)),
+      GoRoute(path: '/driver/profile', pageBuilder: (context, state) => motionPage(state, PageMove.tab, _shell(state, const DriverProfileScreen(), home: '/driver', nav: driverNav))),
       GoRoute(path: '/driver/profile/details', builder: (context, state) => _shell(state, const DriverDetailsScreen(), home: '/driver', nav: driverNav, title: 'My profile', parent: '/driver/profile')),
       GoRoute(path: '/driver/earnings', builder: (context, state) => _shell(state, const DriverEarningsScreen(), home: '/driver', nav: driverNav, title: 'Earnings', parent: '/driver/profile')),
       GoRoute(path: '/driver/ride/:id', builder: (context, state) => _shell(state, DriverRideScreen(id: state.pathParameters['id'] ?? ''), home: '/driver', nav: driverNav, title: 'Ride details')),
