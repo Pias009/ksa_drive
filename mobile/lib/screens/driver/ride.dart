@@ -147,16 +147,17 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
     final stops = driverStops(rawStops);
     final passenger = r.m('passenger');
     final extTotal = r.n('extensionsTotal');
+    final meter = r.mOrNull('meter');
     final cardRide = {
       'scheduledAt': r['scheduledAt'],
       'tripType': r['tripType'],
       'km': r['km'],
       'minutes': r['minutes'],
-      'fare': (fare.nOrNull('final') ?? fare.n('offered')) + extTotal,
+      'fare': (meter?.n('fare') ?? fare.nOrNull('final') ?? fare.n('offered')) + extTotal,
       'stops': stops,
       'phone': passenger.s('phone'),
     };
-    final fareNote = extTotal > 0 ? 'incl. ${sar(extTotal)} extensions · cash' : 'collect in cash';
+    final fareNote = '${meter != null ? '${kmText(meter['km'])} km so far · ' : (r.b('metered') ? 'estimate · ' : '')}${extTotal > 0 ? 'incl. ${sar(extTotal)} extensions · cash' : 'collect in cash'}';
 
     if (status == 'COMPLETED') {
       final t = r.m('timeline');
@@ -186,7 +187,7 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
         _box(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Padding(padding: EdgeInsets.only(bottom: 4), child: Text('Trip summary', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600))),
           _SummaryRow(Icons.schedule_rounded, 'Duration', '$mins minute${mins > 1 ? 's' : ''}'),
-          if (r.s('tripType') != 'HOURLY') _SummaryRow(Icons.location_on_outlined, 'Distance', '${kmText(r['km'])} km'),
+          if (r.s('tripType') != 'HOURLY') _SummaryRow(Icons.location_on_outlined, 'Distance', meter != null ? '${kmText(meter['km'])} km (${kmText(meter['bookedKm'])} km booked)' : '${kmText(r['km'])} km'),
           _SummaryRow(Icons.directions_car_outlined, 'Trip fare', sar(r.nOrNull('tripFare'))),
           _SummaryRow(
             Icons.history_rounded,
@@ -201,6 +202,10 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
             _SummaryRow(Icons.add_rounded, 'Extensions · ${r.l('extensions').where((e) => e.s('status') == 'ACCEPTED').map((e) => e.s('label')).join(', ')}', '+ ${sar(extTotal)}'),
           _SummaryRow(Icons.payments_outlined, 'Final fare (cash)', sar(earning), big: true, last: true),
         ])),
+        if (ExtraDrive.of(r) case final drive?) ...[
+          const SizedBox(height: 16),
+          RideMap(points: RideMap.stopsToPoints(rawStops), route: true, extra: drive, height: 256, radius: 16),
+        ],
         if (r.s('receiptUrl') != null) ...[
           const SizedBox(height: 16),
           Row(children: [
@@ -272,12 +277,13 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
             navLabel: rawStops.length > 2 ? 'Directions · ${rawStops.length - 2} stop${rawStops.length > 3 ? 's' : ''}, then drop-off' : 'Directions to drop-off',
             pending: _pending,
             onEnd: () async {
-              if (await confirmSheet(title: 'End this trip?', body: "Make sure you've reached the drop-off. The final fare, including any waiting, extensions, overtime and extra distance, is shown next.", confirmLabel: 'End trip', iconName: 'check')) {
+              if (await confirmSheet(title: 'End this trip?', body: r.b('metered') ? 'The fare is counted for the kilometres driven until now, also when the passenger gets out early. The final fare is shown next.' : "Make sure you've reached the drop-off. The final fare, including any waiting, extensions, overtime and extra distance, is shown next.", confirmLabel: 'End trip', iconName: 'check')) {
                 _act('completeRide', [r.s('id')], sound: 'complete');
               }
             },
             children: [
               TripClock(r: r, role: 'driver', onChange: refreshRide),
+              if (ExtraDrive.of(r) case final drive?) RideMap(points: RideMap.stopsToPoints(rawStops), route: true, live: true, extra: drive, height: 256, radius: 16),
               ?_extensionRequest(r),
             ],
           )
@@ -426,7 +432,7 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
         const Text('PASSENGER WANTS TO EXTEND', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 1, color: C.amber800)),
         const SizedBox(height: 4),
         Text(req.s('label') ?? '', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-        Text('${sar(req.n('amount'))} extra, added to the fare you collect at the end.', style: const TextStyle(fontSize: 14, color: C.amber900)),
+        Text('${sar(req.n('amount'))} extra${r.b('metered') ? ' plus the kilometres' : ''}, added to the fare you collect at the end.', style: const TextStyle(fontSize: 14, color: C.amber900)),
         const SizedBox(height: 12),
         Row(children: [
           Expanded(

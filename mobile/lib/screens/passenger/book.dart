@@ -422,11 +422,12 @@ class _BookingFlowState extends State<BookingFlow> {
     final whenText = fmtLocalLong(_when);
     final carName = _catName(_categoryId);
     final ok = await confirmSheet(
-      title: 'Book this ride for ${sar(_fare)}?',
+      title: 'Book this ride for ${isHourly ? '' : 'about '}${sar(_fare)}?',
       iconName: 'car',
       bodyWidget: Column(children: [
         Text(isHourly ? '$_pickupName · $_hours hours with your chauffeur' : '$_pickupName → $_dropName', maxLines: 1, overflow: TextOverflow.ellipsis),
         Text('Pickup $whenText · ${carName.isNotEmpty ? carName : 'Any car'} · cash'),
+        if (!isHourly) const Text('Estimate. You pay for the kilometres driven, never less than the minimum fare and booking fee.', textAlign: TextAlign.center),
         if (flight.isNotEmpty) Text('Flight $flight · your chauffeur meets you at arrivals'),
         const SizedBox(height: 4),
         const Opacity(opacity: 0.8, child: Text('Our team will assign the best-rated chauffeur and notify you.', style: TextStyle(fontSize: 12))),

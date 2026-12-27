@@ -341,12 +341,13 @@ export function BookingFlow({ cfg, init }: { cfg: BookingConfig; init: BookingIn
     const flight = flightNo.trim().toUpperCase();
     const whenText = new Date(pickupIso).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
     const ok = await confirmSheet({
-      title: `Book this ride for ${sar(fare)}?`,
+      title: `Book this ride for ${isHourly ? "" : "about "}${sar(fare)}?`,
       icon: "car",
       body: (
         <span className="block space-y-0.5">
           <span className="block truncate">{isHourly ? `${pickupName} · ${hours} hours with your chauffeur` : `${pickupName} → ${dropName}`}</span>
           <span className="block">Pickup {whenText} · {cfg.categories.find((c) => c.id === categoryId)?.name ?? "Any car"} · cash</span>
+          {!isHourly && <span className="block">Estimate. You pay for the kilometres driven, never less than the minimum fare and booking fee.</span>}
           {flight && <span className="block">Flight {flight} · your chauffeur meets you at arrivals</span>}
           <span className="block pt-1 text-xs opacity-80">Our team will assign the best-rated chauffeur and notify you.</span>
         </span>

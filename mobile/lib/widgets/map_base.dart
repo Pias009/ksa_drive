@@ -36,7 +36,7 @@ String? _landColor(String id, String type) {
   return null;
 }
 
-/// goti's colours, English names, and no POI / transit / house-number / airport icons.
+/// goti's colours, English names, named places (restaurants, hospitals, shops, buildings), and no house-number or airport icons.
 Future<void> restyleMap(MapLibreMapController c) async {
   try {
     _styleLayers ??= await _loadStyleLayers();
@@ -64,8 +64,46 @@ Future<void> restyleMap(MapLibreMapController c) async {
       change(c.setLayerProperties(id, Only({'text-color': color, 'text-halo-color': '#fbfaf5'})));
     }
   }
+  change(c.addSymbolLayer(
+    'openmaptiles',
+    'goti-places',
+    _placeLabels,
+    sourceLayer: 'poi',
+    minzoom: 14,
+    filter: ['has', 'name'],
+    belowLayerId: 'label_other', // town and district names stay on top
+    enableInteraction: false, // a tap on a place still moves the pin there
+  ));
   await Future.wait(changes);
 }
+
+/// An icon with the name under it for every named place. Names that would overlap are left out until the map is
+/// zoomed in far enough for them.
+const _placeLabels = SymbolLayerProperties(
+  iconImage: [
+    'coalesce',
+    ['image', ['get', 'subclass']],
+    ['image', ['get', 'class']],
+    ['image', 'dot'],
+  ],
+  textField: [
+    'coalesce',
+    ['get', 'name:en'],
+    ['get', 'name:latin'],
+    ['get', 'name'],
+  ],
+  textFont: ['Noto Sans Regular'], // the map server has no other default
+  textSize: 11,
+  textAnchor: 'top',
+  textOffset: [0, 0.8],
+  textMaxWidth: 8,
+  textOptional: true,
+  textColor: '#3f5354',
+  textHaloColor: '#fbfaf5',
+  textHaloWidth: 1.2,
+  // hospitals, restaurants and other well-known places are placed first
+  symbolSortKey: ['get', 'rank'],
+);
 
 /// True for labels that show a name; road-number shields ("65") keep their number.
 bool isNameLabel(Object? textField) => textField != null && jsonEncode(textField).contains('name');
@@ -94,7 +132,7 @@ Future<List<Map<String, dynamic>>> _loadStyleLayers() async {
 /// A point on a ride map.
 class MapPoint {
   final double lat, lng;
-  final String kind; // pickup | stop | drop | car
+  final String kind; // pickup | stop | drop | car | extra (how far the car drove past the drop-off)
   final String? label;
   const MapPoint(this.lat, this.lng, this.kind, [this.label]);
   String get key => '$kind:${lat.toStringAsFixed(5)},${lng.toStringAsFixed(5)}:${label ?? ''}';
@@ -109,7 +147,7 @@ Future<Uint8List> pinImage(MapPoint p, int stopNo) async {
   canvas.scale(_pr);
   late double w, h;
 
-  if (p.kind == 'pickup' || p.kind == 'drop') {
+  if (p.kind == 'pickup' || p.kind == 'drop' || p.kind == 'extra') {
     const head = 30.0, ring = 3.0, stem = 24.0, foot = 4.0;
     TextPainter? tp;
     double chipW = 0, chipH = 0;
@@ -142,7 +180,7 @@ Future<Uint8List> pinImage(MapPoint p, int stopNo) async {
     canvas.drawRRect(shape(ring), Paint()..color = Colors.white);
     canvas.drawRRect(
       shape(0),
-      Paint()..shader = ui.Gradient.linear(headRect.topLeft, headRect.bottomRight, pickup ? const [Color(0xFF19B5AE), C.brand600] : const [Color(0xFF1F4A4B), C.ink]),
+      Paint()..shader = ui.Gradient.linear(headRect.topLeft, headRect.bottomRight, pickup ? const [Color(0xFF19B5AE), C.brand600] : (p.kind == 'extra' ? const [Color(0xFFF43F5E), C.rose600] : const [Color(0xFF1F4A4B), C.ink])),
     );
     if (pickup) {
       canvas.drawCircle(headRect.center, 6, Paint()..color = Colors.white);

@@ -12,10 +12,11 @@ import 'trip_status_popup.dart';
 /// Trip map that fills its space, with the assigned car on it and the trip's status as a popup in the middle. Pushed
 /// up, the status is a badge in the top right corner ("On the way · 12 min") that opens the popup again. Before a chauffeur is assigned it is the plain route map.
 class LiveTripMap extends StatefulWidget {
-  const LiveTripMap({super.key, required this.rideId, required this.status, required this.points, this.onTheWay = false});
+  const LiveTripMap({super.key, required this.rideId, required this.status, required this.points, this.onTheWay = false, this.extra});
   final String rideId;
   final String status;
   final List<MapPoint> points;
+  final ExtraDrive? extra;
 
   /// The chauffeur has set off (from the ride; the live position says it too, a moment later).
   final bool onTheWay;
@@ -121,6 +122,7 @@ class _LiveTripMapState extends State<LiveTripMap> {
       builder: (context, box) => Stack(alignment: Alignment.center, children: [
       RideMap(
         points: widget.points,
+        extra: widget.extra,
         route: true,
         stats: car == null,
         locate: !open,

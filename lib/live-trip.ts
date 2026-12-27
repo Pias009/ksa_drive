@@ -5,6 +5,7 @@ import { extraOfRide, trackExtra, type ExtraState } from "@/lib/extra-distance";
 import { haversineKm, type LatLng } from "@/lib/geo";
 import { staleAfterMs } from "@/lib/gps-status";
 import { knownLeg, liveLeg, type Leg } from "@/lib/live-leg";
+import { meterOfRide, trackMeter } from "@/lib/meter";
 import { notify } from "@/lib/notify";
 import { getSettings } from "@/lib/settings";
 import { stopPoint } from "@/lib/stop-point";
@@ -138,7 +139,7 @@ export type LiveTrip = NonNullable<Awaited<ReturnType<typeof getLiveTrip>>>;
 const REACHED_KM = 0.2;
 
 /**
- * After a chauffeur's position came in: ticks off the stops the car has reached and counts the metres driven past the drop-off.
+ * After a chauffeur's position came in: runs the meter, ticks off the stops the car has reached and counts the metres driven past the drop-off.
  * Returns whether someone may be watching this car now, so the phone should report more often.
  */
 export async function trackTrip(driverId: string, here: LatLng & { accuracy: number | null }): Promise<boolean> {
@@ -154,12 +155,20 @@ export async function trackTrip(driverId: string, here: LatLng & { accuracy: num
     select: {
       id: true, status: true, tripType: true, passengerId: true, passengerDoneAt: true, km: true, roadKm: true, finalFare: true, offeredFare: true,
       pickupLat: true, pickupLng: true, dropLat: true, dropLng: true,
+      fareBreakdown: true, meterM: true, meterLat: true, meterLng: true, meterAt: true,
       dropReachedAt: true, extraM: true, extraLat: true, extraLng: true, extraAt: true,
-      stops: { orderBy: { order: "asc" }, select: { id: true, type: true, reachedAt: true, place: { select: { lat: true, lng: true } } } },
+      stops: { orderBy: { order: "asc" }, select: { id: true, type: true, reachedAt: true, breakMinutes: true, place: { select: { lat: true, lng: true } } } },
     },
   });
   for (const r of rides) {
     if (r.status !== "STARTED") continue;
+    // the meter runs until the passenger's "Trip finished"
+    const meter = r.passengerDoneAt ? null : trackMeter(r, { ...here, at: new Date() });
+    if (meter) {
+      // meterAt: two reports at once must not both add the same metres
+      await db.ride.updateMany({ where: { id: r.id, status: "STARTED", meterAt: r.meterAt }, data: meter });
+      Object.assign(r, meter);
+    }
     const open = r.stops.filter((s) => s.type === "STOP" && !s.reachedAt);
     const reached = open.filter((s) => haversineKm(here, s.place) <= REACHED_KM).map((s) => s.id);
     if (reached.length) await db.rideStop.updateMany({ where: { id: { in: reached } }, data: { reachedAt: new Date() } });
@@ -169,7 +178,7 @@ export async function trackTrip(driverId: string, here: LatLng & { accuracy: num
   return rides.length > 0;
 }
 
-type TrackedRide = Parameters<typeof extraOfRide>[0] & ExtraState & Parameters<typeof stopPoint>[0] & { id: string; passengerId: string; passengerDoneAt: Date | null; stops: { place: LatLng }[] };
+type TrackedRide = Parameters<typeof extraOfRide>[0] & Parameters<typeof meterOfRide>[0] & ExtraState & Parameters<typeof stopPoint>[0] & { id: string; passengerId: string; passengerDoneAt: Date | null; stops: { place: LatLng }[] };
 
 /** Metres driven past the drop-off, until the passenger's "Trip finished". The passenger is told once, when it starts. */
 async function countExtra(r: TrackedRide, here: LatLng & { accuracy: number | null }) {
@@ -178,19 +187,25 @@ async function countExtra(r: TrackedRide, here: LatLng & { accuracy: number | nu
   const { extraFreeM } = await getSettings();
   const next = trackExtra(r, { ...here, at: new Date() }, stopPoint(r, last, last + 1, r.stops[last].place), extraFreeM);
   if (!next) return;
-  const { count } = await db.ride.updateMany({ where: { id: r.id, status: "STARTED" }, data: next });
+  const { count } = await db.ride.updateMany({
+    where: { id: r.id, status: "STARTED" },
+    // each counted position is kept as proof; coming back to the drop-off clears the path with the count
+    data: { ...next, extraPath: next.extraM ? { push: [here.lat, here.lng] } : [] },
+  });
   if (!count || r.extraM || !next.extraM) return;
   const type = "EXTRA_DISTANCE";
   if (await db.notification.findFirst({ where: { rideId: r.id, type }, select: { id: true } })) return;
   const added = await db.rideExtension.findMany({ where: { rideId: r.id, status: "ACCEPTED" }, select: { kind: true, status: true, amount: true } });
-  const extra = extraOfRide({ ...r, extraM: next.extraM }, added);
+  const moved = { ...r, extraM: next.extraM };
+  const metered = meterOfRide(moved);
+  const extra = metered ? metered.extra : extraOfRide(moved, added);
   if (!extra) return;
   await notify({
     userId: r.passengerId,
     rideId: r.id,
     type,
     title: "You're going past your drop-off",
-    body: `Extra distance is added to your fare at ${sar(extra.perKm)} per km, the price of your trip. Finished? Tap "Trip finished" on the ride page.`,
+    body: `${metered ? "Every kilometre driven is added to your fare." : `Extra distance is added to your fare at ${sar(extra.perKm)} per km, the price of your trip.`} It stops when your chauffeur ends the trip.`,
     url: `/ride/${r.id}`,
   });
 }

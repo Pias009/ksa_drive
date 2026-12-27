@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import '../core/api.dart';
 import '../core/format.dart';
 import '../core/nav.dart';
-import '../ui/feedback.dart';
 import '../ui/motion.dart';
 import '../ui/theme.dart';
 import '../ui/widgets.dart';
@@ -213,32 +212,11 @@ class TripClock extends StatefulWidget {
 
 class _TripClockState extends State<TripClock> {
   late final Timer _t = Timer.periodic(const Duration(seconds: 15), (_) => setState(() {}));
-  bool _busy = false;
 
   @override
   void dispose() {
     _t.cancel();
     super.dispose();
-  }
-
-  Future<void> _finish() async {
-    final ok = await confirmSheet(
-      title: 'Is your trip finished?',
-      body: 'Your chauffeur will end the trip and you pay in cash. Nothing more is added from now.',
-      confirmLabel: 'Yes, trip finished',
-      iconName: 'check',
-    );
-    if (!ok) return;
-    setState(() => _busy = true);
-    try {
-      final res = await Api.I.act('passengerFinished', args: [widget.r.s('id')]);
-      toast(res.s('ok') ?? 'Thanks!', tone: ToastTone.success);
-    } catch (e) {
-      toastError(errorText(e));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-      widget.onChange();
-    }
   }
 
   @override
@@ -294,7 +272,7 @@ class _TripClockState extends State<TripClock> {
           Text('$leftMin min left', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: leftMin <= 10 ? C.amber700 : Colors.black.withValues(alpha: 0.7))),
         ]),
       );
-      return extra == null ? clock : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [clock, const SizedBox(height: 12), _extraBox(extra, driver, button: true)]);
+      return extra == null ? clock : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [clock, const SizedBox(height: 12), _extraBox(extra, driver)]);
     }
 
     final charged = ot.n('chargedMin');
@@ -305,7 +283,7 @@ class _TripClockState extends State<TripClock> {
         Row(children: [
           const Icon(Icons.schedule_rounded, size: 18, color: C.amber950),
           const SizedBox(width: 8),
-          Expanded(child: Text(driver ? 'Booked time is up' : 'Your booked time is up. Is your trip finished?', style: const TextStyle(fontWeight: FontWeight.w600, color: C.amber950))),
+          Expanded(child: Text(driver ? 'Booked time is up' : 'Your booked time is up', style: const TextStyle(fontWeight: FontWeight.w600, color: C.amber950))),
         ]),
         const SizedBox(height: 4),
         Text(
@@ -313,18 +291,16 @@ class _TripClockState extends State<TripClock> {
           style: const TextStyle(fontSize: 14, color: C.amber900),
         ),
         if (!driver) ...[
-          const SizedBox(height: 12),
-          Btn('Yes, trip finished', variant: BtnVariant.emerald, icon: Icons.check_rounded, loading: _busy, expand: true, onPressed: _finish),
           const SizedBox(height: 8),
-          Text('Still going? Do nothing: the extra time is added to your fare.', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: C.amber900.withValues(alpha: 0.8))),
+          Text('The trip finishes by itself when your chauffeur ends it. Until then, extra time is added to your fare.', style: TextStyle(fontSize: 12, color: C.amber900.withValues(alpha: 0.8))),
         ],
       ]),
     );
-    return extra == null ? up : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [up, const SizedBox(height: 12), _extraBox(extra, driver, button: false)]);
+    return extra == null ? up : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [up, const SizedBox(height: 12), _extraBox(extra, driver)]);
   }
 
   /// Driving on after the drop-off: what it costs so far.
-  Widget _extraBox(Json extra, bool driver, {required bool button}) => Container(
+  Widget _extraBox(Json extra, bool driver) => Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(color: C.amber50, borderRadius: BorderRadius.circular(16), border: Border.all(color: C.amber300, width: 2)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -338,10 +314,6 @@ class _TripClockState extends State<TripClock> {
             '${metresText(extra['meters'])} extra so far · +${sar(extra.n('charge'))} (${sar(extra.n('perKm'))}/km, the price of this trip).${driver ? " End the trip if it's finished." : ''}',
             style: const TextStyle(fontSize: 14, color: C.amber900),
           ),
-          if (!driver && button) ...[
-            const SizedBox(height: 12),
-            Btn('Yes, trip finished', variant: BtnVariant.emerald, icon: Icons.check_rounded, loading: _busy, expand: true, onPressed: _finish),
-          ],
         ]),
       );
 }

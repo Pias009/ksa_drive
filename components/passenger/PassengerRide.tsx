@@ -68,7 +68,7 @@ export function PassengerRide({ id }: { id: string }) {
             <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{headline(r.status)}</h1>
             <p className="text-sm text-muted">
               {tripLabel(r.tripType, r.minutes) ? `${tripLabel(r.tripType, r.minutes)} · ` : ""}
-              {r.tripType === "HOURLY" ? tripSize(r) : `${r.km} km · ~${r.minutes} min`} · {r.city}
+              {r.tripType === "HOURLY" ? tripSize(r) : `${r.meter ? `${r.meter.km} km driven` : `${r.km} km`} · ~${r.minutes} min`} · {r.city}
             </p>
           </div>
           <StatusPill status={r.status} label={r.statusLabel} tone={RIDE_STATUS_TONE[r.status]} />
@@ -126,7 +126,7 @@ export function PassengerRide({ id }: { id: string }) {
             <DriverSummary d={r.driver} />
             {r.driver.phone && <div className="mt-4"><ContactButtons phone={r.driver.phone} name={r.driver.name} /></div>}
             <p className="mt-3 text-center text-sm">
-              Fare: <b>{sar(r.fare.final)}</b> · cash
+              {r.meter ? <>Fare so far: <b>{sar(r.meter.fare)}</b> · {r.meter.km} km · cash</> : <>{r.metered ? "Estimated fare" : "Fare"}: <b>{sar(r.fare.final)}</b> · cash</>}
             </p>
           </Card>
         )}
@@ -150,7 +150,7 @@ export function PassengerRide({ id }: { id: string }) {
           </Card>
         )}
 
-        {r.status === "STARTED" && <TripClock r={r} role="passenger" onChange={refresh} />}
+        {r.status === "STARTED" && <TripClock r={r} role="passenger" />}
         {r.status === "STARTED" && <ExtendTrip r={r} onChange={refresh} />}
 
         {(r.status === "ACCEPTED" || (["OPEN", "ASSIGNED"].includes(r.status) && showPickup)) && (
@@ -170,7 +170,7 @@ export function PassengerRide({ id }: { id: string }) {
             <p className="text-lg font-semibold">You&apos;ve arrived</p>
             {!r.myRating && <p className="mt-1 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Please rate this ride. It&apos;s required before your next booking.</p>}
             <p className="mb-4 text-sm text-muted">
-              Paid {sar(r.fare.final)} in cash to {r.driver.name}.{r.waiting?.charge ? ` Includes ${sar(r.waiting.charge)} waiting (${r.waiting.chargedMin} min).` : ""}
+              Paid {sar(r.fare.final)} in cash to {r.driver.name}.{r.meter ? ` ${r.meter.km} km driven.` : ""}{r.waiting?.charge ? ` Includes ${sar(r.waiting.charge)} waiting (${r.waiting.chargedMin} min).` : ""}
               {r.extensionsTotal ? ` Includes ${sar(r.extensionsTotal)} for extending the trip (${r.extensions.filter((e) => e.status === "ACCEPTED").map((e) => e.label).join(", ")}).` : ""}
               {r.overtime?.charge ? ` Includes ${sar(r.overtime.charge)} overtime (${r.overtime.chargedMin} min after the booked time and ${r.overtime.graceMin} free minutes).` : ""}
               {r.extra ? ` Includes ${sar(r.extra.charge)} for ${metresText(r.extra.meters)} driven past the drop-off (${sar(r.extra.perKm)} per km).` : ""}
@@ -246,7 +246,7 @@ export function PassengerRide({ id }: { id: string }) {
           <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">Trip</p>
           <RouteList stops={r.stops} />
           <div className="mt-4 grid grid-cols-3 gap-2 border-t border-line pt-3 text-center text-xs">
-            <div><p className="font-semibold text-ink">{sar(r.fare.final ?? r.fare.offered)}</p><p className="text-muted">{r.tripType === "HOURLY" ? "fixed price" : r.fare.final ? "final" : "your offer"}</p></div>
+            <div><p className="font-semibold text-ink">{sar(r.fare.final ?? r.fare.offered)}</p><p className="text-muted">{r.tripType === "HOURLY" ? "fixed price" : r.status === "COMPLETED" ? "final" : r.metered ? "estimate" : r.fare.final ? "final" : "your offer"}</p></div>
             <div><p className="font-semibold text-ink">{r.category ?? "Any car"}</p><p className="text-muted">car type</p></div>
             <div><p className="font-semibold text-ink">Cash</p><p className="text-muted">payment</p></div>
           </div>

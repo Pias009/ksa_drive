@@ -15,6 +15,7 @@ import '../ui/theme.dart';
 import 'car_on_map.dart';
 import 'map_base.dart';
 import 'map_motion.dart';
+import 'ride_parts.dart' show metresText;
 
 class RouteInfo {
   final num km;
@@ -37,6 +38,27 @@ class LiveCar {
   bool same(LiveCar? o) => o != null && o.lat == lat && o.lng == lng && o.heading == heading && o.stale == stale && o.at == at && o.speedKmh == speedKmh;
 }
 
+/// The drive past the drop-off, shown as proof: the positions from the drop-off on, and how far that was.
+class ExtraDrive {
+  final List<List<double>> line; // [lng, lat]
+  final String label;
+  const ExtraDrive(this.line, this.label);
+
+  /// From a ride: null when the car did not drive past the drop-off (or the ride has no path for it).
+  static ExtraDrive? of(Json r) {
+    final extra = r.mOrNull('extra');
+    final path = r['extraPath'];
+    final stops = r.l('stops');
+    if (extra == null || path is! List || path.isEmpty || stops.isEmpty) return null;
+    return ExtraDrive([
+      [stops.last.n('lng').toDouble(), stops.last.n('lat').toDouble()],
+      for (final p in path.whereType<List>()) [(p[1] as num).toDouble(), (p[0] as num).toDouble()],
+    ], '+${metresText(extra['meters'])} extra');
+  }
+
+  bool same(ExtraDrive? o) => o != null && o.label == label && o.line.length == line.length && listEquals(o.line.last, line.last);
+}
+
 /// What the camera does by itself: shows the trip (and the road still ahead of the car), stays on the car, or nothing
 /// because the map was moved by hand.
 enum _Camera { trip, car, free }
@@ -45,9 +67,12 @@ enum _Camera { trip, car, free }
 /// "37 km · 37 min" chip and the car with a locate button. The car is the assigned one ([car]) or,
 /// on the chauffeur's own screens ([live]), this phone's position. No blue GPS dot: passengers only see the car.
 class RideMap extends StatefulWidget {
-  const RideMap({super.key, required this.points, this.route = false, this.live = false, this.stats = false, this.onRouteInfo, this.onLocate, this.car, this.carLine, this.carAlongKm = 0, this.carNote, this.height = 256, this.radius = 24, this.cover, this.topInset = 0, this.expandable = true, this.corner, this.locate = true});
+  const RideMap({super.key, required this.points, this.route = false, this.live = false, this.stats = false, this.onRouteInfo, this.onLocate, this.car, this.carLine, this.carAlongKm = 0, this.carNote, this.height = 256, this.radius = 24, this.cover, this.topInset = 0, this.expandable = true, this.corner, this.locate = true, this.extra});
   final List<MapPoint> points;
   final bool route;
+
+  /// Driven past the drop-off: a red line from the drop-off pin to a marker where the car got to.
+  final ExtraDrive? extra;
 
   /// Chauffeur screens only: this phone's position is drawn as the car.
   final bool live;
@@ -176,6 +201,10 @@ class _RideMapState extends State<RideMap> {
       _fit(animate: true);
     }
     if (_ready && ('$_key${widget.route}' != _routeKey)) _loadRoute();
+    if (_ready && (widget.extra == null ? old.extra != null : !widget.extra!.same(old.extra))) {
+      _drawExtra();
+      if (_camera == _Camera.trip) _fit(animate: true, follow: true);
+    }
     if (_ready && (widget.car == null ? old.car != null : !widget.car!.same(old.car))) _drawCar();
     if (_ready && widget.carNote != old.carNote) _drawNote();
     if (_ready && (!identical(widget.carLine, old.carLine) || widget.carAlongKm != old.carAlongKm)) _drawCarLine();
@@ -203,6 +232,8 @@ class _RideMapState extends State<RideMap> {
       await c.addGeoJsonSource('route-walk', emptyCollection);
       await c.addLineLayer('route-walk', 'route-walk', const LineLayerProperties(lineColor: '#52525b', lineWidth: 3, lineDasharray: [0.1, 2], lineCap: 'round'));
       await motion.addLayers();
+      await c.addGeoJsonSource('extra', emptyCollection);
+      await c.addLineLayer('extra', 'extra-line', const LineLayerProperties(lineColor: '#e11d48', lineWidth: 5, lineCap: 'round', lineJoin: 'round'), enableInteraction: false);
       await c.addGeoJsonSource('pins', emptyCollection);
       await c.addSymbolLayer(
         'pins',
@@ -214,6 +245,13 @@ class _RideMapState extends State<RideMap> {
           iconIgnorePlacement: true,
           symbolSortKey: ['get', 'order'],
         ),
+        enableInteraction: false,
+      );
+      await c.addSymbolLayer(
+        'extra',
+        'extra-end',
+        const SymbolLayerProperties(iconImage: ['get', 'icon'], iconAnchor: 'bottom', iconAllowOverlap: true, iconIgnorePlacement: true),
+        filter: const ['==', ['geometry-type'], 'Point'],
         enableInteraction: false,
       );
       await addPinImage(c, 'car-live', await carImage(stale: false));
@@ -244,6 +282,7 @@ class _RideMapState extends State<RideMap> {
     _carOnMap = CarOnMap(c, onAhead: motion.ahead);
     setState(() => _ready = true);
     await _drawPins();
+    await _drawExtra();
     await _fit();
     _loadRoute();
     _drawCarLine();
@@ -296,6 +335,28 @@ class _RideMapState extends State<RideMap> {
       }
     }
     if (_note == text) _carOnMap?.note = name;
+  }
+
+  Future<void> _drawExtra() async {
+    final c = _c, extra = widget.extra;
+    if (c == null) return;
+    try {
+      if (extra == null) return await c.setGeoJsonSource('extra', emptyCollection);
+      final end = extra.line.last;
+      final name = 'extra-${extra.label}';
+      if (!_images.contains(name)) {
+        await addPinImage(c, name, await pinImage(MapPoint(end[1], end[0], 'extra', extra.label), 0));
+        _images.add(name);
+      }
+      if (!mounted || !identical(extra, widget.extra)) return;
+      await c.setGeoJsonSource('extra', {
+        'type': 'FeatureCollection',
+        'features': [
+          {'type': 'Feature', 'properties': {}, 'geometry': {'type': 'LineString', 'coordinates': extra.line}},
+          {'type': 'Feature', 'properties': {'icon': name}, 'geometry': {'type': 'Point', 'coordinates': end}},
+        ],
+      });
+    } catch (_) {}
   }
 
   Future<void> _drawPins() async {
@@ -355,6 +416,7 @@ class _RideMapState extends State<RideMap> {
     final show = [
       if (car != null) MapPoint(car.lat, car.lng, 'car'),
       if (car != null && ahead.length > 1) for (final p in ahead) MapPoint(p[1], p[0], 'road') else ...[...widget.points, for (final p in _roadLine) MapPoint(p[1], p[0], 'road')],
+      for (final p in widget.extra?.line ?? const <List<double>>[]) MapPoint(p[1], p[0], 'road'),
     ];
     final lats = show.map((p) => p.lat), lngs = show.map((p) => p.lng);
     final box = [lats.reduce(math.min), lats.reduce(math.max), lngs.reduce(math.min), lngs.reduce(math.max)];

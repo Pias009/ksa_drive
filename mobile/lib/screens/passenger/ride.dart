@@ -157,7 +157,7 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
         Text(_headline(status), style: const TextStyle(fontSize: 24, height: 1.2, fontWeight: FontWeight.w600, letterSpacing: -0.4)),
         const SizedBox(height: 4),
         Text(
-          '${label != null ? '$label · ' : ''}${r.s('tripType') == 'HOURLY' ? tripSize(r) : '${kmText(r['km'])} km · ~${r.n('minutes').round()} min'} · ${r.s('city') ?? ''}',
+          '${label != null ? '$label · ' : ''}${r.s('tripType') == 'HOURLY' ? tripSize(r) : '${r.mOrNull('meter') != null ? '${kmText(r.m('meter')['km'])} km driven' : '${kmText(r['km'])} km'} · ~${r.n('minutes').round()} min'} · ${r.s('city') ?? ''}',
           style: const TextStyle(fontSize: 14, color: C.muted),
         ),
         if (loadError != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(loadError!, style: const TextStyle(fontSize: 12, color: C.muted))),
@@ -216,6 +216,10 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
             ]),
           ),
         ],
+        if (ExtraDrive.of(r) case final extra?) ...[
+          const SizedBox(height: 16),
+          RideMap(points: RideMap.stopsToPoints(r.l('stops')), route: true, extra: extra, height: 256, radius: 16),
+        ],
         const SizedBox(height: 20),
         AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const Eyebrow('Trip'), ..._tripFacts(r)])),
         const SizedBox(height: 16),
@@ -231,7 +235,7 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
   /// While the trip is on: the map with the status in its corner, and the chauffeur with every button at the bottom.
   Widget _active(Json r, String status) => LayoutBuilder(
         builder: (context, box) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Expanded(child: LiveTripMap(rideId: widget.id, status: status, onTheWay: r.b('onTheWay'), points: RideMap.stopsToPoints(r.l('stops')))),
+          Expanded(child: LiveTripMap(rideId: widget.id, status: status, onTheWay: r.b('onTheWay'), points: RideMap.stopsToPoints(r.l('stops')), extra: ExtraDrive.of(r))),
           ConstrainedBox(
             constraints: BoxConstraints(maxHeight: box.maxHeight * 0.65),
             child: DecoratedBox(
@@ -247,7 +251,8 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
     final phone = driver?.s('phone') ?? '';
     final extra = r.n('extensionsTotal');
     final fare = r.m('fare');
-    final price = sar(fare.nOrNull('final') ?? fare.nOrNull('offered'));
+    final meter = r.mOrNull('meter');
+    final price = sar(meter?.n('fare') ?? fare.nOrNull('final') ?? fare.nOrNull('offered'));
     final asked = r.l('extensions').any((e) => e.s('status') == 'PENDING');
     final problem = _actionErr.isNotEmpty ? _actionErr : loadError;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: Entrance.items([
@@ -269,7 +274,7 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
           Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text('Pickup ${fmtDateTime(r.s('scheduledAt'))}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: C.ink)))),
           const SizedBox(width: 12),
         ] else
-          const Expanded(child: Text('Cash fare', style: TextStyle(fontSize: 15, color: C.muted))),
+          Expanded(child: Text(meter != null ? 'Fare so far · ${kmText(meter['km'])} km' : (r.b('metered') ? 'Estimated cash fare' : 'Cash fare'), style: const TextStyle(fontSize: 15, color: C.muted))),
         Text(extra > 0 ? '$price + ${sar(extra)}' : price, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: C.ink)),
       ]),
       const SizedBox(height: 12),
@@ -341,10 +346,12 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
       const Divider(height: 1, color: C.line),
       const SizedBox(height: 12),
       Row(children: [
-        _stat(sar(fare.nOrNull('final') ?? fare.nOrNull('offered')), r.s('tripType') == 'HOURLY' ? 'fixed price' : (fare.nOrNull('final') == null ? 'your offer' : (r.s('status') == 'COMPLETED' ? 'final' : 'fare'))),
+        _stat(sar(fare.nOrNull('final') ?? fare.nOrNull('offered')), r.s('tripType') == 'HOURLY' ? 'fixed price' : (r.s('status') == 'COMPLETED' ? 'final' : (r.b('metered') ? 'estimate' : (fare.nOrNull('final') == null ? 'your offer' : 'fare')))),
         _stat(r.s('category') ?? 'Any car', 'car type'),
         _stat('Cash', 'payment'),
       ]),
+      if (r.b('metered') && r.s('status') != 'COMPLETED')
+        const Padding(padding: EdgeInsets.only(top: 8), child: Text('You pay for the kilometres driven, never less than the minimum fare and booking fee.', style: TextStyle(fontSize: 13, color: C.muted))),
       if (r.ls('services').isNotEmpty || r.b('womenOnly'))
         Padding(padding: const EdgeInsets.only(top: 8), child: Text([if (r.b('womenOnly')) 'Women-only', ...r.ls('services')].join(' · '), style: const TextStyle(fontSize: 13, color: C.muted))),
       if (r.mOrNull('arrival') != null) Padding(padding: const EdgeInsets.only(top: 8), child: ArrivalCard(arrival: r.mOrNull('arrival'))),
@@ -365,7 +372,9 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
     final extra = r.mOrNull('extra');
     final extTotal = r.n('extensionsTotal');
     final acc = r.l('extensions').where((e) => e.s('status') == 'ACCEPTED').map((e) => e.s('label')).join(', ');
+    final meter = r.mOrNull('meter');
     return 'Paid ${sar(fare.nOrNull('final'))} in cash to ${driver.s('name')}.'
+        '${meter != null ? ' ${kmText(meter['km'])} km driven.' : ''}'
         '${w != null && w.n('charge') > 0 ? ' Includes ${sar(w.n('charge'))} waiting (${w.n('chargedMin').round()} min).' : ''}'
         '${extTotal > 0 ? ' Includes ${sar(extTotal)} for extending the trip ($acc).' : ''}'
         '${ot != null && ot.n('charge') > 0 ? ' Includes ${sar(ot.n('charge'))} overtime (${ot.n('chargedMin').round()} min after the booked time and ${ot.n('graceMin').round()} free minutes).' : ''}'
@@ -638,7 +647,7 @@ class _ExtendTripState extends State<ExtendTrip> {
                     ? const Text('Choose a place', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.brand900))
                     : _quoting
                         ? const Spinner(size: 16)
-                        : Text(_priceErr != null ? '-' : sar(_price ?? 0), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.brand900)),
+                        : Text(_priceErr != null ? '-' : '${sar(_price ?? 0)}${_input?['kind'] == 'STOP' && widget.r.b('metered') ? ' + km driven' : ''}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.brand900)),
               ]),
             ),
             if (_priceErr != null && _input != null && !_quoting) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_priceErr!, style: const TextStyle(fontSize: 14, color: C.rose700))),

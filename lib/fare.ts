@@ -43,6 +43,8 @@ export type FareQuote = {
   trafficLabel: string | null;
   /** Flat fee per booking (before VAT), already inside beforeVat. Set by the admin per booking type. */
   bookingFee?: number;
+  /** The rates the kilometres driven are charged with when the trip ends (lib/meter.ts). Not for hourly bookings. */
+  meter?: { minFare: number; perKm: number; tiers: IntercityTier[] | null; perStop: number; waitPerMin: number };
   beforeVat: number;
   vat: number;
   recommended: number;
@@ -121,6 +123,7 @@ export function computeInCity(
     categoryMult: 1,
     trafficMult: input.trafficMult,
     trafficLabel: input.trafficLabel ?? null,
+    meter: { minFare: cat.minFare, perKm: cat.perKm, tiers: null, perStop: general.perStop, waitPerMin: cat.waitPerMin },
     ...finish(general, cat.minFare, beforeVat, input.bookingFee),
   };
 }
@@ -161,6 +164,7 @@ export function computeIntercity(
     categoryMult: input.categoryMult,
     trafficMult: 1,
     trafficLabel: null,
+    meter: { minFare: ic.minFare, perKm: 0, tiers: ic.tiers, perStop: general.perStop, waitPerMin: ic.waitPerMin },
     ...finish(general, ic.minFare, beforeVat, input.bookingFee),
   };
 }

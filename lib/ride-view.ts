@@ -3,6 +3,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { sweepStale } from "@/lib/dispatch";
 import { extraOfRide, type ExtraDistance } from "@/lib/extra-distance";
+import { meterOfRide, meterQuote, type Metered } from "@/lib/meter";
 import { getSettings } from "@/lib/settings";
 import { arrivalMode, RIDE_STATUS_LABEL } from "@/lib/constants";
 import { parseJSON } from "@/lib/utils";
@@ -30,6 +31,9 @@ export async function getRideView(rideId: string, user: CurrentUser) {
   const liveOt = ride.status === "STARTED" ? await overtimeOf(ride, new Date()) : null;
   const savedOt = parseJSON<{ overtime?: { overMin: number; graceMin: number; chargedMin: number; perMin: number; charge: number; bookedEndAt: string } | null }>(ride.fareBreakdown, {}).overtime ?? null;
 
+  // the meter: live while the trip is on, as charged once it ended
+  const meter = ride.status === "STARTED" ? meterOfRide(ride) : (parseJSON<{ driven?: Metered | null }>(ride.fareBreakdown, {}).driven ?? null);
+
   const base = {
     id: ride.id,
     status: ride.status,
@@ -55,6 +59,10 @@ export async function getRideView(rideId: string, user: CurrentUser) {
       offered: ride.offeredFare,
       final: ride.finalFare,
     },
+    /** Paid by the kilometres driven: until the trip ends `fare` is an estimate. */
+    metered: meterQuote(ride) != null && (ride.meterAt != null || !["STARTED", "COMPLETED"].includes(ride.status)),
+    /** Kilometres driven and their price, so far or as charged (null before the start, and for trips without a meter). */
+    meter: meter && { km: meter.km, bookedKm: meter.bookedKm, fare: meter.fare, gps: meter.gps },
     stops: ride.stops.map((st, i) => ({
       order: st.order,
       type: st.type,
@@ -102,7 +110,9 @@ export async function getRideView(rideId: string, user: CurrentUser) {
         ? { ...savedOt, bookedEndAt: new Date(savedOt.bookedEndAt) }
         : null,
     /** Metres driven past the drop-off and their charge: so far while on the trip, then as charged. Null when none. */
-    extra: ride.status === "STARTED" ? extraOfRide(ride, ride.extensions) : (parseJSON<{ extra?: ExtraDistance | null }>(ride.fareBreakdown, {}).extra ?? null),
+    extra: ride.status === "STARTED" ? (meter ? meter.extra : extraOfRide(ride, ride.extensions)) : (parseJSON<{ extra?: ExtraDistance | null }>(ride.fareBreakdown, {}).extra ?? null),
+    /** Where the car drove past the drop-off, [lat, lng] in order; empty when nothing was. */
+    extraPath: Array.from({ length: Math.floor((ride.extraPath?.length ?? 0) / 2) }, (_, i) => [ride.extraPath[i * 2], ride.extraPath[i * 2 + 1]]),
     passengerDoneAt: ride.passengerDoneAt,
     extensionsTotal: Math.round(ride.extensions.filter((e) => e.status === "ACCEPTED").reduce((a, e) => a + e.amount, 0) * 100) / 100,
     myRating: ride.ratings.find((r) => r.fromUserId === user.id) ?? null,

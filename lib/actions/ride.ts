@@ -9,6 +9,7 @@ import { adminDispatchOn, categoryAvailability, clashingRide, notifyAdmins, offe
 import { haversineKm } from "@/lib/geo";
 import { extraOfRide, metresText, NO_EXTRA } from "@/lib/extra-distance";
 import { splitFare } from "@/lib/fare";
+import { meterOfRide, meterSawEnd, meterStart } from "@/lib/meter";
 import { notify, notifyMany } from "@/lib/notify";
 import { quoteTrip } from "@/lib/quote";
 import { allInRiyadh } from "@/lib/riyadh";
@@ -350,12 +351,23 @@ export async function driverPickup(rideId: string, at?: { lat: number; lng: numb
   });
 }
 
+/** Where the meter starts: the car, or the pickup when the phone hasn't reported lately. */
+async function meterStartPoint(rideId: string, driverId: string, now: Date) {
+  const car = await db.driverProfile.findUnique({ where: { userId: driverId }, select: { lat: true, lng: true, locAt: true } });
+  if (car?.lat != null && car.lng != null && car.locAt && now.getTime() - car.locAt.getTime() < 2 * 60_000) return { lat: car.lat, lng: car.lng };
+  const ride = await db.ride.findUnique({ where: { id: rideId }, select: { pickupLat: true, pickupLng: true, stops: { orderBy: { order: "asc" }, take: 1, select: { place: { select: { lat: true, lng: true } } } } } });
+  if (ride?.pickupLat != null && ride.pickupLng != null) return { lat: ride.pickupLat, lng: ride.pickupLng };
+  return ride?.stops[0]?.place ?? null;
+}
+
 /** Passenger is in the car: the chauffeur starts the trip (no pickup code). */
 export async function startRide(rideId: string): Promise<ActionState> {
   return safe(async () => {
     const user = await authUser(["DRIVER"]);
     // only from "Arrived", and only once (a double tap or two devices can't start it twice)
-    const res = await db.ride.updateMany({ where: { id: rideId, driverId: user.id, status: "DRIVER_ARRIVED" }, data: { status: "STARTED", startedAt: new Date() } });
+    const now = new Date();
+    const at = await meterStartPoint(rideId, user.id, now);
+    const res = await db.ride.updateMany({ where: { id: rideId, driverId: user.id, status: "DRIVER_ARRIVED" }, data: { status: "STARTED", startedAt: now, ...(at ? meterStart(at, now) : {}) } });
     if (res.count === 0) {
       const ride = await db.ride.findUnique({ where: { id: rideId }, select: { driverId: true, status: true } });
       if (!ride || ride.driverId !== user.id) throw new Error("Ride not found.");
@@ -381,7 +393,7 @@ export async function startRide(rideId: string): Promise<ActionState> {
 export async function completeRide(rideId: string): Promise<ActionState> {
   return safe(async () => {
     const user = await authUser(["DRIVER"]);
-    const ride = await db.ride.findUnique({ where: { id: rideId } });
+    const ride = await db.ride.findUnique({ where: { id: rideId }, include: { stops: { orderBy: { order: "asc" } } } });
     if (!ride || ride.driverId !== user.id) throw new Error("Ride not found.");
     if (ride.status !== "STARTED") throw new Error("Ride hasn't started.");
     // waiting charge: from the later of pickup time and arrival, after the free minutes, until the trip started
@@ -392,7 +404,6 @@ export async function completeRide(rideId: string): Promise<ActionState> {
     const waitedMin = ride.startedAt && waitFrom ? Math.max(0, Math.floor((ride.startedAt.getTime() - waitFrom) / 60_000)) : 0;
     const chargedMin = Math.max(0, waitedMin - s.waitFreeMin);
     const waitCharge = Math.round(chargedMin * perMin * 100) / 100;
-    const tripFare = ride.finalFare ?? ride.offeredFare;
     // extensions the chauffeur accepted during the trip; an unanswered request is dropped
     await db.rideExtension.updateMany({ where: { rideId, status: "PENDING" }, data: { status: "CANCELLED", respondedAt: new Date() } });
     const accepted = await db.rideExtension.findMany({ where: { rideId, status: "ACCEPTED" }, include: { place: { select: { nameEn: true } } }, orderBy: { createdAt: "asc" } });
@@ -402,17 +413,20 @@ export async function completeRide(rideId: string): Promise<ActionState> {
     const completedAt = new Date();
     const ot = await overtimeOf(ride, completedAt);
     const otCharge = ot?.charge ?? 0;
-    // driven on after the drop-off: metres × (trip fee ÷ trip metres)
-    const extra = extraOfRide(ride, accepted);
+    // the kilometres driven at the booking's rates; hourly and older bookings: the agreed price, plus the metres past the drop-off
+    const car = await db.driverProfile.findUnique({ where: { userId: user.id }, select: { lat: true, lng: true, locAt: true } });
+    const metered = meterOfRide(ride, meterSawEnd(ride, car, ride.passengerDoneAt ?? completedAt));
+    const tripFare = metered ? metered.tripFare : ride.finalFare ?? ride.offeredFare;
+    const extra = metered ? metered.extra : extraOfRide(ride, accepted);
     const total = Math.round((tripFare + waitCharge + extTotal + otCharge + (extra?.charge ?? 0)) * 100) / 100;
     const cfg = await getFareConfig(ride.cityId);
     const split = splitFare(total, cfg.vatOn, cfg.commissionPct);
     const overtime = ot ? { overMin: ot.overMin, graceMin: ot.graceMin, chargedMin: ot.chargedMin, perMin: ot.perMin, charge: otCharge, bookedEndAt: ot.bookedEndAt, stoppedByPassenger: Boolean(ot.stoppedAt) } : null;
-    const breakdown = { ...JSON.parse(ride.fareBreakdown || "{}"), waiting: { waitedMin, freeMin: s.waitFreeMin, chargedMin, perMin, charge: waitCharge }, tripFare, extensions, extTotal, overtime, extra };
+    const breakdown = { ...JSON.parse(ride.fareBreakdown || "{}"), waiting: { waitedMin, freeMin: s.waitFreeMin, chargedMin, perMin, charge: waitCharge }, tripFare, extensions, extTotal, overtime, extra, driven: metered };
     const extras = extrasText(waitCharge, extTotal, otCharge, extra);
     const earning = total - split.vat - split.commission;
     await db.$transaction([
-      db.ride.update({ where: { id: rideId }, data: { status: "COMPLETED", completedAt, finalFare: total, vat: split.vat, commission: split.commission, fareBreakdown: JSON.stringify(breakdown), extraLat: null, extraLng: null } }),
+      db.ride.update({ where: { id: rideId }, data: { status: "COMPLETED", completedAt, finalFare: total, vat: split.vat, commission: split.commission, fareBreakdown: JSON.stringify(breakdown), extraLat: null, extraLng: null, meterLat: null, meterLng: null } }),
       db.driverProfile.update({ where: { userId: user.id }, data: { availability: "ONLINE", lastSeenAt: new Date(), earningsTotal: { increment: earning } } }),
     ]);
     await notify({
@@ -420,7 +434,7 @@ export async function completeRide(rideId: string): Promise<ActionState> {
       rideId,
       type: "RIDE_COMPLETED",
       title: "You've arrived 🎉 Please rate your ride",
-      body: `Ride completed · ${sar(total)} (cash)${extras ? ` incl. ${extras}` : ""}. Your receipt is on the ride page. Rate your chauffeur to book your next ride.`,
+      body: `Ride completed${metered ? ` · ${metered.km} km` : ""} · ${sar(total)} (cash)${extras ? ` incl. ${extras}` : ""}. Your receipt is on the ride page. Rate your chauffeur to book your next ride.`,
       url: `/ride/${rideId}`,
     });
     return { ok: extras ? `Trip ended · collect ${sar(total)} (incl. ${extras}).` : `Trip ended · collect ${sar(total)}.` };
@@ -495,7 +509,7 @@ export async function requestExtension(rideId: string, input: ExtensionInput): P
       rideId,
       type: "EXTENSION_REQUEST",
       title: `Passenger wants to extend: ${extensionLabel(ext)}`,
-      body: `${sar(price.amount)} extra. Accept or decline on the trip screen.`,
+      body: `${sar(price.amount)} extra${price.metered ? " plus the kilometres" : ""}. Accept or decline on the trip screen.`,
       url: `/driver/ride/${rideId}`,
     });
     return { ok: "Request sent. Waiting for your chauffeur to accept." };
@@ -546,7 +560,7 @@ export async function respondExtension(extensionId: string, accept: boolean): Pr
       await db.$transaction([
         db.rideStop.update({ where: { id: last.id }, data: { order: last.order + 1 } }),
         db.rideStop.create({ data: { rideId: ride.id, order: last.order, placeId: ext.placeId, type: "STOP" } }),
-        db.ride.update({ where: { id: ride.id }, data: { km: { increment: ext.km }, minutes: { increment: ext.minutes }, roadKm: null, ...NO_EXTRA } }),
+        db.ride.update({ where: { id: ride.id }, data: { km: { increment: ext.km }, minutes: { increment: ext.minutes }, roadKm: null, ...NO_EXTRA, extraPath: [] } }),
         db.rideExtension.update({ where: { id: ext.id }, data: { status: "ACCEPTED", respondedAt } }),
       ]);
       after(() => saveRoadKm(ride.id));

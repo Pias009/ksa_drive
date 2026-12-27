@@ -170,7 +170,7 @@ export function ExtendTrip({ r, onChange }: { r: PassengerView; onChange: () => 
           <div className="flex items-center justify-between rounded-xl bg-brand-50 px-4 py-3 text-sm">
             <span className="text-brand-800">Extra cost</span>
             <span className="font-semibold tabular-nums text-brand-900">
-              {!input ? "Choose a place" : quoting ? <Spinner className="size-4" /> : price?.error ? "-" : sar(price?.amount ?? 0)}
+              {!input ? "Choose a place" : quoting ? <Spinner className="size-4" /> : price?.error ? "-" : `${sar(price?.amount ?? 0)}${r.metered && input.kind === "STOP" ? " + km driven" : ""}`}
             </span>
           </div>
           {price?.error && input && !quoting && <p className="text-sm text-rose-700">{price.error}</p>}

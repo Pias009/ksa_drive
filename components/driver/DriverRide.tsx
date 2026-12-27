@@ -81,7 +81,7 @@ export function DriverRide({ id }: { id: string }) {
         <section className="mt-6 rounded-3xl bg-white p-5 ring-1 ring-black/10">
           <h2 className="mb-1 text-lg font-semibold">Trip summary</h2>
           <SummaryRow icon="clock" label="Duration" value={`${mins} minute${mins > 1 ? "s" : ""}`} />
-          {r.tripType !== "HOURLY" && <SummaryRow icon="pin" label="Distance" value={`${r.km} km`} />}
+          {r.tripType !== "HOURLY" && <SummaryRow icon="pin" label="Distance" value={r.meter ? `${r.meter.km} km (${r.meter.bookedKm} km booked)` : `${r.km} km`} />}
           <SummaryRow icon="car" label="Trip fare" value={sar(r.tripFare)} />
           <SummaryRow
             icon="history"
@@ -155,22 +155,22 @@ export function DriverRide({ id }: { id: string }) {
           <>
             {readyToStart ? (
               <StartTripCard
-                ride={{ scheduledAt: r.scheduledAt, tripType: r.tripType, km: r.km, minutes: r.minutes, fare: (r.fare.final ?? r.fare.offered) + r.extensionsTotal, stops, phone: r.passenger.phone }}
+                ride={{ scheduledAt: r.scheduledAt, tripType: r.tripType, km: r.km, minutes: r.minutes, fare: (r.meter?.fare ?? r.fare.final ?? r.fare.offered) + r.extensionsTotal, stops, phone: r.passenger.phone }}
                 pending={pending}
                 onStart={() => act(() => driverOnTheWay(r.id), "pop")}
               />
             ) : r.status === "STARTED" ? (
               <EndTripCard
-                ride={{ scheduledAt: r.scheduledAt, tripType: r.tripType, km: r.km, minutes: r.minutes, fare: (r.fare.final ?? r.fare.offered) + r.extensionsTotal, stops, phone: r.passenger.phone }}
-                fareNote={r.extensionsTotal ? `incl. ${sar(r.extensionsTotal)} extensions · cash` : "collect in cash"}
+                ride={{ scheduledAt: r.scheduledAt, tripType: r.tripType, km: r.km, minutes: r.minutes, fare: (r.meter?.fare ?? r.fare.final ?? r.fare.offered) + r.extensionsTotal, stops, phone: r.passenger.phone }}
+                fareNote={`${r.meter ? `${r.meter.km} km so far · ` : ""}${r.extensionsTotal ? `incl. ${sar(r.extensionsTotal)} extensions · cash` : "collect in cash"}`}
                 navHref={navUrl(r.stops, r.status)}
                 navLabel={r.stops.length > 2 ? `Directions · ${r.stops.length - 2} stop(s), then drop-off` : "Directions to drop-off"}
                 pending={pending}
                 onEnd={async () => {
-                  if (await confirmSheet({ title: "End this trip?", body: "Make sure you've reached the drop-off. The final fare, including any waiting, extensions, overtime and extra distance, is shown next.", confirmLabel: "End trip", icon: "check" })) act(() => completeRide(r.id), "complete");
+                  if (await confirmSheet({ title: "End this trip?", body: r.metered ? "The fare is counted for the kilometres driven until now, also when the passenger gets out early. The final fare is shown next." : "Make sure you've reached the drop-off. The final fare, including any waiting, extensions, overtime and extra distance, is shown next.", confirmLabel: "End trip", icon: "check" })) act(() => completeRide(r.id), "complete");
                 }}
               >
-                <TripClock r={r} role="driver" onChange={refresh} />
+                <TripClock r={r} role="driver" />
                 {(() => {
                   const req = r.extensions.find((e) => e.status === "PENDING");
                   if (!req) return null;
@@ -178,7 +178,7 @@ export function DriverRide({ id }: { id: string }) {
                     <div className="rounded-2xl bg-amber-50 p-4 ring-2 ring-amber-300" role="alert">
                       <p className="text-xs font-semibold uppercase tracking-wider text-amber-800">Passenger wants to extend</p>
                       <p className="mt-1 text-lg font-semibold">{req.label}</p>
-                      <p className="text-sm text-amber-900">{sar(req.amount)} extra, added to the fare you collect at the end.</p>
+                      <p className="text-sm text-amber-900">{sar(req.amount)} extra{r.metered ? " plus the kilometres" : ""}, added to the fare you collect at the end.</p>
                       <div className="mt-3 grid grid-cols-2 gap-2">
                         <button type="button" disabled={pending} onClick={() => act(() => respondExtension(req.id, false), "tap")} className="h-12 rounded-xl bg-white font-semibold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-50 disabled:opacity-60">Decline</button>
                         <button type="button" disabled={pending} onClick={() => act(() => respondExtension(req.id, true))} className="h-12 rounded-xl bg-emerald-500 font-semibold text-white hover:bg-emerald-600 disabled:opacity-60">Accept</button>
@@ -213,7 +213,7 @@ export function DriverRide({ id }: { id: string }) {
                 <span className="text-sm text-black/55">{tripSize({ ...r, breakMinutes: 0 }, "min est.")}</span>
                 <span className="text-right">
                   <span className="block text-xl font-semibold tabular-nums">{sar((r.fare.final ?? r.fare.offered) + r.extensionsTotal)}</span>
-                  <span className="block text-xs text-black/50">{r.extensionsTotal ? `incl. ${sar(r.extensionsTotal)} extensions · cash` : "collect in cash"}</span>
+                  <span className="block text-xs text-black/50">{r.extensionsTotal ? `incl. ${sar(r.extensionsTotal)} extensions · cash` : r.metered ? "estimate · collect in cash" : "collect in cash"}</span>
                 </span>
               </div>
 

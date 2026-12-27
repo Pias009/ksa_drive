@@ -31,8 +31,8 @@ const GROUPS = [
     desc: "Waiting at pickup and overtime are added when the chauffeur ends the trip. Overtime: hourly bookings at the hourly rate (× car type, + VAT) per started block set on Hourly bookings, other trips per minute at the car type's waiting rate (Fares & traffic). Extra distance: when the car drives on after the drop-off, every metre costs the trip fee ÷ the trip distance.",
     fields: [
       ["waitFreeMin", "Free waiting (minutes)", "Counted from the later of pickup time and the chauffeur's arrival"],
-      ["overtimeGraceMin", "Free time after booked time (minutes)", "After the booked hours (hourly) or the trip estimate + extensions end; overtime is counted after this unless the passenger confirms the trip finished"],
-      ["extraFreeM", "Free distance around the drop-off (metres)", "Up to here nothing is charged (parking, another gate). Further away, every metre driven from the drop-off is charged; coming back to it clears the charge. Minimum 100"],
+      ["overtimeGraceMin", "Free time after booked time (minutes)", "After the booked hours (hourly) or the trip estimate + extensions end; overtime is counted after this until the chauffeur ends the trip"],
+      ["extraFreeM", "Free distance around the drop-off (metres)", "Further away than this the drive counts as past the drop-off: the passenger is told, and it is shown on the map and in the fare. The kilometres themselves are on the meter from start to end. Minimum 100"],
       ["arriveRadiusM", "“Arrived” distance (metres)", "The chauffeur's phone must be this close to an exact pickup pin; without a pin the district centre counts with up to 2 km"],
     ],
   },

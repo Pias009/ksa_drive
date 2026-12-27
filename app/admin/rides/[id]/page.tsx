@@ -1,4 +1,5 @@
 import { metresText, type ExtraDistance } from "@/lib/extra-distance";
+import type { Metered } from "@/lib/meter";
 import { stopPoint } from "@/lib/stop-point";
 import { ArrivalCard } from "@/components/ride/ArrivalCard";
 import { arrivalView } from "@/lib/ride-view";
@@ -37,7 +38,7 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
     },
   });
   if (!r) notFound();
-  const fb = parseJSON<Partial<FareQuote & { km: number; extensions: { label: string; amount: number }[]; overtime: { overMin: number; chargedMin: number; perMin: number; charge: number } | null; extra: ExtraDistance | null; hours: number; ratePerHour: number }>>(r.fareBreakdown, {});
+  const fb = parseJSON<Partial<FareQuote & { km: number; extensions: { label: string; amount: number }[]; overtime: { overMin: number; chargedMin: number; perMin: number; charge: number } | null; extra: ExtraDistance | null; driven: Metered | null; hours: number; ratePerHour: number }>>(r.fareBreakdown, {});
   const services = parseJSON<string[]>(r.services, []);
   const live = ["OPEN", "ASSIGNED", "ACCEPTED", "DRIVER_ARRIVED", "STARTED"].includes(r.status);
 
@@ -191,6 +192,12 @@ export default async function AdminRide({ params }: PageProps<"/admin/rides/[id]
               {fb.bookingFee ? <Row k="Booking fee (before VAT)" v={sar(fb.bookingFee)} /> : null}
               {(fb.categoryMult ?? 1) !== 1 && <Row k="Car type ×" v={String(fb.categoryMult)} />}
               {fb.kind && <Row k="Priced as" v={fb.kind === "intercity" ? "City to city" : fb.kind === "hourly" ? "Hourly" : "In city"} />}
+              {fb.driven && (
+                <>
+                  <Row k={`Meter: ${fb.driven.km} km driven (${fb.driven.bookedKm} km booked)`} v={sar(fb.driven.fare)} />
+                  {!fb.driven.gps && <Row k="GPS was lost at the end" v="Not below the agreed price" />}
+                </>
+              )}
               {fb.extensions?.map((e, i) => <Row key={i} k={`Extension: ${e.label}`} v={`+ ${sar(e.amount)}`} />)}
               {fb.overtime && fb.overtime.overMin > 0 && <Row k={`Overtime ${fb.overtime.overMin} min (${fb.overtime.chargedMin} charged × ${sar(fb.overtime.perMin)})`} v={`+ ${sar(fb.overtime.charge)}`} />}
               {fb.extra && <Row k={`Past the drop-off: ${metresText(fb.extra.meters)} × ${sar(fb.extra.perKm)}/km`} v={`+ ${sar(fb.extra.charge)}`} />}

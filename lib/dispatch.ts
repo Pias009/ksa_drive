@@ -234,8 +234,8 @@ export async function sweepStale(force = false) {
             userId: r.passengerId,
             rideId: r.id,
             type: "BOOKED_TIME_UP",
-            title: "Your booked time is up. Is your trip finished?",
-            body: `Tap "Trip finished" on the ride page. If the trip goes on, overtime is charged after ${s.overtimeGraceMin} free minutes.`,
+            title: "Your booked time is up",
+            body: `The trip ends when your chauffeur ends it. If it goes on, overtime is charged after ${s.overtimeGraceMin} free minutes.`,
             url: `/ride/${r.id}`,
           },
           ...(r.driverId

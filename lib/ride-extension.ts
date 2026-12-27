@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { VAT_RATE } from "@/lib/fare";
+import { meterQuote } from "@/lib/meter";
 import { quoteTrip } from "@/lib/quote";
 import { getCategoryRates, getFareConfig, getIntercityRates, getSettings } from "@/lib/settings";
 
@@ -12,6 +13,7 @@ export const WAIT_OPTIONS = [15, 30, 45, 60] as const;
 type RideForPricing = {
   id: string;
   tripType: string;
+  fareBreakdown: string;
   cityId: string;
   categoryId: string | null;
   minutes: number;
@@ -29,12 +31,13 @@ export async function waitRatePerMin(ride: { id: string; cityId: string; categor
   return (await getCategoryRates(ride.cityId)).get(ride.categoryId)?.waitPerMin ?? 0;
 }
 
-export type ExtensionPrice = { amount: number; minutes: number; km: number; hours: number; placeId: string | null };
+export type ExtensionPrice = { amount: number; minutes: number; km: number; hours: number; placeId: string | null; /** the extra kilometres are not in `amount`: the meter counts them */ metered?: boolean };
 
 /**
  * Price an extension with the same rates the booking used:
  * - HOURS (hourly bookings): hourly rate × extra hours × car type multiplier, then VAT.
- * - STOP: the trip priced again with the extra stop before the drop-off; the difference is the charge.
+ * - STOP: the trip priced again with the extra stop before the drop-off; the difference is the charge. On a metered trip
+ *   only the charge per stop: the kilometres to it are on the meter.
  * - WAIT: extra minutes × the waiting rate (same as the waiting charge at pickup).
  */
 export async function priceExtension(ride: RideForPricing, input: ExtensionInput): Promise<ExtensionPrice> {
@@ -76,8 +79,10 @@ export async function priceExtension(ride: RideForPricing, input: ExtensionInput
   const breaks = stops.map((x) => x.breakMinutes);
   const before = await quoteTrip({ ...base, placeIds: ids, breaks });
   const after = await quoteTrip({ ...base, placeIds: [...ids.slice(0, -1), input.placeId, ids.at(-1)!], breaks: [...breaks.slice(0, -1), 0, breaks.at(-1)!] });
+  const q = meterQuote(ride);
   return {
-    amount: Math.max(0, Math.round(after.recommended - before.recommended)),
+    amount: q ? Math.round(q.meter.perStop * q.categoryMult * (q.vat ? 1 + VAT_RATE : 1)) : Math.max(0, Math.round(after.recommended - before.recommended)),
+    metered: Boolean(q),
     minutes: Math.max(0, after.minutes - before.minutes),
     km: Math.max(0, Math.round((after.km - before.km) * 10) / 10),
     hours: 0,
