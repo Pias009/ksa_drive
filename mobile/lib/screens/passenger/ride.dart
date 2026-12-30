@@ -17,7 +17,9 @@ import '../../ui/widgets.dart';
 import '../../widgets/live_trip_map.dart';
 import '../../widgets/place_input.dart';
 import '../../widgets/ride_map.dart';
+import '../../widgets/fare_summary.dart';
 import '../../widgets/ride_parts.dart';
+import '../../widgets/trip_island.dart';
 
 /// Polls a ride every [every] (GET /api/rides/[id]) and pops a message + sound when its status changes.
 mixin RidePolling<T extends StatefulWidget> on State<T> {
@@ -57,7 +59,7 @@ mixin RidePolling<T extends StatefulWidget> on State<T> {
     }
   }
 
-  void refreshRide() => _poller?.refresh();
+  Future<void> refreshRide() async => _poller?.refresh();
 
   void stopPolling() => _poller?.stop();
 }
@@ -162,6 +164,7 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
         ),
         if (loadError != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(loadError!, style: const TextStyle(fontSize: 12, color: C.muted))),
         if (_actionErr.isNotEmpty) ...[const SizedBox(height: 16), AlertBox(_actionErr)],
+        if (status == 'COMPLETED') ...[const SizedBox(height: 16), FareSummary(r: r, totalLabel: 'Total paid (cash)')],
         if (status == 'COMPLETED' && driver != null) ...[
           const SizedBox(height: 16),
           AppCard(
@@ -174,7 +177,7 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
                   decoration: BoxDecoration(color: C.amber50, borderRadius: BorderRadius.circular(12)),
                   child: const Text("Please rate this ride. It's required before your next booking.", style: TextStyle(fontSize: 14, color: C.amber900)),
                 ),
-              Text(_paidText(r, driver), style: const TextStyle(fontSize: 14, height: 1.45, color: C.muted)),
+              Text('Paid ${sar(r.m('fare').nOrNull('final'))} in cash to ${driver.s('name')}.', style: const TextStyle(fontSize: 15, height: 1.45, fontWeight: FontWeight.w500, color: C.ink)),
               const SizedBox(height: 16),
               if (r.s('receiptUrl') != null) ...[
                 Container(
@@ -216,10 +219,6 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
             ]),
           ),
         ],
-        if (ExtraDrive.of(r) case final extra?) ...[
-          const SizedBox(height: 16),
-          RideMap(points: RideMap.stopsToPoints(r.l('stops')), route: true, extra: extra, height: 256, radius: 16),
-        ],
         const SizedBox(height: 20),
         AppCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [const Eyebrow('Trip'), ..._tripFacts(r)])),
         const SizedBox(height: 16),
@@ -233,7 +232,7 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
   static const _activeStatuses = {'OPEN', 'ASSIGNED', 'ACCEPTED', 'DRIVER_ARRIVED', 'STARTED'};
 
   /// While the trip is on: the map with the status in its corner, and the chauffeur with every button at the bottom.
-  Widget _active(Json r, String status) => LayoutBuilder(
+  Widget _active(Json r, String status) => TripIsland(r: r, driver: false, child: LayoutBuilder(
         builder: (context, box) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Expanded(child: LiveTripMap(rideId: widget.id, status: status, onTheWay: r.b('onTheWay'), points: RideMap.stopsToPoints(r.l('stops')), extra: ExtraDrive.of(r))),
           ConstrainedBox(
@@ -244,7 +243,7 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
             ),
           ),
         ]),
-      );
+      ));
 
   Widget _panel(Json r, String status) {
     final driver = r.mOrNull('driver');
@@ -252,7 +251,8 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
     final extra = r.n('extensionsTotal');
     final fare = r.m('fare');
     final meter = r.mOrNull('meter');
-    final price = sar(meter?.n('fare') ?? fare.nOrNull('final') ?? fare.nOrNull('offered'));
+    // the confirmed price for the whole trip: what the kilometres make of it is counted at the end
+    final price = sar(fare.nOrNull('final') ?? fare.nOrNull('offered'));
     final asked = r.l('extensions').any((e) => e.s('status') == 'PENDING');
     final problem = _actionErr.isNotEmpty ? _actionErr : loadError;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: Entrance.items([
@@ -266,7 +266,7 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
         ),
         const SizedBox(height: 12),
       ],
-      if (status == 'STARTED' && r.mOrNull('overtime') != null) ...[TripClock(r: r, role: 'passenger', onChange: refreshRide), const SizedBox(height: 12)],
+      if (TripClock.shows(r)) ...[TripClock(r: r, role: 'passenger', onChange: refreshRide), const SizedBox(height: 12)],
       Row(children: [
         if (r.s('scheduledAt') != null && const ['OPEN', 'ASSIGNED', 'ACCEPTED'].contains(status)) ...[
           const Icon(Icons.schedule_rounded, size: 18, color: C.brand700),
@@ -274,8 +274,14 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
           Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text('Pickup ${fmtDateTime(r.s('scheduledAt'))}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: C.ink)))),
           const SizedBox(width: 12),
         ] else
-          Expanded(child: Text(meter != null ? 'Fare so far · ${kmText(meter['km'])} km' : (r.b('metered') ? 'Estimated cash fare' : 'Cash fare'), style: const TextStyle(fontSize: 15, color: C.muted))),
-        Text(extra > 0 ? '$price + ${sar(extra)}' : price, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: C.ink)),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(_confirmed(status) ? 'Confirmed fare' : (r.b('metered') ? 'Estimated cash fare' : 'Cash fare'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: C.ink)),
+              if (meter != null) Text('${kmText(meter['km'])} km driven · final amount at the end', style: const TextStyle(fontSize: 14, height: 1.35, color: C.ink)),
+            ]),
+          ),
+          const SizedBox(width: 12),
+        Text(extra > 0 ? '$price + ${sar(extra)}' : price, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: C.ink)),
       ]),
       const SizedBox(height: 12),
       if (phone.isNotEmpty) ...[ContactButtons(phone: phone, name: driver!.s('name') ?? ''), const SizedBox(height: 12)],
@@ -346,7 +352,7 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
       const Divider(height: 1, color: C.line),
       const SizedBox(height: 12),
       Row(children: [
-        _stat(sar(fare.nOrNull('final') ?? fare.nOrNull('offered')), r.s('tripType') == 'HOURLY' ? 'fixed price' : (r.s('status') == 'COMPLETED' ? 'final' : (r.b('metered') ? 'estimate' : (fare.nOrNull('final') == null ? 'your offer' : 'fare')))),
+        _stat(sar(fare.nOrNull('final') ?? fare.nOrNull('offered')), r.s('tripType') == 'HOURLY' ? 'fixed price' : (r.s('status') == 'COMPLETED' ? 'final' : (_confirmed(r.s('status')) ? 'confirmed fare' : r.b('metered') ? 'estimate' : (fare.nOrNull('final') == null ? 'your offer' : 'fare')))),
         _stat(r.s('category') ?? 'Any car', 'car type'),
         _stat('Cash', 'payment'),
       ]),
@@ -365,21 +371,8 @@ class _PassengerRideScreenState extends State<PassengerRideScreen> with RidePoll
     ];
   }
 
-  String _paidText(Json r, Json driver) {
-    final fare = r.m('fare');
-    final w = r.mOrNull('waiting');
-    final ot = r.mOrNull('overtime');
-    final extra = r.mOrNull('extra');
-    final extTotal = r.n('extensionsTotal');
-    final acc = r.l('extensions').where((e) => e.s('status') == 'ACCEPTED').map((e) => e.s('label')).join(', ');
-    final meter = r.mOrNull('meter');
-    return 'Paid ${sar(fare.nOrNull('final'))} in cash to ${driver.s('name')}.'
-        '${meter != null ? ' ${kmText(meter['km'])} km driven.' : ''}'
-        '${w != null && w.n('charge') > 0 ? ' Includes ${sar(w.n('charge'))} waiting (${w.n('chargedMin').round()} min).' : ''}'
-        '${extTotal > 0 ? ' Includes ${sar(extTotal)} for extending the trip ($acc).' : ''}'
-        '${ot != null && ot.n('charge') > 0 ? ' Includes ${sar(ot.n('charge'))} overtime (${ot.n('chargedMin').round()} min after the booked time and ${ot.n('graceMin').round()} free minutes).' : ''}'
-        '${extra != null ? ' Includes ${sar(extra.n('charge'))} for ${metresText(extra['meters'])} driven past the drop-off (${sar(extra.n('perKm'))} per km).' : ''}';
-  }
+  /// The price is confirmed once a chauffeur accepted; before that it is an estimate or an offer.
+  static bool _confirmed(String? status) => const {'ACCEPTED', 'DRIVER_ARRIVED', 'STARTED'}.contains(status);
 
   Widget _stat(String v, String l) => Expanded(
         child: Column(children: [

@@ -421,12 +421,17 @@ model Ride {
   extraLat        Float?
   extraLng        Float?
   extraAt         DateTime?
-  extraPath       Float[] // the positions counted past the drop-off (lat, lng, lat, lng, …), kept as proof on the trip map
+  extraPath       Float[] // the positions from the drop-off on (lat, lng, lat, lng, …), kept as proof on the trip map
+  extraRoad       Float[] // the same drive along the roads (lib/extra-road.ts), for its first `extraRoadN` positions
+  extraRoadN      Int?
   // the meter (lib/meter.ts): metres driven since the trip started, last counted position
   meterM          Float?
   meterLat        Float?
   meterLng        Float?
   meterAt         DateTime?
+  drivenPath      Float[] // the positions the meter counted (lat, lng, …): the driven road on the finished trip's map
+  drivenRoad      Float[] // the same along the roads (lib/extra-road.ts), for its first `drivenRoadN` positions
+  drivenRoadN     Int?
   roadKm          Float? // real road distance of the trip (lib/road-distance.ts), prices the extra metres; null = use km
   completedAt     DateTime?
   cancelledAt     DateTime?

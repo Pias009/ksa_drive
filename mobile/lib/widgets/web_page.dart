@@ -124,10 +124,12 @@ class _WebContentState extends State<WebContent> {
     if (mounted) context.go(path ?? Session.I.home);
   }
 
-  /// Document photos: the camera when the page asks for it, otherwise the gallery.
+  /// Document photos: the person chooses the camera or the gallery, also when the page itself asks for the camera.
   Future<List<String>> _pickFile(FileSelectorParams params) async {
+    final source = await askPhotoSource();
+    if (source == null) return const [];
     try {
-      final photo = await ImagePicker().pickImage(source: params.isCaptureEnabled ? ImageSource.camera : ImageSource.gallery);
+      final photo = await ImagePicker().pickImage(source: source);
       if (photo == null) return const [];
       final app = (await PackageInfo.fromPlatform()).packageName;
       return [pickedPhotoUri(photo.path, (await getTemporaryDirectory()).path, app)];
@@ -165,6 +167,31 @@ class _WebContentState extends State<WebContent> {
       ]),
     );
   }
+}
+
+/// "Take photo" or "Choose from gallery". Null when closed without a choice.
+Future<ImageSource?> askPhotoSource() async {
+  final ctx = rootNavigatorKey.currentContext;
+  if (ctx == null) return null;
+  return showModalBottomSheet<ImageSource>(
+    context: ctx,
+    backgroundColor: Colors.white,
+    useSafeArea: true,
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+    builder: (c) => Padding(
+      padding: EdgeInsets.fromLTRB(20, 20, 20, 16 + MediaQuery.paddingOf(c).bottom),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('Add a photo', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600, color: C.ink)),
+        const SizedBox(height: 20),
+        Btn('Choose from gallery', icon: Icons.photo_library_outlined, size: BtnSize.lg, expand: true, onPressed: () => Navigator.of(c).pop(ImageSource.gallery)),
+        const SizedBox(height: 8),
+        Btn('Take photo', icon: Icons.photo_camera_outlined, variant: BtnVariant.secondary, size: BtnSize.lg, expand: true, onPressed: () => Navigator.of(c).pop(ImageSource.camera)),
+        const SizedBox(height: 8),
+        Btn('Cancel', variant: BtnVariant.ghost, size: BtnSize.lg, expand: true, onPressed: () => Navigator.of(c).pop()),
+      ]),
+    ),
+  );
 }
 
 /// Address of a picked photo for the web view: the content:// address of image_picker's file provider, which covers the

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { extraCharge, extraOfRide, NO_EXTRA, trackExtra, type ExtraState } from "./extra-distance";
+import { drivenLine, extraCharge, extraLine, extraOfRide, nearPath, nextRoad, NO_EXTRA, trackExtra, type ExtraState } from "./extra-distance";
 
 const drop = { lat: 24.7136, lng: 46.6753 };
 const M = 1 / 111_195; // one metre of latitude
@@ -42,4 +42,43 @@ test("the real road distance sets the price; the estimate only when it isn't kno
   const ride = { tripType: "STANDARD", extraM: 1000, km: 7.4, roadKm: 9.3, finalFare: 50, offeredFare: 50 };
   assert.deepEqual(extraOfRide(ride, []), { meters: 1000, perKm: 5.38, charge: 5.38 });
   assert.equal(extraOfRide({ ...ride, roadKm: null }, [])?.charge, 6.76);
+});
+
+/** The line kept near the drop-off, for positions this many metres north of it. */
+const line = (metres: number[]) =>
+  metres.reduce<number[]>((p, m) => nearPath(p, { lat: drop.lat + m * M, lng: drop.lng, accuracy: 10, at: new Date() }, drop, 200) ?? p, []).filter((_, i) => i % 2 === 0).map((lat) => Math.round((lat - drop.lat) / M));
+
+test("the line starts where the car passed the drop-off, not at the pin", () => {
+  assert.deepEqual(line([-500, -180, -90, 20, 90, 170, 260]), [20, 90, 170]);
+  assert.deepEqual(line([30, 35, 28, 33]), [28]); // parked
+});
+
+test("the map gets the roads, then the newest positions", () => {
+  const path = [1, 1, 2, 2, 3, 3];
+  assert.deepEqual(extraLine({ extraPath: path }), [[1, 1], [2, 2], [3, 3]]);
+  assert.deepEqual(extraLine({ extraPath: path, extraRoad: [1, 1, 1, 2, 2, 2], extraRoadN: 2 }), [[1, 1], [1, 2], [2, 2], [3, 3]]);
+  assert.deepEqual(extraLine({ extraPath: [1, 1], extraRoad: [9, 9, 8, 8], extraRoadN: 4 }), [[1, 1]]); // roads of an earlier drive
+});
+
+test("the road grows piece by piece", async () => {
+  const path = Array.from({ length: 40 }, (_, i) => i); // 20 positions
+  const asked: number[] = [];
+  const found = async (p: number[]) => (asked.push(p.length / 2), [p[0], p[1], p[p.length - 2], p[p.length - 1]]);
+  assert.equal(await nextRoad(path.slice(0, 4), [], 0, found), null); // wait for more
+  assert.deepEqual(await nextRoad(path.slice(0, 6), [], 0, found), { road: [0, 1, 4, 5], n: 3 });
+  assert.deepEqual(await nextRoad(path, [0, 1, 4, 5], 3, found), { road: [0, 1, 4, 5, 4, 5, 22, 23], n: 12 });
+  assert.deepEqual(asked, [3, 10]);
+  const none = async () => null;
+  assert.equal(await nextRoad(path.slice(0, 8), [], 0, none), null); // try again with more
+  assert.deepEqual(await nextRoad(path, [], 0, none), { road: path.slice(0, 20), n: 10 });
+});
+
+test("at the end of a trip the last positions get their road too, and a long line is thinned", async () => {
+  const found = async (p: number[]) => [p[0], p[1], p[p.length - 2], p[p.length - 1]];
+  assert.deepEqual(await nextRoad([0, 1, 2, 3, 4, 5], [0, 1, 2, 3], 2, found, 1), { road: [0, 1, 2, 3, 2, 3, 4, 5], n: 3 });
+  assert.equal(await nextRoad([0, 1, 2, 3], [0, 1, 2, 3], 2, found, 1), null);
+  assert.equal(await nextRoad([0, 1], [], 0, found, 1), null); // never moved
+  const long = drivenLine({ drivenPath: Array.from({ length: 8000 }, (_, i) => i) });
+  assert.equal(long.length, 1500);
+  assert.deepEqual([long[0], long[1499]], [[0, 1], [7998, 7999]]);
 });

@@ -32,7 +32,9 @@ void main() {
             final errors = await openScreen(t, role, path, dev);
             try {
               expect(find.textContaining('12.3 km', skipOffstage: false), findsWidgets);
-              if (status == 'STARTED') expect(find.textContaining('41', skipOffstage: false), findsWidgets);
+              // the amount is counted at the end: during the trip only the confirmed fare
+              if (status == 'STARTED') expect(find.textContaining('SAR 41', skipOffstage: false), findsNothing);
+              if (status == 'STARTED') expect(find.textContaining('SAR 85', skipOffstage: false), findsWidgets);
               await shot(t, '${dev.name}/81-meter-${role.toLowerCase()}-${status.toLowerCase()}${past ? '-past' : ''}');
             } finally {
               await closeApp(t);

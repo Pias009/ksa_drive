@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'alerts.dart';
+import 'phone.dart';
 
 /// The website's sound kit (components/feedback/sound.ts) with the same notes, plus a vibration.
 /// The mute switch is kept on the phone, like the website keeps it per browser.
@@ -65,16 +66,15 @@ class Sound {
   static void sample(String type) => play('voice/${voiceOf(type)}', always: true);
 
   static void _vibrate(String name) {
+    if (name.startsWith('voice/') || name == 'ride' || name == 'arrived') {
+      Phone.buzzHard();
+      return;
+    }
     switch (name) {
       case 'tap':
         HapticFeedback.selectionClick();
       case 'pop':
         HapticFeedback.lightImpact();
-      case 'ride':
-      case 'voice/new_offer':
-      case 'voice/new_assignment':
-      case 'voice/driver_arrived':
-      case 'arrived':
       case 'error':
         HapticFeedback.heavyImpact();
         Future.delayed(const Duration(milliseconds: 250), HapticFeedback.heavyImpact);

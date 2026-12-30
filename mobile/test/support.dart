@@ -63,7 +63,8 @@ Future<void> setUpApp() async {
   MapLibrePlatform.createInstance = _FakeMap.new;
   Sound.enabled.value = false;
   http.runWithClient(() => Api.I, () => MockClient((req) async {
-        final a = answers[req.url.path];
+        var a = answers[req.url.path];
+        if (a is Function) a = await a(); // an answer that takes time, or changes the others
         return http.Response.bytes(utf8.encode(jsonEncode(a ?? {'error': 'no answer for ${req.url.path}'})), a == null ? 404 : 200);
       }));
   final manifest = jsonDecode(await rootBundle.loadString('FontManifest.json')) as List;

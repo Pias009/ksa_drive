@@ -46,8 +46,11 @@ Map<String, String> voicesFor({required bool driver}) => {
         if (_both.contains(e.key) || _chauffeurOnly.contains(e.key) == driver) e.key: e.value,
     };
 
-/// Part of the channel name. Android keeps a channel's sound forever, so a changed clip needs a new number here and in lib/voice.ts.
-const voiceVersion = 1;
+/// Part of the channel name. Android keeps a channel's sound and vibration forever, so changing either needs a new number here and in lib/voice.ts.
+const voiceVersion = 2;
+
+/// Long, hard buzzes that are felt in a pocket: wait, buzz, wait, buzz… in milliseconds. In-app alerts use it too.
+const hardBuzz = [0, 900, 250, 900, 250, 1400];
 
 /// The clip for a notification type; anything without its own line says "You have a new message".
 String voiceOf(String? type) => (voices.containsKey(type) ? type! : 'MESSAGE').toLowerCase();
@@ -119,7 +122,11 @@ class Alerts {
     if (!_ready) return;
     try {
       for (final e in voicesFor(driver: driver).entries) {
-        await _android?.createNotificationChannel(AndroidNotificationChannel(channelOf(e.key), e.value, importance: Importance.max, sound: _sound(e.key)));
+        await _android?.createNotificationChannel(AndroidNotificationChannel(channelOf(e.key), e.value, importance: Importance.max, sound: _sound(e.key), enableVibration: true, vibrationPattern: _buzz));
+        // the channels of older versions would stay in the phone's settings
+        for (var v = 1; v < voiceVersion; v++) {
+          await _android?.deleteNotificationChannel(channelId: 'voice_${voiceOf(e.key)}_$v');
+        }
       }
       await _android?.requestNotificationsPermission();
       if (!_push) return;
@@ -159,12 +166,22 @@ class Alerts {
         title: n.s('title'),
         body: n.s('body'),
         notificationDetails: NotificationDetails(
-          android: AndroidNotificationDetails(channelOf(type), voices[type] ?? voices['MESSAGE']!, importance: Importance.max, priority: Priority.high, sound: _sound(type)),
+          android: AndroidNotificationDetails(
+            channelOf(type),
+            voices[type] ?? voices['MESSAGE']!,
+            importance: Importance.max,
+            priority: Priority.max,
+            sound: _sound(type),
+            enableVibration: true,
+            vibrationPattern: _buzz,
+            visibility: NotificationVisibility.public, // readable on the lock screen
+          ),
         ),
         payload: n.s('url'),
       );
     } catch (_) {}
   }
 
+  static final _buzz = Int64List.fromList(hardBuzz);
   static AndroidNotificationSound _sound(String? type) => RawResourceAndroidNotificationSound('voice_${voiceOf(type)}');
 }

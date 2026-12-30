@@ -34,7 +34,7 @@ class Poller {
   Poller(this.load, this.every, {this.onTick = true, this.background}) {
     Live.I.visible.addListener(_onVisible);
     if (onTick) Live.I.tick.addListener(_now);
-    _run();
+    _running = _run();
   }
 
   final Future<void> Function() load;
@@ -47,33 +47,45 @@ class Poller {
   bool _stopped = false;
   bool _busy = false;
 
+  /// Asked to load again during a load: that answer may be from before the change.
+  bool _again = false;
+  Future<void> _running = Future.value();
+
   void _onVisible() {
     if (Live.I.visible.value) _now();
   }
 
   void _now() {
+    if (_busy) {
+      _again = true;
+      return;
+    }
     _t?.cancel();
-    _run();
+    _running = _run();
   }
 
   Future<void> _run() async {
     if (_stopped) return;
     if ((Live.I.visible.value || (background?.call() ?? false)) && !_busy) {
       _busy = true;
-      try {
-        await load();
-      } catch (_) {
-      } finally {
-        _busy = false;
-      }
+      do {
+        _again = false;
+        try {
+          await load();
+        } catch (_) {}
+      } while (_again && !_stopped);
+      _busy = false;
     }
     if (_stopped) return;
     _t?.cancel();
-    _t = Timer(every, _run);
+    _t = Timer(every, _now);
   }
 
-  /// Load again now (after an action).
-  void refresh() => _now();
+  /// Load again now (after an action). Done when an answer asked for after this call is in.
+  Future<void> refresh() {
+    _now();
+    return _running;
+  }
 
   void stop() {
     _stopped = true;

@@ -1,8 +1,8 @@
 // Spoken alerts of the app. A push message names the Android channel to use; the channel plays the clip with that voice,
 // also when the app is closed. The app has the same list in mobile/lib/core/alerts.dart (checked by lib/voice.test.ts).
 
-/** Raise together with voiceVersion in alerts.dart when a clip changes: Android keeps a channel's sound forever. */
-export const VOICE_VERSION = 1;
+/** Raise together with voiceVersion in alerts.dart when a clip or the vibration changes: Android keeps both forever. */
+export const VOICE_VERSION = 2;
 
 const VOICES = new Set([
   "NEW_OFFER", "NEW_ASSIGNMENT", "ASSIGNMENT_EXPIRED", "ASSIGNMENT_REMOVED", "PICKUP_SHARED", "PASSENGER_DONE", "EXTENSION_REQUEST",
@@ -32,7 +32,7 @@ export function pushMessage(token: string, n: { type: string; title: string; bod
       android: {
         priority: "HIGH",
         ttl: RIGHT_NOW.has(n.type) ? "600s" : "86400s",
-        notification: { channel_id: `voice_${voice}_${VOICE_VERSION}`, sound: `voice_${voice}`, notification_priority: "PRIORITY_MAX" },
+        notification: { channel_id: `voice_${voice}_${VOICE_VERSION}`, sound: `voice_${voice}`, notification_priority: "PRIORITY_MAX", visibility: "PUBLIC" },
       },
     },
   };

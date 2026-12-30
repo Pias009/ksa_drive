@@ -19,7 +19,7 @@ class C {
   static const sand = Color(0xFFE8D9B5);
   static const sandLight = Color(0xFFF5EEDB);
   static const ink = Color(0xFF10292A);
-  static const muted = Color(0xFF5B7172);
+  static const muted = Color(0xFF3A5051);
   static const line = Color(0xFFDFE3DC);
 
   /// Placeholder text: the lightest grey that still reads on white (4.5:1).

@@ -1,4 +1,4 @@
-import { NO_EXTRA, type ExtraDistance, type ExtraFix } from "@/lib/extra-distance";
+import { NO_EXTRA, NO_EXTRA_PATH, type ExtraDistance, type ExtraFix } from "@/lib/extra-distance";
 import { tieredKmCost, VAT_RATE, type FareQuote } from "@/lib/fare";
 import { haversineKm } from "@/lib/geo";
 
@@ -132,4 +132,4 @@ export function meterSawEnd(ride: MeterState, car: { lat: number | null; lng: nu
 }
 
 /** Written when the trip starts: the meter at zero where the car is. */
-export const meterStart = (at: { lat: number; lng: number }, now: Date) => ({ meterM: 0, meterLat: at.lat, meterLng: at.lng, meterAt: now, ...NO_EXTRA, extraPath: [] });
+export const meterStart = (at: { lat: number; lng: number }, now: Date) => ({ meterM: 0, meterLat: at.lat, meterLng: at.lng, meterAt: now, drivenPath: [at.lat, at.lng], drivenRoad: [] as number[], drivenRoadN: 0, ...NO_EXTRA, ...NO_EXTRA_PATH });

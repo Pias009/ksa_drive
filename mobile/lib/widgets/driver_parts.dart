@@ -10,7 +10,6 @@ import '../ui/theme.dart';
 import '../ui/widgets.dart';
 import 'ride_map.dart';
 
-const teal = Color(0xFF2A6E6F);
 const tealNav = Color(0xFF367E7F);
 
 /// Stops for the chauffeur: a pinned pickup / drop-off shows its road and landmark instead of the saved place.
@@ -87,31 +86,54 @@ class ArrivalLine extends StatelessWidget {
   }
 }
 
-/// Drag the round handle to the end to accept. A short drag snaps back, so a stray tap never accepts a ride.
-class SlideToAccept extends StatefulWidget {
-  const SlideToAccept({super.key, required this.label, required this.pending, required this.onAccept});
-  final String label;
-  final bool pending;
-  final Future<void> Function() onAccept;
+/// Drag the round handle to the end to do [onSlide]. A short drag snaps back and a tap does nothing, so a trip never
+/// moves on by accident. Not [enabled]: grey, with a lock.
+class SlideAction extends StatefulWidget {
+  const SlideAction({super.key, required this.label, required this.hint, required this.pending, required this.onSlide, this.enabled = true});
+  final String label, hint;
+  final bool pending, enabled;
+  final Future<void> Function() onSlide;
   @override
-  State<SlideToAccept> createState() => _SlideToAcceptState();
+  State<SlideAction> createState() => _SlideActionState();
 }
 
-class _SlideToAcceptState extends State<SlideToAccept> {
+class _SlideActionState extends State<SlideAction> {
   static const pad = 4.0, handle = 56.0;
   double _x = 0;
   bool _dragging = false, _firing = false;
 
+  bool get _free => widget.enabled && !widget.pending && !_firing;
+
+  @override
+  void didUpdateWidget(SlideAction old) {
+    super.didUpdateWidget(old);
+    // locked in the middle of a drag (e.g. the GPS moved away from the pickup): back to the start
+    if (!widget.enabled && !_firing) {
+      _dragging = false;
+      _x = 0;
+    }
+  }
+
   Future<void> _fire() async {
-    if (widget.pending || _firing) return;
-    _firing = true;
+    if (!_free) return;
+    setState(() => _firing = true);
     Sound.play('tap');
     try {
-      await widget.onAccept();
+      await widget.onSlide();
     } finally {
       _firing = false;
       if (mounted) setState(() => _x = 0);
     }
+  }
+
+  void _drop(double max) {
+    if (!_dragging) return;
+    final done = _x >= max * 0.85;
+    setState(() {
+      _dragging = false;
+      _x = done ? max : 0;
+    });
+    if (done) _fire();
   }
 
   @override
@@ -121,8 +143,10 @@ class _SlideToAcceptState extends State<SlideToAccept> {
       final progress = (_x / max).clamp(0.0, 1.0);
       return Semantics(
         button: true,
-        label: 'Slide to accept ride for ${widget.label}',
-        onTap: _fire,
+        enabled: _free,
+        label: '${widget.label}. ${widget.hint}',
+        excludeSemantics: true,
+        onTap: _free ? _fire : null, // screen readers can't drag
         child: Container(
           height: 64,
           decoration: BoxDecoration(color: C.stone100, borderRadius: BorderRadius.circular(999), border: Border.all(color: Colors.black.withValues(alpha: 0.05))),
@@ -133,18 +157,21 @@ class _SlideToAcceptState extends State<SlideToAccept> {
               top: 0,
               bottom: 0,
               width: _x + handle + pad * 2,
-              child: Container(decoration: BoxDecoration(color: C.emerald500.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(999))),
+              child: Container(decoration: BoxDecoration(color: C.emerald500.withValues(alpha: widget.enabled ? 0.15 : 0), borderRadius: BorderRadius.circular(999))),
             ),
             Positioned.fill(
               child: Padding(
-                padding: const EdgeInsets.only(left: 48),
+                padding: const EdgeInsets.only(left: handle + pad * 2, right: 16),
                 child: Center(
                   child: Opacity(
                     opacity: 1 - progress * 0.8,
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      Text(widget.label, style: const TextStyle(fontSize: 18, height: 1.2, fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()])),
-                      const Text('Slide to accept', style: TextStyle(fontSize: 12, height: 1.2, color: C.muted)),
-                    ]),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        Text(widget.label, style: TextStyle(fontSize: 18, height: 1.2, fontWeight: FontWeight.w600, color: widget.enabled ? C.ink : C.muted, fontFeatures: const [FontFeature.tabularFigures()])),
+                        Text(widget.hint, style: const TextStyle(fontSize: 12, height: 1.2, color: C.muted)),
+                      ]),
+                    ),
                   ),
                 ),
               ),
@@ -155,28 +182,27 @@ class _SlideToAcceptState extends State<SlideToAccept> {
               left: pad + _x,
               top: pad - 1,
               child: GestureDetector(
-                onHorizontalDragStart: widget.pending || _firing ? null : (_) => setState(() => _dragging = true),
-                onHorizontalDragUpdate: widget.pending || _firing ? null : (d) => setState(() => _x = (_x + d.delta.dx).clamp(0.0, max)),
-                onHorizontalDragEnd: widget.pending || _firing
-                    ? null
-                    : (_) {
-                        setState(() => _dragging = false);
-                        if (_x >= max * 0.85) {
-                          setState(() => _x = max);
-                          _fire();
-                        } else {
-                          setState(() => _x = 0);
-                        }
-                      },
-                onHorizontalDragCancel: () => setState(() {
-                  _dragging = false;
-                  _x = 0;
-                }),
+                onHorizontalDragStart: (_) {
+                  if (_free) setState(() => _dragging = true);
+                },
+                onHorizontalDragUpdate: (d) {
+                  if (_dragging) setState(() => _x = (_x + d.delta.dx).clamp(0.0, max));
+                },
+                onHorizontalDragEnd: (_) => _drop(max),
+                onHorizontalDragCancel: () {
+                  if (!_dragging) return;
+                  setState(() {
+                    _dragging = false;
+                    _x = 0;
+                  });
+                },
                 child: Container(
                   width: handle,
                   height: handle,
-                  decoration: const BoxDecoration(color: C.emerald700, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Color(0x33000000), blurRadius: 6, offset: Offset(0, 2))]),
-                  child: widget.pending ? const Center(child: Spinner(color: Colors.white)) : const Icon(Icons.chevron_right_rounded, size: 30, color: Colors.white),
+                  decoration: BoxDecoration(color: widget.enabled ? C.emerald700 : C.stone400, shape: BoxShape.circle, boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 6, offset: Offset(0, 2))]),
+                  child: widget.pending || _firing
+                      ? const Center(child: Spinner(color: Colors.white))
+                      : Icon(widget.enabled ? Icons.chevron_right_rounded : Icons.lock_outline_rounded, size: widget.enabled ? 30 : 24, color: Colors.white),
                 ),
               ),
             ),
@@ -343,7 +369,7 @@ class _OfferCardState extends State<OfferCard> {
                 Expanded(child: Btn('Back', variant: BtnVariant.secondary, expand: true, onPressed: () => setState(() => _declining = false))),
               ]),
             ] else
-              SlideToAccept(label: sar(it.n('fare')), pending: widget.pending, onAccept: widget.onAccept),
+              SlideAction(label: sar(it.n('fare')), hint: 'Slide to accept', pending: widget.pending, onSlide: widget.onAccept),
             if (!_declining)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -443,73 +469,34 @@ class _TripCardShellState extends State<_TripCardShell> {
   }
 }
 
-/// An accepted ride, ready to set off: a big "On the way" and the passenger's contacts.
+/// An accepted ride, ready to set off: an "On the way" slider and the passenger's contacts.
 class StartTripCard extends StatelessWidget {
   const StartTripCard({super.key, required this.ride, required this.pending, required this.onStart, this.label = 'On the way'});
   final Json ride;
   final bool pending;
-  final VoidCallback onStart;
+  final Future<void> Function() onStart;
   final String label;
   @override
   Widget build(BuildContext context) => _TripCardShell(ride: ride, bottom: [
         const SizedBox(height: 20),
-        Opacity(
-          opacity: pending ? 0.7 : 1,
-          child: Material(
-            color: teal,
-            borderRadius: BorderRadius.circular(16),
-            elevation: 2,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: pending ? null : onStart,
-              child: SizedBox(
-                height: 72,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Row(children: [
-                    Expanded(child: Center(child: pending ? const Spinner(size: 28, color: Colors.white) : Text(label, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: Colors.white)))),
-                    const Icon(Icons.arrow_forward_rounded, size: 26, color: Colors.white),
-                  ]),
-                ),
-              ),
-            ),
-          ),
-        ),
+        SlideAction(label: label, hint: 'Slide when you set off', pending: pending, onSlide: onStart),
       ]);
 }
 
-/// A trip in progress: a big "End Trip", directions to the drop-off and the passenger's contacts.
+/// A trip in progress: an "End Trip" slider, directions to the drop-off and the passenger's contacts.
 class EndTripCard extends StatelessWidget {
   const EndTripCard({super.key, required this.ride, this.fareNote, required this.navHref, required this.navLabel, required this.pending, required this.onEnd, this.children = const []});
   final Json ride;
   final String? fareNote;
   final String navHref, navLabel;
   final bool pending;
-  final VoidCallback onEnd;
+  final Future<void> Function() onEnd;
   final List<Widget> children;
   @override
   Widget build(BuildContext context) => _TripCardShell(ride: ride, fareNote: fareNote, live: true, bottom: [
         if (children.isNotEmpty) ...[const SizedBox(height: 20), ...children.expand((w) => [w, const SizedBox(height: 12)]).toList()..removeLast()],
         const SizedBox(height: 20),
-        Opacity(
-          opacity: pending ? 0.7 : 1,
-          child: Material(
-            color: teal,
-            borderRadius: BorderRadius.circular(16),
-            elevation: 2,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: pending ? null : onEnd,
-              child: SizedBox(
-                height: 64,
-                child: Stack(alignment: Alignment.center, children: [
-                  pending ? const Spinner(size: 28, color: Colors.white) : const Text('End Trip', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: Colors.white)),
-                  Positioned(right: 24, child: Icon(Icons.check_rounded, size: 28, color: Colors.white.withValues(alpha: 0.8))),
-                ]),
-              ),
-            ),
-          ),
-        ),
+        SlideAction(label: 'End Trip', hint: 'Slide when the trip is finished', pending: pending, onSlide: onEnd),
         const SizedBox(height: 12),
         Material(
           color: tealNav,

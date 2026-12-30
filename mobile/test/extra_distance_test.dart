@@ -7,20 +7,21 @@ import 'support.dart';
 void main() {
   const extra = {'meters': 640, 'perKm': 2.27, 'charge': 1.45};
   for (final dev in const [phone, small]) {
-    for (final (role, path) in const [('PASSENGER', '/ride/ride1'), ('DRIVER', '/driver/ride/ride1')]) {
+    for (final (role, base) in const [('PASSENGER', '/ride'), ('DRIVER', '/driver/ride')]) {
       for (final status in const ['STARTED', 'COMPLETED']) {
         testWidgets('${dev.name} $role $status shows the extra distance', (t) async {
           await setUpApp();
+          final id = '${dev.name}-$role'; // the island opens by itself once per ride
           answers
             ..clear()
             ..addAll({
               '/api/v1/public': fx.public,
               '/api/v1/driver/home': fx.driverHome,
               '/api/notifications': const {'userId': 'u1', 'items': [], 'unread': 0},
-              '/api/rides/ride1': {...fx.ride(status), 'extra': extra},
-              '/api/rides/ride1/live': fx.live,
+              '/api/rides/$id': {...fx.ride(status), 'id': id, 'extra': extra},
+              '/api/rides/$id/live': fx.live,
             });
-          final errors = await openScreen(t, role, path, dev);
+          final errors = await openScreen(t, role, '$base/$id', dev);
           try {
             final text = find.textContaining('640 m', skipOffstage: false);
             expect(text, findsWidgets);

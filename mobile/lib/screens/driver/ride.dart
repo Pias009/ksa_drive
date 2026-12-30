@@ -17,7 +17,9 @@ import '../../ui/widgets.dart';
 import '../../widgets/driver_parts.dart';
 import '../../widgets/gps_warning.dart';
 import '../../widgets/ride_map.dart';
+import '../../widgets/fare_summary.dart';
 import '../../widgets/ride_parts.dart';
+import '../../widgets/trip_island.dart';
 import '../passenger/ride.dart' show RidePolling;
 
 /// The chauffeur's ride (components/driver/DriverRide.tsx).
@@ -97,8 +99,8 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
       setState(() => _err = m);
       toastError(m);
     } finally {
+      await refreshRide(); // locked until the page shows the next step
       if (mounted) setState(() => _pending = false);
-      refreshRide();
     }
   }
 
@@ -122,7 +124,7 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
         onRefresh: loadRide,
         child: Entrance(key: ValueKey(status), child: ListView(padding: const EdgeInsets.fromLTRB(16, 20, 16, 32), children: Entrance.items([const GpsWarning(), ...children]))),
       );
-      return bar == null ? list : Column(children: [Expanded(child: list), ActionBar(child: bar)]);
+      return TripIsland(r: r, driver: true, child: bar == null ? list : Column(children: [Expanded(child: list), ActionBar(child: bar)]));
     }
 
     if (!r.b('assigned')) {
@@ -140,7 +142,6 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
     }
 
     final fare = r.m('fare');
-    final earning = fare.nOrNull('final') ?? fare.n('offered');
     final onTrip = const ['ACCEPTED', 'DRIVER_ARRIVED', 'STARTED'].contains(status);
     final readyToStart = status == 'ACCEPTED' && !r.b('onTheWay');
     final rawStops = r.l('stops');
@@ -153,19 +154,13 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
       'tripType': r['tripType'],
       'km': r['km'],
       'minutes': r['minutes'],
-      'fare': (meter?.n('fare') ?? fare.nOrNull('final') ?? fare.n('offered')) + extTotal,
+      'fare': (fare.nOrNull('final') ?? fare.n('offered')) + extTotal,
       'stops': stops,
       'phone': passenger.s('phone'),
     };
-    final fareNote = '${meter != null ? '${kmText(meter['km'])} km so far · ' : (r.b('metered') ? 'estimate · ' : '')}${extTotal > 0 ? 'incl. ${sar(extTotal)} extensions · cash' : 'collect in cash'}';
+    final fareNote = '${meter != null ? '${kmText(meter['km'])} km driven · ' : 'confirmed · '}${extTotal > 0 ? 'incl. ${sar(extTotal)} extensions · cash' : 'collect in cash'}';
 
     if (status == 'COMPLETED') {
-      final t = r.m('timeline');
-      final s0 = parseDate(t['startedAt']), s1 = parseDate(t['completedAt']);
-      final mins = s0 != null && s1 != null ? (s1.difference(s0).inSeconds / 60).round().clamp(1, 1 << 30) : r.n('minutes').round();
-      final w = r.mOrNull('waiting');
-      final ot = r.mOrNull('overtime');
-      final extra = r.mOrNull('extra');
       return page([
         Center(
           child: TweenAnimationBuilder<double>(
@@ -184,28 +179,7 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
         const SizedBox(height: 16),
         const Text('Trip completed!', textAlign: TextAlign.center, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w600, letterSpacing: -0.5)),
         const SizedBox(height: 24),
-        _box(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Padding(padding: EdgeInsets.only(bottom: 4), child: Text('Trip summary', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600))),
-          _SummaryRow(Icons.schedule_rounded, 'Duration', '$mins minute${mins > 1 ? 's' : ''}'),
-          if (r.s('tripType') != 'HOURLY') _SummaryRow(Icons.location_on_outlined, 'Distance', meter != null ? '${kmText(meter['km'])} km (${kmText(meter['bookedKm'])} km booked)' : '${kmText(r['km'])} km'),
-          _SummaryRow(Icons.directions_car_outlined, 'Trip fare', sar(r.nOrNull('tripFare'))),
-          _SummaryRow(
-            Icons.history_rounded,
-            'Waiting${w != null ? ' · ${w.n('waitedMin').round()} min (${w.n('chargedMin').round()} charged × ${sar(w.n('perMin'))})' : ''}',
-            w != null && w.n('charge') > 0 ? '+ ${sar(w.n('charge'))}' : 'No charge',
-          ),
-          if (ot != null && ot.n('charge') > 0)
-            _SummaryRow(Icons.schedule_rounded, 'Overtime · ${ot.n('overMin').round()} min past booked time (${ot.n('chargedMin').round()} charged × ${sar(ot.n('perMin'))})', '+ ${sar(ot.n('charge'))}'),
-          if (extra != null)
-            _SummaryRow(Icons.route_outlined, 'Past the drop-off · ${metresText(extra['meters'])} × ${sar(extra.n('perKm'))}/km', '+ ${sar(extra.n('charge'))}'),
-          if (extTotal > 0)
-            _SummaryRow(Icons.add_rounded, 'Extensions · ${r.l('extensions').where((e) => e.s('status') == 'ACCEPTED').map((e) => e.s('label')).join(', ')}', '+ ${sar(extTotal)}'),
-          _SummaryRow(Icons.payments_outlined, 'Final fare (cash)', sar(earning), big: true, last: true),
-        ])),
-        if (ExtraDrive.of(r) case final drive?) ...[
-          const SizedBox(height: 16),
-          RideMap(points: RideMap.stopsToPoints(rawStops), route: true, extra: drive, height: 256, radius: 16),
-        ],
+        FareSummary(r: r, totalLabel: 'Collect in cash'),
         if (r.s('receiptUrl') != null) ...[
           const SizedBox(height: 16),
           Row(children: [
@@ -217,7 +191,7 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
         const SizedBox(height: 16),
         _box(RateAndReport(rideId: r.s('id')!, who: firstName(passenger.s('name')), rated: r.mOrNull('myRating')?.n('stars').toInt(), onDone: refreshRide)),
         const SizedBox(height: 32),
-        _bigBtn('Ready for next ride', BtnVariant.emerald, () => context.go('/driver')),
+        SlideAction(label: 'Ready for next ride', hint: 'Slide to continue', pending: false, onSlide: () async => context.go('/driver')),
       ]);
     }
 
@@ -276,13 +250,9 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
             navHref: navUrl(rawStops, status),
             navLabel: rawStops.length > 2 ? 'Directions · ${rawStops.length - 2} stop${rawStops.length > 3 ? 's' : ''}, then drop-off' : 'Directions to drop-off',
             pending: _pending,
-            onEnd: () async {
-              if (await confirmSheet(title: 'End this trip?', body: r.b('metered') ? 'The fare is counted for the kilometres driven until now, also when the passenger gets out early. The final fare is shown next.' : "Make sure you've reached the drop-off. The final fare, including any waiting, extensions, overtime and extra distance, is shown next.", confirmLabel: 'End trip', iconName: 'check')) {
-                _act('completeRide', [r.s('id')], sound: 'complete');
-              }
-            },
+            onEnd: () => _act('completeRide', [r.s('id')], sound: 'complete'),
             children: [
-              TripClock(r: r, role: 'driver', onChange: refreshRide),
+              if (TripClock.shows(r)) TripClock(r: r, role: 'driver', onChange: refreshRide),
               if (ExtraDrive.of(r) case final drive?) RideMap(points: RideMap.stopsToPoints(rawStops), route: true, live: true, extra: drive, height: 256, radius: 16),
               ?_extensionRequest(r),
             ],
@@ -386,7 +356,7 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
         if (readyToStart)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: Text('Tap “On the way” when you set off: the passenger is told and you get directions to the pickup.', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: C.muted)),
+            child: Text('Slide “On the way” when you set off: the passenger is told and you get directions to the pickup.', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: C.muted)),
           ),
         TextButton(
           onPressed: _pending ? null : () => _cancel(r, status == 'STARTED'),
@@ -434,15 +404,11 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
         Text(req.s('label') ?? '', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
         Text('${sar(req.n('amount'))} extra${r.b('metered') ? ' plus the kilometres' : ''}, added to the fare you collect at the end.', style: const TextStyle(fontSize: 14, color: C.amber900)),
         const SizedBox(height: 12),
-        Row(children: [
-          Expanded(
-            child: Btn('Decline', variant: BtnVariant.secondary, expand: true, onPressed: _pending ? null : () => _act('respondExtension', [req.s('id'), false], sound: 'tap')),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Btn('Accept', variant: BtnVariant.emerald, expand: true, onPressed: _pending ? null : () => _act('respondExtension', [req.s('id'), true])),
-          ),
-        ]),
+        SlideAction(label: 'Accept', hint: 'Slide to accept', pending: _pending, onSlide: () => _act('respondExtension', [req.s('id'), true])),
+        const SizedBox(height: 4),
+        Center(child: LinkBtn('Decline', color: C.ink, onTap: () {
+          if (!_pending) _act('respondExtension', [req.s('id'), false], sound: 'tap');
+        })),
       ]),
     );
   }
@@ -456,7 +422,7 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
   Widget _startControls(Json r) => _step(
         "The passenger knows you've arrived. Start the trip once they're in the car.",
         C.muted,
-        _bigBtn('Start Trip', BtnVariant.emerald, _pending ? null : () => _act('startRide', [r.s('id')]), loading: _pending),
+        SlideAction(key: const ValueKey('start'), label: 'Start Trip', hint: 'Slide to start', pending: _pending, onSlide: () => _act('startRide', [r.s('id')])),
       );
 
   Widget _arrivedControls(Json r) {
@@ -470,12 +436,19 @@ class _DriverRideScreenState extends State<DriverRideScreen> with RidePolling {
         (m == null
             ? 'Finding your location…'
             : near
-                ? "You're at the pickup. Tap Arrived to tell the passenger."
+                ? "You're at the pickup. Slide Arrived to tell the passenger."
                 : '${m >= 1000 ? '${(m / 1000).toStringAsFixed(1)} km' : '$m m'} from the pickup · Arrived unlocks within ${radius >= 1000 ? '${radius / 1000} km' : '$radius m'}');
     return _step(
       text,
       near ? C.emerald700 : C.muted,
-      _bigBtn('Arrived', BtnVariant.emerald, _pending || !near ? null : () => _act('driverPickup', [r.s('id'), {'lat': pos!.lat, 'lng': pos.lng, 'accuracy': pos.accuracy}]), loading: _pending),
+      SlideAction(
+        key: const ValueKey('arrived'),
+        label: 'Arrived',
+        hint: near ? 'Slide to tell the passenger' : 'Locked until you reach the pickup',
+        pending: _pending,
+        enabled: near,
+        onSlide: () => _act('driverPickup', [r.s('id'), {'lat': pos!.lat, 'lng': pos.lng, 'accuracy': pos.accuracy}]),
+      ),
     );
   }
 
@@ -504,8 +477,6 @@ Widget _bold(String label, String text) => Text.rich(TextSpan(style: const TextS
       TextSpan(text: text),
     ]));
 
-Widget _bigBtn(String label, BtnVariant variant, VoidCallback? onTap, {bool loading = false}) => Btn(label, variant: variant, size: BtnSize.lg, expand: true, loading: loading, onPressed: onTap);
-
 Widget _contactTile(IconData icon, String label, VoidCallback onTap) => Material(
       color: C.stone100,
       borderRadius: BorderRadius.circular(12),
@@ -515,28 +486,6 @@ Widget _contactTile(IconData icon, String label, VoidCallback onTap) => Material
         child: SizedBox(height: 60, child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(icon, size: 20), const SizedBox(height: 4), FittedBox(fit: BoxFit.scaleDown, child: Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)))])),
       ),
     );
-
-class _SummaryRow extends StatelessWidget {
-  const _SummaryRow(this.icon, this.label, this.value, {this.big = false, this.last = false});
-  final IconData icon;
-  final String label, value;
-  final bool big, last;
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: BoxDecoration(border: last ? null : Border(bottom: BorderSide(color: Colors.black.withValues(alpha: 0.1)))),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(padding: const EdgeInsets.only(top: 2), child: Icon(icon, size: 20, color: C.muted)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(label, style: TextStyle(fontSize: 14, color: C.muted)),
-              Text(value, style: TextStyle(fontSize: big ? 24 : 16, fontWeight: big ? FontWeight.w600 : FontWeight.w500)),
-            ]),
-          ),
-        ]),
-      );
-}
 
 /// Opens Google Maps with the way to the passenger.
 Widget _directions(String url) => Material(

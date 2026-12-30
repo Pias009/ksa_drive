@@ -134,9 +134,9 @@ class _DriverDashboardState extends State<DriverDashboard> {
     }
   }
 
-  void _refreshAll() {
-    _poller.refresh();
-    widget.reloadHome();
+  Future<void> _refreshAll() {
+    if (mounted) widget.reloadHome();
+    return _poller.refresh();
   }
 
   Future<void> _offline() async {
@@ -418,10 +418,11 @@ class _UpcomingCardState extends State<_UpcomingCard> {
       pending: _pending,
       onStart: () async {
         setState(() => _pending = true);
+        final router = GoRouter.of(context); // the list can drop this card before the answer is in
         try {
           await Api.I.act('driverOnTheWay', args: [it.s('id')]);
           toast("You're on the way", body: 'The passenger has been told.', tone: ToastTone.success, sound: 'pop');
-          if (context.mounted) context.push('/driver/ride/${it.s('id')}');
+          router.go('/driver/ride/${it.s('id')}');
         } catch (e) {
           toastError(errorText(e));
         } finally {

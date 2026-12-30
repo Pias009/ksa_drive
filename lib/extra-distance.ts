@@ -9,6 +9,8 @@ export type ExtraState = { dropReachedAt: Date | null; extraM: number | null; ex
 export type ExtraFix = LatLng & { accuracy: number | null; at: Date };
 
 export const NO_EXTRA: ExtraState = { dropReachedAt: null, extraM: null, extraLat: null, extraLng: null, extraAt: null };
+/** The drive on the map, cleared together with the count. */
+export const NO_EXTRA_PATH = { extraPath: [] as number[], extraRoad: [] as number[], extraRoadN: 0 };
 
 /** A rougher position than this says too little to charge for. */
 const MAX_ACCURACY_M = 50;
@@ -37,6 +39,57 @@ export function trackExtra(s: ExtraState, fix: ExtraFix, drop: LatLng, freeM: nu
   const sec = (fix.at.getTime() - (s.extraAt ?? s.dropReachedAt).getTime()) / 1000;
   if (step > Math.max(1, sec) * MAX_SPEED_MPS) return null;
   return { dropReachedAt: s.dropReachedAt, extraM: (s.extraM ?? 0) + step, extraLat: fix.lat, extraLng: fix.lng, extraAt: fix.at };
+}
+
+/**
+ * The positions near the drop-off before anything is charged, so the line on the map starts where the car passed the
+ * drop-off and not at the pin: from the closest position on. Null when nothing changes.
+ */
+export function nearPath(path: number[], fix: ExtraFix, drop: LatLng, freeM: number): number[] | null {
+  if (fix.accuracy != null && fix.accuracy > MAX_ACCURACY_M) return null;
+  const m = haversineKm(fix, drop) * 1000;
+  if (m > Math.max(MIN_FREE_M, freeM)) return null;
+  const here = [fix.lat, fix.lng];
+  if (path.length < 2 || m < haversineKm({ lat: path[0], lng: path[1] }, drop) * 1000) return here;
+  const last = { lat: path[path.length - 2], lng: path[path.length - 1] };
+  return haversineKm(last, fix) * 1000 < MIN_STEP_M ? null : [...path, ...here];
+}
+
+/** Positions the free routing servers take at a time. */
+const MATCH_MAX = 10;
+/** New positions before the roads are asked for again. */
+const MATCH_EVERY = 3;
+
+/**
+ * The road line with the newest positions of `path` added, when there are enough of them: `road` covers the first `n`.
+ * Positions `match` finds no road for (a car park) stay as they are once a full request went without an answer.
+ */
+export async function nextRoad(path: number[], road: number[], n: number, match: (path: number[]) => Promise<number[] | null>, every = MATCH_EVERY): Promise<{ road: number[]; n: number } | null> {
+  const total = Math.floor(path.length / 2);
+  if (total - n < Math.max(1, every) || total < 2) return null;
+  const from = Math.max(0, n - 1); // from the last known one, so the pieces join
+  const to = Math.min(total, from + MATCH_MAX);
+  const found = await match(path.slice(from * 2, to * 2));
+  if (found && found.length >= 4) return { road: [...road, ...found], n: to };
+  return to - from < MATCH_MAX ? null : { road: [...road, ...path.slice(n * 2, to * 2)], n: to };
+}
+
+/** The line for the map, [lat, lng] in order: along the roads as far as that is known, then the newest positions. */
+export const extraLine = (r: { extraPath?: number[]; extraRoad?: number[]; extraRoadN?: number | null }) => roadLine(r.extraPath, r.extraRoad, r.extraRoadN);
+
+/** Points of a line sent to a phone; more can't be seen on a map of a whole trip. */
+const LINE_MAX = 1500;
+
+/** The whole drive of a trip for the map, from "Start" to "End". */
+export function drivenLine(r: { drivenPath?: number[]; drivenRoad?: number[]; drivenRoadN?: number | null }): [number, number][] {
+  const all = roadLine(r.drivenPath, r.drivenRoad, r.drivenRoadN);
+  return all.length <= LINE_MAX ? all : Array.from({ length: LINE_MAX }, (_, i) => all[Math.round((i * (all.length - 1)) / (LINE_MAX - 1))]);
+}
+
+function roadLine(path: number[] = [], road: number[] = [], covered: number | null = 0): [number, number][] {
+  const n = covered ?? 0;
+  const flat = road.length >= 4 && n > 0 && n * 2 <= path.length ? [...road, ...path.slice(n * 2)] : path;
+  return Array.from({ length: Math.floor(flat.length / 2) }, (_, i) => [flat[i * 2], flat[i * 2 + 1]]);
 }
 
 export type ExtraDistance = { meters: number; perKm: number; charge: number };

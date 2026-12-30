@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 
 import '../core/api.dart';
 import '../core/live.dart';
@@ -118,12 +117,6 @@ class _TripPopupState extends State<TripPopup> {
     Live.I.bump(); // the screen behind shows the answer
   }
 
-  void _openRide(String? id) {
-    final router = GoRouter.of(context);
-    _close();
-    router.push('/driver/ride/$id');
-  }
-
   @override
   Widget build(BuildContext context) {
     final rides = TripPopup.waiting(_feed, TripPopup._rides.value);
@@ -161,7 +154,7 @@ class _TripPopupState extends State<TripPopup> {
                           key: ValueKey(it.s('id')),
                           padding: EdgeInsets.only(bottom: it == rides.last.$1 ? 0 : 8),
                           child: assigned
-                              ? AssignmentCard(it: it, onAccepted: () => _openRide(it.s('id')), onDone: _done)
+                              ? AssignmentCard(it: it, onAccepted: _close, onDone: _done)
                               : OfferItem(it: it, skipLabel: 'Not now', onSkip: () => _drop(it.s('id')), onDone: _done),
                         ),
                     ]),
@@ -175,8 +168,8 @@ class _TripPopupState extends State<TripPopup> {
     );
   }
 
-  void _done() {
+  Future<void> _done() async {
     Live.I.bump();
-    if (mounted) _poller.refresh();
+    if (mounted) await _poller.refresh();
   }
 }

@@ -120,7 +120,7 @@ class _ToastCard extends StatelessWidget {
                     if (t.body != null && t.body!.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(t.body!, style: TextStyle(color: fg, fontSize: 14))),
                   ]),
                 ),
-                IconButton(onPressed: () => _toasts.remove(t.id), tooltip: 'Close', constraints: const BoxConstraints(minWidth: 44, minHeight: 44), padding: EdgeInsets.zero, icon: Icon(Icons.close_rounded, size: 20, color: fg)),
+                IconButton(onPressed: () => _toasts.remove(t.id), constraints: const BoxConstraints(minWidth: 44, minHeight: 44), padding: EdgeInsets.zero, icon: Icon(Icons.close_rounded, size: 20, color: fg, semanticLabel: 'Close')) /* no tooltip: toasts are above the Navigator's overlay */,
               ]),
             ),
           ),

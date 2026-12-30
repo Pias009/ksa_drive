@@ -1,7 +1,9 @@
 import "server-only";
+import { after } from "next/server";
 import type { CurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { extraOfRide, trackExtra, type ExtraState } from "@/lib/extra-distance";
+import { extraOfRide, nearPath, NO_EXTRA_PATH, trackExtra, type ExtraState } from "@/lib/extra-distance";
+import { saveRoad } from "@/lib/extra-road";
 import { haversineKm, type LatLng } from "@/lib/geo";
 import { staleAfterMs } from "@/lib/gps-status";
 import { knownLeg, liveLeg, type Leg } from "@/lib/live-leg";
@@ -34,6 +36,7 @@ export const liveRideSelect = {
   pickupLng: true,
   dropLat: true,
   dropLng: true,
+  extraM: true,
   stops: {
     orderBy: { order: "asc" as const },
     select: { type: true, breakMinutes: true, reachedAt: true, place: { select: { lat: true, lng: true, nameEn: true } } },
@@ -47,6 +50,7 @@ type LiveRide = {
   pickupLng: number | null;
   dropLat: number | null;
   dropLng: number | null;
+  extraM: number | null;
   stops: { type: string; breakMinutes: number; reachedAt: Date | null; place: LatLng & { nameEn: string } }[];
 };
 
@@ -57,6 +61,8 @@ function aheadOf(ride: LiveRide): { to: "pickup" | "drop" | null; name: string |
   if ((ride.status === "ASSIGNED" || ride.status === "ACCEPTED") && points[0]) return { to: "pickup", name: points[0].place.nameEn, targets: [xy(points[0].at)], breakMinutes: 0 };
   // an hourly booking without a destination has nothing to arrive at
   if (ride.status !== "STARTED" || points.length < 2) return { to: null, name: null, targets: [], breakMinutes: 0 };
+  // past the drop-off the car goes where the passenger wants: no way back to it
+  if (ride.extraM) return { to: null, name: null, targets: [], breakMinutes: 0 };
   const left = points.slice(1).filter((p, i, all) => i === all.length - 1 || !p.reachedAt);
   return {
     to: "drop",
@@ -156,7 +162,7 @@ export async function trackTrip(driverId: string, here: LatLng & { accuracy: num
       id: true, status: true, tripType: true, passengerId: true, passengerDoneAt: true, km: true, roadKm: true, finalFare: true, offeredFare: true,
       pickupLat: true, pickupLng: true, dropLat: true, dropLng: true,
       fareBreakdown: true, meterM: true, meterLat: true, meterLng: true, meterAt: true,
-      dropReachedAt: true, extraM: true, extraLat: true, extraLng: true, extraAt: true,
+      dropReachedAt: true, extraM: true, extraLat: true, extraLng: true, extraAt: true, extraPath: true,
       stops: { orderBy: { order: "asc" }, select: { id: true, type: true, reachedAt: true, breakMinutes: true, place: { select: { lat: true, lng: true } } } },
     },
   });
@@ -166,7 +172,9 @@ export async function trackTrip(driverId: string, here: LatLng & { accuracy: num
     const meter = r.passengerDoneAt ? null : trackMeter(r, { ...here, at: new Date() });
     if (meter) {
       // meterAt: two reports at once must not both add the same metres
-      await db.ride.updateMany({ where: { id: r.id, status: "STARTED", meterAt: r.meterAt }, data: meter });
+      await db.ride.updateMany({ where: { id: r.id, status: "STARTED", meterAt: r.meterAt }, data: { ...meter, drivenPath: { push: [here.lat, here.lng] } } });
+      // once per kilometre: the routing servers are free and shared
+      if (Math.floor((meter.meterM ?? 0) / 1000) > Math.floor((r.meterM ?? 0) / 1000)) after(() => saveRoad(r.id, "driven"));
       Object.assign(r, meter);
     }
     const open = r.stops.filter((s) => s.type === "STOP" && !s.reachedAt);
@@ -178,20 +186,27 @@ export async function trackTrip(driverId: string, here: LatLng & { accuracy: num
   return rides.length > 0;
 }
 
-type TrackedRide = Parameters<typeof extraOfRide>[0] & Parameters<typeof meterOfRide>[0] & ExtraState & Parameters<typeof stopPoint>[0] & { id: string; passengerId: string; passengerDoneAt: Date | null; stops: { place: LatLng }[] };
+type TrackedRide = Parameters<typeof extraOfRide>[0] & Parameters<typeof meterOfRide>[0] & ExtraState & Parameters<typeof stopPoint>[0] & { id: string; extraPath: number[]; passengerId: string; passengerDoneAt: Date | null; stops: { place: LatLng }[] };
 
 /** Metres driven past the drop-off, until the passenger's "Trip finished". The passenger is told once, when it starts. */
 async function countExtra(r: TrackedRide, here: LatLng & { accuracy: number | null }) {
   const last = r.stops.length - 1;
   if (r.tripType === "HOURLY" || last < 1 || r.passengerDoneAt) return;
   const { extraFreeM } = await getSettings();
-  const next = trackExtra(r, { ...here, at: new Date() }, stopPoint(r, last, last + 1, r.stops[last].place), extraFreeM);
-  if (!next) return;
+  const fix = { ...here, at: new Date() }, drop = stopPoint(r, last, last + 1, r.stops[last].place);
+  const next = trackExtra(r, fix, drop, extraFreeM);
+  // at the drop-off (again): the line on the map starts from here. A cleared count starts a new line
+  const near = nearPath(next ? [] : r.extraPath, fix, drop, extraFreeM);
+  if (!next) {
+    if (near) await db.ride.updateMany({ where: { id: r.id, status: "STARTED" }, data: { ...NO_EXTRA_PATH, extraPath: near } });
+    return;
+  }
   const { count } = await db.ride.updateMany({
     where: { id: r.id, status: "STARTED" },
     // each counted position is kept as proof; coming back to the drop-off clears the path with the count
-    data: { ...next, extraPath: next.extraM ? { push: [here.lat, here.lng] } : [] },
+    data: { ...next, ...(next.extraM ? { extraPath: { push: [here.lat, here.lng] } } : { ...NO_EXTRA_PATH, extraPath: near ?? [] }) },
   });
+  if (count && next.extraM) after(() => saveRoad(r.id, "extra"));
   if (!count || r.extraM || !next.extraM) return;
   const type = "EXTRA_DISTANCE";
   if (await db.notification.findFirst({ where: { rideId: r.id, type }, select: { id: true } })) return;

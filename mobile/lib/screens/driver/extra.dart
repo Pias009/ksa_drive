@@ -4,7 +4,9 @@ import 'package:go_router/go_router.dart';
 import '../../core/api.dart';
 import '../../core/format.dart';
 import '../../core/nav.dart';
+import '../../core/phone.dart';
 import '../../core/session.dart';
+import '../../ui/feedback.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../../widgets/app_shell.dart';
@@ -102,6 +104,7 @@ class DriverProfileScreen extends StatelessWidget {
               MenuRow(Icons.route_outlined, 'Your routes', onTap: () => context.push('/driver/routes')),
               MenuRow(Icons.account_balance_wallet_outlined, 'Earnings', onTap: () => context.push('/driver/earnings')),
               MenuRow(Icons.record_voice_over_outlined, 'Test voice alerts', onTap: () => openVoiceTest(context)),
+              MenuRow(Icons.battery_charging_full_rounded, 'Alerts with the screen off', onTap: _allowBackground),
               MenuRow(Icons.help_outline_rounded, 'Help center', onTap: () => openWeb('/support')),
               MenuRow(Icons.shield_outlined, 'Legal', onTap: () => openWeb('/terms')),
             ]),
@@ -195,4 +198,16 @@ class _DayBars extends StatelessWidget {
         ),
     ]);
   }
+}
+
+/// Some phones stop apps to save battery, and trips are then missed with the screen off.
+Future<void> _allowBackground() async {
+  final ok = await confirmSheet(
+    title: 'Get trips with the screen off',
+    body: "Your phone may stop goti to save battery. In the next screen, find goti and choose “Don't optimize” or “Unrestricted”.",
+    confirmLabel: 'Open battery settings',
+    cancelLabel: 'Not now',
+    iconName: 'check',
+  );
+  if (ok && !await Phone.openBatterySettings()) toastError("Open your phone's Settings, then Battery, and allow goti to run in the background.");
 }

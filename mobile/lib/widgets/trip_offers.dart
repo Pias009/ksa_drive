@@ -10,9 +10,9 @@ import 'driver_parts.dart';
 class AssignmentCard extends StatefulWidget {
   const AssignmentCard({super.key, required this.it, required this.onDone, this.onAccepted});
   final Json it;
-  final VoidCallback onDone;
+  final Future<void> Function() onDone;
 
-  /// Instead of opening the ride's page.
+  /// Just before the ride's page opens.
   final VoidCallback? onAccepted;
   @override
   State<AssignmentCard> createState() => _AssignmentCardState();
@@ -24,19 +24,21 @@ class _AssignmentCardState extends State<AssignmentCard> {
   Future<void> _respond(bool accept, [String reason = '']) async {
     setState(() => _pending = true);
     final id = widget.it.s('id');
+    final router = GoRouter.of(context); // the list can drop this card before the answer is in
     try {
       await Api.I.act('respondAssignment', args: [id, accept, reason]);
       if (accept) {
         toast('Ride accepted', body: 'Head to the pickup on time.', tone: ToastTone.success);
-        if (mounted) widget.onAccepted != null ? widget.onAccepted!() : context.push('/driver/ride/$id');
+        widget.onAccepted?.call();
+        router.go('/driver/ride/$id'); // not push: Back must not return to the accept page
       } else {
         toast('Ride declined', tone: ToastTone.info, sound: 'tap');
       }
     } catch (e) {
       toastError(errorText(e));
     } finally {
+      await widget.onDone(); // locked until the list knows the answer
       if (mounted) setState(() => _pending = false);
-      widget.onDone();
     }
   }
 
@@ -53,7 +55,8 @@ class _AssignmentCardState extends State<AssignmentCard> {
 class OfferItem extends StatefulWidget {
   const OfferItem({super.key, required this.it, required this.onSkip, required this.onDone, this.skipLabel = 'Skip'});
   final Json it;
-  final VoidCallback onSkip, onDone;
+  final VoidCallback onSkip;
+  final Future<void> Function() onDone;
   final String skipLabel;
   @override
   State<OfferItem> createState() => _OfferItemState();
@@ -69,8 +72,8 @@ class _OfferItemState extends State<OfferItem> {
     } catch (e) {
       toastError(errorText(e));
     } finally {
+      await widget.onDone();
       if (mounted) setState(() => _pending = false);
-      widget.onDone();
     }
   }
 

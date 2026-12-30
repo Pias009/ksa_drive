@@ -38,7 +38,8 @@ class LiveCar {
   bool same(LiveCar? o) => o != null && o.lat == lat && o.lng == lng && o.heading == heading && o.stale == stale && o.at == at && o.speedKmh == speedKmh;
 }
 
-/// The drive past the drop-off, shown as proof: the positions from the drop-off on, and how far that was.
+/// The drive past the drop-off, shown as proof: the roads the car took from where it passed the drop-off, and how far
+/// that was.
 class ExtraDrive {
   final List<List<double>> line; // [lng, lat]
   final String label;
@@ -48,10 +49,8 @@ class ExtraDrive {
   static ExtraDrive? of(Json r) {
     final extra = r.mOrNull('extra');
     final path = r['extraPath'];
-    final stops = r.l('stops');
-    if (extra == null || path is! List || path.isEmpty || stops.isEmpty) return null;
+    if (extra == null || path is! List || path.length < 2) return null; // one position is no line yet
     return ExtraDrive([
-      [stops.last.n('lng').toDouble(), stops.last.n('lat').toDouble()],
       for (final p in path.whereType<List>()) [(p[1] as num).toDouble(), (p[0] as num).toDouble()],
     ], '+${metresText(extra['meters'])} extra');
   }
@@ -67,12 +66,15 @@ enum _Camera { trip, car, free }
 /// "37 km · 37 min" chip and the car with a locate button. The car is the assigned one ([car]) or,
 /// on the chauffeur's own screens ([live]), this phone's position. No blue GPS dot: passengers only see the car.
 class RideMap extends StatefulWidget {
-  const RideMap({super.key, required this.points, this.route = false, this.live = false, this.stats = false, this.onRouteInfo, this.onLocate, this.car, this.carLine, this.carAlongKm = 0, this.carNote, this.height = 256, this.radius = 24, this.cover, this.topInset = 0, this.expandable = true, this.corner, this.locate = true, this.extra});
+  const RideMap({super.key, required this.points, this.route = false, this.live = false, this.stats = false, this.onRouteInfo, this.onLocate, this.car, this.carLine, this.carAlongKm = 0, this.carNote, this.height = 256, this.radius = 24, this.cover, this.topInset = 0, this.expandable = true, this.corner, this.locate = true, this.extra, this.driven});
   final List<MapPoint> points;
   final bool route;
 
   /// Driven past the drop-off: a red line from the drop-off pin to a marker where the car got to.
   final ExtraDrive? extra;
+
+  /// The road of a finished trip as it was driven, [lng, lat].
+  final List<List<double>>? driven;
 
   /// Chauffeur screens only: this phone's position is drawn as the car.
   final bool live;
@@ -205,6 +207,10 @@ class _RideMapState extends State<RideMap> {
       _drawExtra();
       if (_camera == _Camera.trip) _fit(animate: true, follow: true);
     }
+    if (_ready && (widget.driven?.length != old.driven?.length || !listEquals(widget.driven?.lastOrNull, old.driven?.lastOrNull))) {
+      _drawDriven();
+      _fit(animate: true);
+    }
     if (_ready && (widget.car == null ? old.car != null : !widget.car!.same(old.car))) _drawCar();
     if (_ready && widget.carNote != old.carNote) _drawNote();
     if (_ready && (!identical(widget.carLine, old.carLine) || widget.carAlongKm != old.carAlongKm)) _drawCarLine();
@@ -232,6 +238,9 @@ class _RideMapState extends State<RideMap> {
       await c.addGeoJsonSource('route-walk', emptyCollection);
       await c.addLineLayer('route-walk', 'route-walk', const LineLayerProperties(lineColor: '#52525b', lineWidth: 3, lineDasharray: [0.1, 2], lineCap: 'round'));
       await motion.addLayers();
+      await c.addGeoJsonSource('driven', emptyCollection);
+      await c.addLineLayer('driven', 'driven-edge', const LineLayerProperties(lineColor: '#ffffff', lineWidth: 9, lineCap: 'round', lineJoin: 'round'), enableInteraction: false);
+      await c.addLineLayer('driven', 'driven-line', const LineLayerProperties(lineColor: '#084a4c', lineWidth: 5, lineCap: 'round', lineJoin: 'round'), enableInteraction: false);
       await c.addGeoJsonSource('extra', emptyCollection);
       await c.addLineLayer('extra', 'extra-line', const LineLayerProperties(lineColor: '#e11d48', lineWidth: 5, lineCap: 'round', lineJoin: 'round'), enableInteraction: false);
       await c.addGeoJsonSource('pins', emptyCollection);
@@ -282,6 +291,7 @@ class _RideMapState extends State<RideMap> {
     _carOnMap = CarOnMap(c, onAhead: motion.ahead);
     setState(() => _ready = true);
     await _drawPins();
+    await _drawDriven();
     await _drawExtra();
     await _fit();
     _loadRoute();
@@ -335,6 +345,13 @@ class _RideMapState extends State<RideMap> {
       }
     }
     if (_note == text) _carOnMap?.note = name;
+  }
+
+  Future<void> _drawDriven() async {
+    final line = widget.driven;
+    try {
+      await _c?.setGeoJsonSource('driven', line == null ? emptyCollection : {'type': 'Feature', 'properties': {}, 'geometry': {'type': 'LineString', 'coordinates': line}});
+    } catch (_) {}
   }
 
   Future<void> _drawExtra() async {
@@ -416,6 +433,7 @@ class _RideMapState extends State<RideMap> {
     final show = [
       if (car != null) MapPoint(car.lat, car.lng, 'car'),
       if (car != null && ahead.length > 1) for (final p in ahead) MapPoint(p[1], p[0], 'road') else ...[...widget.points, for (final p in _roadLine) MapPoint(p[1], p[0], 'road')],
+      for (final p in widget.driven ?? const <List<double>>[]) MapPoint(p[1], p[0], 'road'),
       for (final p in widget.extra?.line ?? const <List<double>>[]) MapPoint(p[1], p[0], 'road'),
     ];
     final lats = show.map((p) => p.lat), lngs = show.map((p) => p.lng);
@@ -708,7 +726,7 @@ class _FullMap extends StatelessWidget {
             child: Stack(children: [
               Positioned.fill(
                 child: LayoutBuilder(
-                  builder: (_, box) => RideMap(points: m.points, route: m.route, live: m.live, stats: m.stats, car: m.car, carLine: m.carLine, carAlongKm: m.carAlongKm, carNote: m.carNote, height: box.maxHeight, radius: 0, topInset: pad.top, expandable: false, corner: m.corner),
+                  builder: (_, box) => RideMap(points: m.points, route: m.route, live: m.live, stats: m.stats, car: m.car, carLine: m.carLine, carAlongKm: m.carAlongKm, carNote: m.carNote, extra: m.extra, driven: m.driven, height: box.maxHeight, radius: 0, topInset: pad.top, expandable: false, corner: m.corner),
                 ),
               ),
               Positioned(

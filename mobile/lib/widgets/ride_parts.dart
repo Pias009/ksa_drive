@@ -200,12 +200,20 @@ class ArrivalCard extends StatelessWidget {
   }
 }
 
-/// Booked time of a trip in progress, for both sides (components/ride/TripClock.tsx).
+/// Booked time of a trip in progress, for both sides (components/ride/TripClock.tsx). What costs extra is in TripIsland.
 class TripClock extends StatefulWidget {
   const TripClock({super.key, required this.r, required this.role, required this.onChange});
   final Json r;
   final String role; // passenger | driver
   final VoidCallback onChange;
+
+  /// Whether there is anything to see: before the booked time is up, or after the passenger said it is finished.
+  static bool shows(Json r) {
+    final ot = r.mOrNull('overtime');
+    if (r.s('status') != 'STARTED' || ot == null) return false;
+    return r.s('passengerDoneAt') != null || (parseDate(ot.s('bookedEndAt'))?.isAfter(DateTime.now()) ?? false);
+  }
+
   @override
   State<TripClock> createState() => _TripClockState();
 }
@@ -227,12 +235,6 @@ class _TripClockState extends State<TripClock> {
     final end = parseDate(ot.s('bookedEndAt'));
     final leftMin = end == null ? 0 : (end.difference(DateTime.now()).inSeconds / 60).ceil();
     final done = r.s('passengerDoneAt');
-    final graceLeft = (ot.n('graceMin') - ot.n('overMin')).clamp(0, 1 << 30).toInt();
-    final rate = ot.n('perMin') <= 0
-        ? ''
-        : ot.n('stepMin') > 1
-            ? '${sar(ot.n('stepCharge'))} for every started ${ot.n('stepMin').round()} min'
-            : '${sar(ot.n('perMin'))}/min';
     final driver = widget.role == 'driver';
     final extra = r.mOrNull('extra');
 
@@ -247,7 +249,7 @@ class _TripClockState extends State<TripClock> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(driver ? 'Passenger confirmed the trip is finished' : 'You confirmed the trip finished at ${fmtTime(done)}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: C.emerald900)),
               Text(
-                '${driver ? 'Tap End Trip and collect the fare.' : 'Your chauffeur will end the trip.'} Nothing more is added${ot.n('charge') > 0 ? ' · overtime ${ot.n('chargedMin').round()} min (+${sar(ot.n('charge'))})' : ''}${extra != null ? ' · ${metresText(extra['meters'])} past the drop-off (+${sar(extra.n('charge'))})' : ''}.',
+                '${driver ? 'Slide End Trip and collect the fare.' : 'Your chauffeur will end the trip.'} Nothing more is added${ot.n('charge') > 0 ? ' · overtime ${ot.n('chargedMin').round()} min (+${sar(ot.n('charge'))})' : ''}${extra != null ? ' · ${metresText(extra['meters'])} past the drop-off (+${sar(extra.n('charge'))})' : ''}.',
                 style: const TextStyle(fontSize: 14, color: C.emerald900),
               ),
             ]),
@@ -257,7 +259,7 @@ class _TripClockState extends State<TripClock> {
     }
 
     if (leftMin > 0) {
-      final clock = Container(
+      return Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.black.withValues(alpha: 0.1))),
         child: Row(children: [
@@ -272,50 +274,10 @@ class _TripClockState extends State<TripClock> {
           Text('$leftMin min left', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: leftMin <= 10 ? C.amber700 : Colors.black.withValues(alpha: 0.7))),
         ]),
       );
-      return extra == null ? clock : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [clock, const SizedBox(height: 12), _extraBox(extra, driver)]);
     }
 
-    final charged = ot.n('chargedMin');
-    final up = Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: C.amber50, borderRadius: BorderRadius.circular(16), border: Border.all(color: C.amber300, width: 2)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          const Icon(Icons.schedule_rounded, size: 18, color: C.amber950),
-          const SizedBox(width: 8),
-          Expanded(child: Text(driver ? 'Booked time is up' : 'Your booked time is up', style: const TextStyle(fontWeight: FontWeight.w600, color: C.amber950))),
-        ]),
-        const SizedBox(height: 4),
-        Text(
-          '${charged > 0 ? 'Overtime: ${charged.round()} min so far · +${sar(ot.n('charge'))}${rate.isNotEmpty ? ' ($rate)' : ''}.' : graceLeft > 0 ? '$graceLeft free minute${graceLeft > 1 ? 's' : ''} left, then overtime${rate.isNotEmpty ? ' at $rate' : ''}.' : 'Overtime starts now${rate.isNotEmpty ? ' at $rate' : ''}.'}${driver ? " End the trip if it's finished." : ''}',
-          style: const TextStyle(fontSize: 14, color: C.amber900),
-        ),
-        if (!driver) ...[
-          const SizedBox(height: 8),
-          Text('The trip finishes by itself when your chauffeur ends it. Until then, extra time is added to your fare.', style: TextStyle(fontSize: 12, color: C.amber900.withValues(alpha: 0.8))),
-        ],
-      ]),
-    );
-    return extra == null ? up : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [up, const SizedBox(height: 12), _extraBox(extra, driver)]);
+    return const SizedBox.shrink(); // time is up: TripIsland tells it
   }
-
-  /// Driving on after the drop-off: what it costs so far.
-  Widget _extraBox(Json extra, bool driver) => Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: C.amber50, borderRadius: BorderRadius.circular(16), border: Border.all(color: C.amber300, width: 2)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Row(children: [
-            Icon(Icons.route_outlined, size: 18, color: C.amber950),
-            SizedBox(width: 8),
-            Expanded(child: Text('Past the drop-off', style: TextStyle(fontWeight: FontWeight.w600, color: C.amber950))),
-          ]),
-          const SizedBox(height: 4),
-          Text(
-            '${metresText(extra['meters'])} extra so far · +${sar(extra.n('charge'))} (${sar(extra.n('perKm'))}/km, the price of this trip).${driver ? " End the trip if it's finished." : ''}',
-            style: const TextStyle(fontSize: 14, color: C.amber900),
-          ),
-        ]),
-      );
 }
 
 /// Metres as text: "640 m", "2.35 km" (lib/extra-distance.ts).

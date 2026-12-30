@@ -7,13 +7,14 @@ import { db } from "@/lib/db";
 import { authUser } from "@/lib/auth";
 import { adminDispatchOn, categoryAvailability, clashingRide, notifyAdmins, offerDriversFor, offerIdsForDriver } from "@/lib/dispatch";
 import { haversineKm } from "@/lib/geo";
-import { extraOfRide, metresText, NO_EXTRA } from "@/lib/extra-distance";
+import { extraOfRide, metresText, NO_EXTRA, NO_EXTRA_PATH } from "@/lib/extra-distance";
 import { splitFare } from "@/lib/fare";
 import { meterOfRide, meterSawEnd, meterStart } from "@/lib/meter";
 import { notify, notifyMany } from "@/lib/notify";
 import { quoteTrip } from "@/lib/quote";
 import { allInRiyadh } from "@/lib/riyadh";
 import { unratedRide } from "@/lib/ride-rules";
+import { saveRoad } from "@/lib/extra-road";
 import { saveRoadKm } from "@/lib/road-distance";
 import { labelSpot } from "@/lib/spot";
 import { extensionLabel, overtimeOf, priceExtension, waitRatePerMin, type ExtensionInput } from "@/lib/ride-extension";
@@ -422,13 +423,17 @@ export async function completeRide(rideId: string): Promise<ActionState> {
     const cfg = await getFareConfig(ride.cityId);
     const split = splitFare(total, cfg.vatOn, cfg.commissionPct);
     const overtime = ot ? { overMin: ot.overMin, graceMin: ot.graceMin, chargedMin: ot.chargedMin, perMin: ot.perMin, charge: otCharge, bookedEndAt: ot.bookedEndAt, stoppedByPassenger: Boolean(ot.stoppedAt) } : null;
-    const breakdown = { ...JSON.parse(ride.fareBreakdown || "{}"), waiting: { waitedMin, freeMin: s.waitFreeMin, chargedMin, perMin, charge: waitCharge }, tripFare, extensions, extTotal, overtime, extra, driven: metered };
+    const breakdown = { ...JSON.parse(ride.fareBreakdown || "{}"), waiting: { waitedMin, freeMin: s.waitFreeMin, chargedMin, perMin, charge: waitCharge }, tripFare, extensions, extTotal, overtime, extra, driven: metered, agreed: ride.finalFare ?? ride.offeredFare };
     const extras = extrasText(waitCharge, extTotal, otCharge, extra);
     const earning = total - split.vat - split.commission;
     await db.$transaction([
       db.ride.update({ where: { id: rideId }, data: { status: "COMPLETED", completedAt, finalFare: total, vat: split.vat, commission: split.commission, fareBreakdown: JSON.stringify(breakdown), extraLat: null, extraLng: null, meterLat: null, meterLng: null } }),
       db.driverProfile.update({ where: { userId: user.id }, data: { availability: "ONLINE", lastSeenAt: new Date(), earningsTotal: { increment: earning } } }),
     ]);
+    after(async () => {
+      await saveRoad(rideId, "driven", true);
+      if (extra) await saveRoad(rideId, "extra", true);
+    });
     await notify({
       userId: ride.passengerId,
       rideId,
@@ -560,7 +565,7 @@ export async function respondExtension(extensionId: string, accept: boolean): Pr
       await db.$transaction([
         db.rideStop.update({ where: { id: last.id }, data: { order: last.order + 1 } }),
         db.rideStop.create({ data: { rideId: ride.id, order: last.order, placeId: ext.placeId, type: "STOP" } }),
-        db.ride.update({ where: { id: ride.id }, data: { km: { increment: ext.km }, minutes: { increment: ext.minutes }, roadKm: null, ...NO_EXTRA, extraPath: [] } }),
+        db.ride.update({ where: { id: ride.id }, data: { km: { increment: ext.km }, minutes: { increment: ext.minutes }, roadKm: null, ...NO_EXTRA, ...NO_EXTRA_PATH } }),
         db.rideExtension.update({ where: { id: ext.id }, data: { status: "ACCEPTED", respondedAt } }),
       ]);
       after(() => saveRoadKm(ride.id));
